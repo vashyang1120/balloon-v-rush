@@ -20532,7 +20532,7 @@ function rpgShowPage(i) {
   ov.querySelector('.rpg-box').classList.remove('rpg-box--done');
   cancelAnimationFrame(rpgRaf);
   const segs = rpgParseMarkup(rpgPageText(p));
-  rpgSetButtonFocus(p.focusSwitchBtn && rpgIsTouchControlsShown() ? 'btn-switch-weapon' : null); // v0.3.62：只在這一頁圈出換武器鍵
+  rpgSetButtonFocus(rpgIsTouchControlsShown() ? (p.focusSwitchBtn ? 'btn-switch-weapon' : p.focusUseBtn ? 'btn-attack' : null) : null); // v0.3.62：只在這一頁圈出換武器鍵
   try { rpgSetHudFocus(!!p.focusHud && !scene.ui); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
   const total = segs.reduce((a, sg) => a + sg.chars.length, 0);
   const tick = () => {
@@ -22902,7 +22902,11 @@ function h2PanelBody(kind, tab) {
   if (kind === 'supply' || (kind === 'bag' && tab === 'supply')) return (kind === 'bag' ? h2CoinBar() : '') + h2SupplyRowsHtml();
   if (kind === 'bag' && tab === 'weapon') {
     const ws = h2WeaponRecipes();
-    if (!ws.length && !h2DiceBagRowHtml()) return h2CoinBar() + '<div class="h2-empty">還沒有武器。</div>';
+    const gas = inv.c2Flow?.temple;
+    const cylinders = [['H','氫氣瓶'],['He','氦氣瓶']].filter(([id]) => gas?.unlocked?.[id])
+      .map(([id,name]) => h2RowHtml({name, badge:'<span class="h2-count">1</span>',
+        desc: (gas.tankGas?.[id] || 0) > 0 ? '氣瓶已收進背包，剩餘氣量可在關卡內查看' : '氣量已用完 · 瓶身保留'})).join('');
+    if (!ws.length && !h2DiceBagRowHtml() && !cylinders) return h2CoinBar() + '<div class="h2-empty">還沒有武器。</div>';
     const ci = inv.craftedItems || {};
     return h2CoinBar() + '<div class="h2-list">' + ws.map(r => {
       const n = ci[r.id] || 0;
@@ -22911,7 +22915,7 @@ function h2PanelBody(kind, tab) {
       return h2RowHtml({ iconHtml: h2Icon(r.id), badge: '<span class="h2-count">' + n + '</span>', name: r.name, zero: n <= 0,
         desc: '持有 ' + n + (isFinite(cap) ? ' / 上限 ' + cap : '') + '　｜　耐久：可攻擊 ' + r.durability + ' 次' + (eq > 0 ? '　｜　裝備中剩餘耐久 ' + eq : ''),
         side: '<button type="button" class="h2-pill h2-pill--yellow h2-pill--sm" onclick="h2_openGuidebook(\'' + r.id + '\')">去秘笈製作</button>' });
-    }).join('') + h2DiceBagRowHtml() + '</div><div class="h2-sub" style="margin-top:0.7em">武器在冒險中用暫停選單或 🔁 切換；這裡只顯示持有數量。</div>';
+    }).join('') + h2DiceBagRowHtml() + cylinders + '</div><div class="h2-sub" style="margin-top:0.7em">武器在冒險中用暫停選單或 🔁 切換；這裡只顯示持有數量。</div>';
   }
   if (kind === 'bag' && tab === 'mat') {
     return h2CoinBar() + '<div class="h2-list">'
@@ -33912,7 +33916,7 @@ function c34PreviewSection() {
 //   開發者入口（?devtools=1）：測試用氣球劍＋氣球槌（999）＋測試雨傘（只在記憶體，6／6 ×9）→ 不寫進正式背包、存檔
 function c34DogDeparture() {
   const dog = playerInventory.balloonDog || {};
-  if (!dog.present || dog.turnsLeft <= 0) return { kind: 'blocked', sub: '請先製作氣球小狗',
+  if (!dog.present || !(dog.turnsLeft > 0)) return { kind: 'blocked', sub: '請先製作氣球小狗',
     msg: '3-4 需要氣球小狗同行。', fix: { card: 'recipes', focus: 'balloonDog', label: '打開氣球秘笈' } };
   if (!nextBringDog) return { kind: 'blocked', sub: '請先安排小狗',
     msg: '請先安排氣球小狗同行，再前往風之峽谷。', fix: { card: 'dog', label: '帶狗出發' } };
@@ -33930,7 +33934,7 @@ function c34Start(sid, mode, section) {
     const gate = c34DogDeparture();
     if (gate.kind === 'blocked') { h2Toast(gate.msg); h2ShowFix(gate.fix); return; }
   }
-  const dog = dev || nextBringDog === true;
+  const dog = nextBringDog === true;
   c2HideDone();
   try { const pe = document.getElementById('pause-overlay'); if (pe) { pe.style.display = 'none'; pe.classList.remove('active'); } } catch (e) {}
   try { if (typeof h2IsOpen === 'function' && h2IsOpen()) { h2MapClose(); h2ClosePanel(); closeHomeScreen(); } } catch (e) {}

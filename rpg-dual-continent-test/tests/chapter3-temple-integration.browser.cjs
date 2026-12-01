@@ -1,0 +1,158 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { readFile, mkdir } = require('node:fs/promises');
+const { resolve } = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { serveCheckout } = require('./chapter3-static-fixture.cjs');
+
+const origin = 'http://127.0.0.1:8487';
+const url = origin + '/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-5';
+const evidence = process.env.TEMPLE_EVIDENCE;
+
+async function snap(page, name) {
+  if (!evidence) return;
+  await mkdir(evidence, { recursive: true });
+  await page.screenshot({ path: resolve(evidence, name + '.png') });
+}
+
+test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', { timeout: 125000 }, async () => {
+  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  try {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+    await context.route('**/*', async route => {
+      const request = new URL(route.request().url());
+      if (request.origin !== origin || !request.pathname.endsWith('/chapter3-temple.js')) return serveCheckout(route, origin);
+      const source = await readFile(resolve(__dirname, '../chapter3-temple.js'), 'utf8');
+      const fixture = `
+        window.templeQA = {
+          location(x, y=470) { scene='under';landed=true;p.x=x;p.y=y;p.vx=0;p.vy=0;p.ground=true;cam=Math.max(0,x-350); },
+          stock(type, values) { sizes[type]=values;stock[type]=values.length; },
+          get() { return { hp, gear, mode, rounds, tankGas:{...tankGas}, count:{...stock}, state:structuredClone(templeState()) }; },
+          holdHeat(type) { gear='ball'+type; flightGas=type; flightCount=stock[type]; attached=true; fireSeen=new Set(); keys.float=true; heatCheck(p.y,p.x); },
+          supply(amount) { rounds=amount; playerInventory.roundBalloon=amount; },
+          tank(type, value) { unlocked[type]=true; tankGas[type]=value; },
+          chargeAt(amount) {
+            selectGear('tankH');chargePractice=false;
+            beginInflate();charge=amount;finishInflate();
+          },
+          goodCharge() { return GOOD_MIN+(GOOD_MAX-GOOD_MIN)/2; },
+          burstCharge() { return BURST_CHARGE; }
+        };
+        window.playTempleTestHeat = type => {
+          play();templeQA.location(3240,330);templeQA.stock(type,[1,1]);templeQA.holdHeat(type);
+        };
+      `;
+      return route.fulfill({ contentType: 'application/javascript', body: source.replace('window.startTempleIntegration=begin;', fixture + 'window.startTempleIntegration=begin;') });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const boot = async () => {
+      await page.goto(url);
+      await page.locator('#btn-start-gate-go').tap({ timeout: 45000 });
+      await page.waitForFunction(() => window.templeQA && (gameState === 'playing' || gameState === 'failed'));
+    };
+    const state = () => page.evaluate(() => templeQA.get());
+    const dismiss = async () => {
+      for (const label of [/查看氣瓶/, /開始練習/, /繼續探索/]) {
+        const choice = page.getByRole('button', { name: label }).first();
+        if (await choice.isVisible()) { await choice.tap({ force: true }); return; }
+      }
+      const close = page.locator('#btn-discovery-item-close');
+      if (await close.isVisible()) { await close.tap(); return; }
+      const next = page.locator('#rpg-overlay .rpg-box > .rpg-next:not([hidden])');
+      if (await next.isVisible()) await page.keyboard.press('Enter');
+    };
+    await boot();
+    await page.evaluate(() => { templeQA.supply(15); templeQA.location(1190); });
+    await page.waitForFunction(() => rpgActive?.id?.includes('dog') || isDiscoveryItemModalOpen() || rpgActive?.id === 'c35:dialog');
+    let teaching = false;
+    for (let i = 0; i < 28 && !teaching; i++) {
+      teaching = await page.locator('#rpg-overlay .rpg-name').innerText().then(name => name.includes('星靈'));
+      if (teaching) break;
+      await dismiss();
+      await page.waitForTimeout(70);
+    }
+    assert.equal(teaching, true);
+    await snap(page, 'mobile-gas-tutorial');
+    for (let i = 0; i < 14 && (await state()).mode !== 'play'; i++) {
+      await dismiss();
+      await page.waitForTimeout(60);
+    }
+    assert.equal((await state()).tankGas.H > 0, true);
+    await page.evaluate(() => { rpgClose('reset'); if (isDiscoveryItemModalOpen()) closeDiscoveryItemModal(); });
+    await page.evaluate(() => templeQA.location(2080));
+    const interact = page.locator('#c35-interact');
+    await interact.tap();
+    await page.waitForFunction(() => rpgActive?.id === 'c35:shop');
+    assert.ok(!(await page.locator('#c35-hint').innerText()).includes('（E）'));
+    await page.evaluate(() => rpgClose('finished'));
+    const control = await page.locator('#btn-switch-weapon').boundingBox();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:control.x+control.width/2, y:control.y+control.height/2 }] });
+    await page.locator('#c35-equipment').waitFor();
+    await cdp.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+    await cdp.detach();
+    await snap(page, 'mobile-equipment-hud');
+    await page.keyboard.press('Escape');
+    await snap(page, 'mobile-controls');
+    const charges = await page.evaluate(() => {
+      templeQA.location(1130);
+      templeQA.supply(12);
+      const before=templeQA.get();
+      templeQA.chargeAt(0);
+      const small=templeQA.get();
+      templeQA.chargeAt(templeQA.goodCharge());
+      const good=templeQA.get();
+      templeQA.chargeAt(templeQA.burstCharge());
+      const burst=templeQA.get();
+      return [before.rounds-small.rounds,good.count.H-small.count.H,burst.count.H-good.count.H,burst.mode];
+    });
+    assert.deepEqual(charges,[1,1,0,'play']);
+
+    // A real Tab or number event cannot equip an empty tank.
+    await page.evaluate(() => templeQA.tank('He', 0));
+    await page.keyboard.press('5');
+    assert.notEqual((await state()).gear, 'tankHe');
+    await page.evaluate(() => {
+      templeQA.location(3240, 330);
+      templeQA.stock('He', [1, 1]);
+      templeQA.holdHeat('He');
+    });
+    assert.equal((await state()).count.He, 1);
+    assert.notEqual((await state()).mode, 'recovery');
+
+    await page.evaluate(() => {
+      templeQA.location(3240, 330);
+      templeQA.stock('H', [1, 1]);
+      templeQA.holdHeat('H');
+    });
+    await page.waitForFunction(() => document.getElementById('c35-medical').dataset.phase === 'room');
+    await snap(page, 'mobile-medical-room');
+    assert.equal((await state()).count.H, 0);
+    assert.equal((await state()).state.accidents.H, 1);
+    const until = (await state()).state.recovery.until;
+    await boot();
+    assert.equal((await state()).state.recovery.until, until);
+    await page.locator('#c35-medical[data-phase="dark"]').waitFor();
+    await snap(page, 'mobile-medical-dark');
+    assert.equal(await page.getByRole('button', { name: '再進神殿' }).isVisible(), false);
+    await page.locator('#c35-medical[data-phase="portal"]').waitFor();
+    await snap(page, 'mobile-recovery-portal');
+    await page.getByRole('button', { name: '再進神殿' }).tap();
+    assert.equal((await state()).hp, 3);
+    await page.waitForFunction(() => rpgActive?.pages[0]?.text?.includes('用了氫氣球'));
+    await page.evaluate(() => {
+      rpgClose('reset');playTempleTestHeat('U');
+    });
+    await page.waitForFunction(() => templeQA.get().state.recovery?.reason === 'U');
+    const mixed = (await state()).state;
+    assert.equal(mixed.accidents.U, 1);
+    assert.equal(mixed.recovery.mixed, true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

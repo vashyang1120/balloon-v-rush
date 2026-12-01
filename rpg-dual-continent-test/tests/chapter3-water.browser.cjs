@@ -657,7 +657,9 @@ test('Chapter 3 terrain and water through the dual-continent entry', { timeout: 
       const bagReward = { counted: currentRunStats.coins - coinsBefore, inventory: playerInventory.coins - inventoryBefore };
 
       const beforeExit = c34.log.filter(e => e.ev === 'complete').length;
-      player.x = FINISH_X; player.y = bank.y - player.h; checkFinish(); checkFinish();
+      player.x = FINISH_X; player.y = bank.y - player.h;
+      // Keep testing stored settlement through the original settlement entry.
+      c34Complete('3-4'); c34Complete('3-4');
       const afterExit = c34.log.filter(e => e.ev === 'complete').length;
       return { onWater, jump, swimsOut, landed, bagReward, beforeExit, afterExit,
         saved: localStorage.getItem(SAVE_KEY) === realSave, done: c2Proto.done };
@@ -1042,7 +1044,8 @@ test('Chapter 3 terrain and water through the dual-continent entry', { timeout: 
         bankEnemyDefeated: true, finished: true,
         completes: 1,
       });
-      await runPage.waitForFunction(() => h2IsOpen());
+      await runPage.waitForFunction(() => document.getElementById('game-wrapper').classList.contains('c35-active'));
+      assert.equal(await runPage.evaluate(() => !h2IsOpen() && bringBalloonDog && c34.log.filter(event => event.ev === 'complete').length === 1), true);
       await record(runPage, 'desktop-3-4-full-route-clear');
     } finally { await runPage.close(); }
   });

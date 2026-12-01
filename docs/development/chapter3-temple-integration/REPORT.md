@@ -15,3 +15,46 @@
 | 3-5 場景與原型 | `chapter3-temple-entry.js`、`chapter3-temple.js` 及核准暫用素材，其既有關卡布局沿用 |
 | 音效 | `sfxPlay`、`sfxLoop`、`sfxStopVoice`，保持既有 SFX 音量設定 |
 | 知識筆記與載入穩定性 | 分別由 Draft PR #50 與素材載入獨立工程交付 |
+
+## 批次狀態
+
+| 批次 | 範圍 | 待完成或需 PM 確認 |
+| --- | --- | --- |
+| B｜跨大陸操作與 HUD | 共用循環清單、數字鍵與 Tab 焦點處理。保留 3-5 八格卡片與數量，兩大陸手機皆支援短按／長按。兩大陸 HUD 資源左移、HP 放大 45% | 實機主觀確認不同手機橫向比例的按鍵尺寸與 HUD 間距 |
+| D｜3-4 過渡 | 角色保留轉身、眨眼與表情分層，瀑布原圖覆蓋小V，傘頂與兩側共用落水水花動畫。正常出發沿用製作／帶狗引導。神殿 Portal 接原 3-4 單次結算並延續陪伴 | 正式入口圖、神殿音樂交付後替換。開發快捷入口可略過出發條件，用於隔離水域測試 |
+| E｜3-5 | 古井三段 RPG、沿用狗鼻、汪汪、尋寶碰撞、發現特效、重要物品展示。兩種氣瓶與瓶身保存、剩量與估算、手機攤販、星靈共同練習 | E-07 待 PR #50。氣體筆記保留內容、金色燈泡與世界座標供共用註冊。正式氣壓、充氣、美術和音效待輸入 |
+| F｜爆炸與療養 | 同一輪保存 H／U 事故原因、扣除爆掉的氣球、氣體與消耗的圓氣球。13.5 秒階段含黑畫面提示，重整沿用原時間戳。期滿補滿 HP，可從入口重進或回家，重進不用重走 3-4 | 醫療室與入口回返先用暫用介面。綜合事故的 Sad 用 Confused 暫代。攤販已完成交易先保留付款，關卡地面未結算金幣會在事故後重置，待確認正式失敗結算是否需對商店交易拆帳。保底練習補給為測試版暫定策略，數量仍需關卡平衡驗收 |
+
+- 儲存使用現有工作區背包的 `c2Flow().temple`，涵蓋氣瓶、氣量、氣球與事故。第二大陸 3-1 新一輪起點清空此區塊。星靈練習完成記錄沿用現有共用事件紀錄。
+- 進入 3-5 後，教學供應的練習球與防卡關補給不當成一般冒險資源發放。火把幾何、古井、浮空控制與價格沿用基準。
+- 首個暫用清單配方是現有氣壓 SVG、充氣用既有蓄力音、爆炸用既有爆裂與受傷音。場景音樂有介接點，待正式神殿曲交付。
+
+## 美術音效接手清單
+
+以下檔名與尺寸為交付建議，正式素材依美術流程驗收。畫面會縮放到 960×540 遊戲座標。
+
+| 素材 | 建議檔案 | 尺寸／規格 |
+| --- | --- | --- |
+| 風之峽谷終點神殿入口 | `rpg-dual-continent-test/chapter3-temple-assets/temple-portal.webp` | 512×512 透明，地面錨點置底，保留既有終點碰撞位置 |
+| 地下城及神殿視差 | `chapter3-temple-assets/temple-hall-{far,mid,near}.webp`、`temple-dungeon-{far,mid,near}.webp` | 每層 1920×1080，可平鋪或鏡像 |
+| 夥伴與神獸石像 | `chapter3-temple-assets/statue-{bubble,curl,pompom,eric}.webp` | 建議 512×768 透明，各自獨立，底座對齊 |
+| 攤販立繪及攤位 | `chapter3-temple-assets/vendor-portrait.webp`、`vendor-stall.webp` | 768×1024、768×512，透明 |
+| 小V充氣、浮空 | `chapter3-temple-assets/hero-{inflate,float}-NN.webp` | 384×384，腳底錨點統一，每組 6–8 幀／12 fps；浮空可循環 |
+| 氣壓表、氣瓶 | `chapter3-temple-assets/gauge-face.webp`、`gauge-needle.webp`、`tank_{H,He}.webp` | 錶面和指針拆層，透明 128×128，氣瓶 256×384 |
+| 燃燒爆炸 | `chapter3-temple-assets/hydrogen-burst.webp` | 動態 WebP 960×540 或以 6–10 幀序列交付，0.85 秒內收束 |
+| 專屬醫療室 | `chapter3-temple-assets/medical-room.webp` | 1920×1080，HUD／文字安全區置中 |
+| RPG Sad 表情 | `assets/adventure/rpg/portraits/balloonv/balloonv_sad.webp` | 依現有立繪透明留白與腳底基準 |
+| 氣體知識筆記 | `chapter3-temple-assets/gas-safety-note.webp` | 1600×1200，介接 PR #50 的收藏條目 |
+| 正式音訊 | `assets/audio/bgm/chapter3_temple_bgm.mp3`、`assets/audio/sfx/chapter3/{inflate_loop,hydrogen_burst}.mp3` | BGM 無縫循環，充氣音可無縫重播且立即停止，氫氣爆炸音一次播放 |
+
+`window.c35TempleMedia` 支援 Portal、醫療室、爆炸視覺與專用音訊 URL。場景、石像、攤位和動作則沿用 `chapter3-temple.js` 的素材表。正式音效有合作檔後才啟用。
+
+## PM 主觀驗收
+
+1. 第一大陸和 3-5 的右上手勢、卡片閱讀性、HUD 在橫向手機是否好操作。
+2. 從 3-4 進神殿的節奏、古井 Shock／Happy／Confused 的演出、第一次充氣在綠區放開是否直覺。
+3. 療養畫面、黑畫面提示、回到入口的節奏與情緒，以及本關補給是否留足練習空間。
+
+## 工程證據
+
+瀏覽器測試用實際鍵盤和模擬手機的觸控事件。指定的尋寶與火把處使用測試座標，方便重現。療養首輪等待真實 13.5 秒，重新整理校驗原截止時間。

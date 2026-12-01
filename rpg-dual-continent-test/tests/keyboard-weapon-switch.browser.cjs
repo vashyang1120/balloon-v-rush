@@ -22,7 +22,7 @@ async function withAdventure(entry, exercise) {
         window.seedTempleTabTest = item => {
           scene='under';landed=true;
           p={x:START,y:470,vx:0,vy:0,ground:true,face:1,run:false};
-          unlocked.He=true;tankGas.He=100;stock.He=8;sizes.He=Array(8).fill(1);
+          rounds=20;unlocked.He=true;tankGas.He=100;stock.He=8;sizes.He=Array(8).fill(1);
           selectGear(item);
         };
       `;
@@ -87,6 +87,7 @@ for (const [name, entry] of [
       gameState = 'playing';
       equippedSword.id = equippedSword.id || 'test-sword';
       equippedHammer.id = equippedHammer.id || 'test-hammer';
+      equippedSword.currentDur = equippedHammer.currentDur = 10;
       equippedUmbrella.id = null;
       activeSlot = 'sword';
       player.hp = 3;

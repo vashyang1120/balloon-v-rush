@@ -10,10 +10,10 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-f'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-qa'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it1-f'
+          src: 'chapter3-temple.js?v=chapter3-temple-it1-qa'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
@@ -29,6 +29,8 @@
     return loading;
   }
   let crossing = false;
+  const portalArt = window.c35TempleMedia?.portal ? new Image() : null;
+  if (portalArt) portalArt.src = window.c35TempleMedia.portal;
   const transition = document.createElement('div');
   transition.id = 'c35-portal-fade';
   transition.setAttribute('aria-hidden', 'true');
@@ -39,6 +41,10 @@
   window.drawFinishFlag = function (cx) {
     if (!c34Is()) return flag.apply(this, arguments);
     const x = FINISH_X - cx;
+    if (portalArt?.complete && portalArt.naturalWidth) {
+      ctx.drawImage(portalArt, x - 57, GROUND_Y - 116, 114, 116);
+      return;
+    }
     ctx.save();
     ctx.strokeStyle = '#bd955a'; ctx.fillStyle = '#221e2e'; ctx.lineWidth = 12;
     ctx.beginPath(); ctx.moveTo(x - 34, GROUND_Y);
@@ -47,11 +53,15 @@
     ctx.lineTo(x + 34, GROUND_Y); ctx.fill(); ctx.stroke(); ctx.restore();
   };
 
+  const showResult = window.showResultButtons;
+  window.showResultButtons = function () {
+    if (!crossing) return showResult.apply(this, arguments);
+  };
   window.templePortal = function () {
-    if (crossing || !bringBalloonDog) return;
+    if (crossing || (!bringBalloonDog && !c34.dev)) return;
     crossing = true;
     transition.style.opacity = '1';
-    const carriedDog = bringBalloonDog;
+    const carriedDog = bringBalloonDog || c34.dev;
     c34Complete('3-4');
     H2.enterPending = false;
     hideResultButtons();

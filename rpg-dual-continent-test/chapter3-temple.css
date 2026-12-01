@@ -26,9 +26,9 @@
 #c35-ui .gearCard .gasDial{width:clamp(13px,2.4vw,22px);height:clamp(13px,2.4vw,22px)}
 #c35-ui .gearShortcut{display:none;padding:0 3px;border-radius:3px;background:#17243c;color:#d5e8f8;font-size:10px}
 #c35-ui[hidden],#c35-ui [hidden],#c35-ui .hidden{display:none!important}
-#c35-ui{position:absolute;inset:0;pointer-events:none;z-index:12}
+#c35-ui{position:absolute;inset:0;pointer-events:none;z-index:101}
 #c35-ui #c35-equipment,#c35-ui #c35-interact{pointer-events:auto}
-#c35-ui #c35-interact{position:absolute;right:13%;bottom:22%}
+#c35-ui #c35-interact{position:absolute;right:24%;bottom:23%}
 #c35-ui #c35-hint{bottom:15%;max-width:55%}
 #c35-ui #c35-gearStatus{top:12%}
 #game-wrapper.c35-active #btn-switch-tool{display:none}
@@ -49,3 +49,5 @@
 #c35-medical[data-phase="portal"]{background:linear-gradient(#241721a0,#171524df),url('chapter3-temple-assets/chapter3_temple_bg_far.webp') center/cover}
 #c35-medical .recovery-actions:not([hidden]){display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 #c35-medical button{padding:.6em 1em;color:white;background:#32466e;border-radius:10px;border:1px solid #99c0e7}
+
+.c35-recovering #mobile-controls,.c35-recovering #btn-pause-ingame,.c35-recovering #c35-ui{visibility:hidden!important}
