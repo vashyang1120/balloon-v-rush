@@ -15066,12 +15066,12 @@ function drawHUD() {
   // ── 左上：HP 心心條 ──
   // v0.3.57：HUD 愛心改成清楚的滿心 / 半心 / 空心（和結算頁、小V的家同一套規則），數字放大
   const heartY = 22;
-  const heartSize = 22;
+  const heartSize = 32;
   const _healBounce = getHealHudBounceScale(); // v0.3.55：補血時心心短暫放大回彈
   const _kinds = getHeartKinds(Math.max(0, Math.min(player.maxHp, Number(player.hp) || 0)), player.maxHp);
-  _kinds.forEach((kind, i) => drawHudHeart(pad + 11 + i * (heartSize + 5), heartY, heartSize * _healBounce, kind));
+  _kinds.forEach((kind, i) => drawHudHeart(pad + 16 + i * (heartSize + 5), heartY, heartSize * _healBounce, kind));
   ctx.globalAlpha = 1.0;
-  ctx.font = 'bold 13px sans-serif';
+  ctx.font = 'bold 17px sans-serif';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
   ctx.fillStyle = player.hp % 1 > 0 ? '#FDCB6E' : '#ffd6e2';
   const _hpTxt = (Number(player.hp) || 0) + ' / ' + player.maxHp;
@@ -15082,7 +15082,7 @@ function drawHUD() {
   ctx.textAlign = 'right';
   ctx.font = 'bold 13px sans-serif';
   const showRound  = roundBalloons.length > 0;
-  let rx = CANVAS_W - pad;
+  let rx = CANVAS_W * 0.79;
   // v0.3.50：HUD 圖示改用正式道具圖（約 18px，數字在右邊）；圖沒載好 → 原本 emoji
   const hudIcon = (key, emoji, num, color) => {
     ctx.fillStyle = color;
@@ -15099,10 +15099,10 @@ function drawHUD() {
   };
   if (showRound) {
     hudIcon('round', '⚪', currentRunStats.roundBalloon, '#A29BFE');
-    rx -= 56;
+    rx -= 43;
   }
   hudIcon('b260', '🎈', player.balloonsCollected, '#FF6B9D');
-  rx -= 60;
+  rx -= 43;
   hudIcon('coin', '🪙', player.coinsCollected, '#FFD93D');
 
   // ── 中央：關卡名稱 + 計時器（正式 UI，非 debug）──
@@ -15526,7 +15526,7 @@ function drawVersionInfo() {
 
     if (compactUi) {
       // 手機版：短版版本號放在左側，避開右側按鈕
-      ctx.fillText('[TEST] ' + getShortVersionLabel(), 8, 44);
+      ctx.fillText('[TEST] ' + getShortVersionLabel(), 8, 49);
     } else {
       ctx.textAlign = 'right';
       ctx.fillText(
