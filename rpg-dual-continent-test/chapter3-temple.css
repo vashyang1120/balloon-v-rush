@@ -35,3 +35,6 @@
 @media(pointer:fine){#c35-ui #c35-interact{display:none!important}}
 @media(pointer:fine){#c35-ui .gearShortcut{display:inline}}
 #c35-ui{color:#fff1d5;font-family:system-ui,sans-serif} #c35-ui .gearCard button{color:#fff;cursor:pointer} #c35-ui .count button{min-height:20px}
+
+#game-wrapper.c35-active #rpg-overlay .rpg-options{flex-wrap:wrap;gap:4px}
+#game-wrapper.c35-active #rpg-overlay .rpg-options .rpg-next{flex:0 1 auto;min-width:0;font-size:clamp(10px,1.25vw,18px)}

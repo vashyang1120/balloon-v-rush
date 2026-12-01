@@ -9,6 +9,8 @@ ui.id='c35-ui';ui.hidden=true;
 ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack"><i class="chargeMark"></i></div><div class="chargeLabels"><span data-band="burst">爆裂線</span><span data-band="over">過量</span><span data-band="good">大小剛好</span><span data-band="small">太小</span></div></div><div id="c35-gearStatus"></div><div id="c35-hint"></div><aside id="c35-equipment" class="hidden" aria-label="選擇裝備"><header>裝備 <button id="c35-closeEquip" aria-label="關閉裝備">×</button></header><div id="c35-cards"></div></aside><button id="c35-interact" class="ctrl-btn switch-btn" type="button" hidden>互動</button>';
 wrapper.append(ui);
 let active=false;
+let chargePractice=false;
+let swordVisual=0,hammerVisual=0;
 let previousStage=-1;
 let previousCombatSlot;
 let lastMobile={};
@@ -93,9 +95,9 @@ try{vendorIncident=localStorage.getItem('temple-integration-v1-vendor-incident')
 function beginInflate(){
   if(!currentGear()[0].startsWith('tank')||!unlocked[gas]){notify('請先選擇氣瓶');return}
   if(!p.ground){notify('請站在地面充氣');return}
-  if(!rounds){notify('圓氣球用完了，可向攤販補給');return}
+  if(!chargePractice&&!rounds){notify('圓氣球用完了，可向攤販補給');return}
   if(tankGas[gas]<=0){notify('氣瓶沒氣了，可向攤販補充');return}
-  rounds--;
+  if(!chargePractice)rounds--;
   inflateGas=gas;
   charge=0;
   chargeTicks=0;
@@ -104,6 +106,9 @@ function beginInflate(){
 }
 function finishInflate(outOfGas=false){
   inflating=false;
+  if(chargePractice&&charge>=GOOD_MIN&&charge<=GOOD_MAX){
+    chargePractice=false;notify('練習成功！下一顆會使用背包的圓氣球和氣量');return;
+  }
   if(charge>=BURST_CHARGE){sound('pop');notify('氣球爆掉了，已用的氣無法回收');return}
   if(charge<GOOD_MIN){notify(outOfGas?'氣瓶已空，這顆氣球太小，無法浮空':'氣球太小，無法浮空');return}
   if(charge>GOOD_MAX){notify('充太大，這顆氣球失敗');return}
@@ -115,9 +120,9 @@ function finishInflate(outOfGas=false){
 function updateInflate(){
   if(!keys.KeyC){finishInflate();return}
   chargeTicks++;
-  const amount=Math.min(.13+.006*chargeTicks,tankGas[inflateGas],BURST_CHARGE-charge);
+  const amount=Math.min(.13+.006*chargeTicks,chargePractice?Infinity:tankGas[inflateGas],BURST_CHARGE-charge);
   charge+=amount;
-  tankGas[inflateGas]-=amount;
+  if(!chargePractice)tankGas[inflateGas]-=amount;
   if(charge>=BURST_CHARGE||tankGas[inflateGas]<=1e-7)finishInflate(tankGas[inflateGas]<=1e-7);
 }
 function gaugeMarkup(k){
@@ -138,7 +143,7 @@ function gearList(){
 function currentGear(){return gearList().find(item=>item[0]===gear)||EQUIPMENT[0]}
 function countFor(k){return Math.min(stock[k],selectedCount[k]??stock[k])}
 function capacity(k,n){return sizes[k].slice(0,n).reduce((total,size)=>total+size,0)}
-function selectGear(id){gear=id;gas=currentGear()[4]||''}
+function selectGear(id){if(id!==gear)chargePractice=false;gear=id;gas=currentGear()[4]||''}
 function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&!attached&&!inflating}
 function nextGear(){
   if(!canSwitch())return;
@@ -211,7 +216,12 @@ function pressAction(){
   const id=currentGear()[0];
   if(id.startsWith('tank'))actionKey='KeyC';
   else if(id.startsWith('ball'))actionKey='KeyX';
-  else {actionFlash=14;return}
+  else {
+    if(id==='sword'&&equippedSword.id){swordVisual=30;hammerVisual=0;sfxOnAttackStart('sword')}
+    if(id==='hammer'&&equippedHammer.id){hammerVisual=HAMMER_ATTACK_ASSETS.length*HAMMER_ATTACK_FRAME_DUR;swordVisual=0;sfxOnAttackStart('hammer')}
+    if(id==='umbrella'){actionFlash=14;return}
+    return;
+  }
   pressed[actionKey]=true;keys[actionKey]=true;
 }
 function releaseAction(){
@@ -386,9 +396,13 @@ function dialog(title,text,buttons,kind='dialog'){
   RPG_SPEAKERS.c35Narrator.name=speaker==='c35Narrator'?title:'';
   const options=buttons.map(([label],index)=>({label,action:'c35Choice'+index}));
   let chosen=0;
+  const face=speaker==='c35Merchant'?'c35Merchant':speaker==='balloonv'?'balloonv_thinking':null;
+  const paragraphs=Array.isArray(text)?text:text.split(/\n+/);
+  const pages=paragraphs.filter(Boolean).map(line=>({sp:speaker,face,text:line}));
+  pages.push({sp:speaker,face,text:kind==='shop'?'要買什麼呢？':'',options});
   const opened=rpgOpen({
     id:'c35:'+kind,requirePages:true,
-    pages:[{sp:speaker,face:speaker==='c35Merchant'?'c35Merchant':speaker==='balloonv'?'balloonv_thinking':null,text,options}],
+    pages,
     onOption(action){chosen=Number(action.slice('c35Choice'.length));rpgClose('finished')},
     onEnd(reason){if(reason!=='reset')buttons[chosen]?.[1]()}
   });
@@ -403,6 +417,7 @@ addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey)return;
   if(code==='Escape'&&!e.repeat){
     if(mode==='equipment'){e.preventDefault();closeEquipment();e.stopImmediatePropagation()}
+    else if(chargePractice&&mode==='play'){chargePractice=false;inflating=false;notify('已離開充氣練習');e.preventDefault();e.stopImmediatePropagation()}
     else return;
     return;
   }
@@ -478,19 +493,34 @@ function merchant(){
     }]);
   }
   options.push(['繼續探索',play]);
-  const tutorial='地下城的出口在前方底部。旁邊這幾道牆是我設的空飄練習區，先飛過矮牆，再試下一道。';
-  const greeting=vendorIncident?'「你認錯人了吧～我這裡沒有賣空飄氣球啊，只有一般補給。」':first?'「欸，我沒看過你耶。你從哪裡來的？該不會是從上面掉下來的吧？有沒有受傷？先歇一下吧。想回地面嗎？照你這個身量，大概帶 '+ESTIMATED_PACK+' 顆空飄氣球就能起飛。」':'「想回井口，還是要看看補給？」';
-  dialog('神祕攤販',greeting+(first?'\n'+tutorial:'')+'\n手上有 '+coins+' 枚金幣。',options);
+  const greeting=vendorIncident?['你認錯人了吧？我只賣一般補給。']:first?[
+    '欸，我沒看過你耶。你從哪裡來的？',
+    '該不會是從上面掉下來的吧？有沒有受傷？',
+    '想飛回井口的話，我有一束空飄氣球。',
+    '旁邊是空飄練習區，先試矮牆，再慢慢往前。',
+  ]:[];
+  dialog('神祕攤販',[...greeting,'手上有 '+coins+' 枚金幣。'],options,'shop');
 }
+const note={
+  id:'c35-gas-note',type:'bossNote',emoji:'📜',name:'氣體筆記',title:'神殿的氣體筆記',
+  noteText:'氫氣和氦氣都能讓氣球浮空。氫氣遇火會燃燒。氦氣不燃燒，但球皮受熱仍會破裂。神殿的補給紀錄寫著，某些時期氦氣的成本曾是氫氣的 20～30 倍。來源或內容不明的空飄氣球，先別買也別使用。'
+};
 function gasNotes(){
-  dialog('冒險知識筆記｜氣體','兩種氣體都能讓氣球浮空。試玩時，觀察同大小的氣球各能浮多久。\n氫氣可燃。氦氣是惰性氣體，氦氣球碰到火焰時，球皮也可能破裂。\n神殿的補給紀錄寫著，某些時期氦氣的成本曾是氫氣的 20～30 倍。價格會隨供應改變，便宜也不能證明裡面裝了什麼。\n不知道來源和充填氣體的空飄氣球，先別買，也別使用。',[['繼續探索',play]]);
+  play();
+  openDiscoveryItemModal(note);
 }
 function cylinder(type){
   if(unlocked[type])return;
+  const first=!unlocked.H&&!unlocked.He;
   unlocked[type]=true;
   tankGas[type]=TANK_MAX;
   sound('golden_pipe_ring_get');
-  dialog('小V','找到標著 '+GAS_NAMES[type]+' 的氣瓶了！兩種氣體到底有什麼差別？\n用切換鍵（鍵盤 Tab）選氣瓶。站在地上按住使用鍵（鍵盤 Z），看量表，在綠色區間內放手。每次嘗試都會消耗圓氣球和已灌入的氣。',[['收進背包',play]]);
+  const options=[['收進背包',play]];
+  if(first)options.unshift(['試一次充氣',()=>{
+    play();selectGear('tank'+type);chargePractice=true;
+    notify('練習：按住充氣，指標進入綠區時放開');
+  }]);
+  dialog('小V','找到標著 '+GAS_NAMES[type]+' 的氣瓶了！',options);
 }
 function lose(reason){
   sound('player_hurt');
@@ -505,7 +535,26 @@ function lose(reason){
   dog.y=p.y;
   notify(reason);
 }
-function win(){done=true;dialog('找到神殿深處的入口！','3-5 初步試玩完成。\n落井、攤販、氣瓶與浮空探索已串接。\n收集金幣：'+score+' 枚　｜　目前氣體：'+(gas==='He'?'氦氣':gas==='H'?'氫氣':'未使用')+'\n\n下一段：3-6（尚未施工）',[['再玩一次',()=>begin(true)],['回小V之家',()=>openHomeScreen('normal')]],'win')}
+function win(){
+  done=true;
+  mode='clear';
+  releaseEquip(false);releaseAction();releaseFlight();
+  p.vx=0;p.run=false;
+  gameState='clear';
+  sfxOnLevelClear();
+  if(typeof window.hidePauseBtn==='function')window.hidePauseBtn();
+  const prior=currentRunStats,previousHp=player.hp;
+  player.hp=hp;
+  currentRunStats={...prior,coins:score,balloon260:0,roundBalloon:0,enemiesDefeated:0,
+    damageTaken:Math.max(0,player.maxHp-hp),pendingKeyItems:{},foundHiddenTreasure:false,
+    foundBossNote:null,unlockedHammerThisClear:false};
+  try{populateResultPanel()}finally{currentRunStats=prior;player.hp=previousHp}
+  const retry=document.getElementById('btn-play-again');
+  retry._nextLevel=false;
+  delete retry.dataset.lockedReason;
+  showResultButtons();
+}
+
 function horizontalInput(){
   return Number(Boolean(keys.ArrowRight||keys.KeyD))-Number(Boolean(keys.ArrowLeft||keys.KeyA));
 }
@@ -516,6 +565,8 @@ function update(){
   if(burst>0)burst--;
   if(inflating){updateInflate();pressed={};return}
   if(actionFlash>0)actionFlash--;
+  if(swordVisual>0)swordVisual--;
+  if(hammerVisual>0)hammerVisual--;
   if(pressed.KeyC&&keys.KeyC&&scene==='under'){beginInflate();if(inflating){pressed={};return}}
   if(pressed.KeyX&&scene==='under'&&!attached)startFlight();
   p.vx=horizontalInput()*3.8;
@@ -626,6 +677,7 @@ function update(){
   dog.face=p.face;
   cam+=(Math.max(0,Math.min(scene==='hall'?HALL_EXIT+450-W:4440,p.x-380))-cam)*.12;
   if(flash>0)flash--;
+  frameCount++;
   pressed={};
 }
 function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}function line(x1,y1,x2,y2,col,width=1){g.strokeStyle=col;g.lineWidth=width;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}function ellipse(x,y,rx,ry,col){g.fillStyle=col;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill()}function txt(s,x,y,size=14,col='#f6dfac',align='center'){g.font='bold '+size+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=align;g.fillStyle=col;g.fillText(s,x,y)}
@@ -708,15 +760,15 @@ else{drawUndergroundProps();stall(SHOP,470);
 for(const a of items){
   if(seen.has(a))continue;
   if(a.type==='coin'){coin(a.x,a.y);if(a.value)txt('+'+a.value,a.x,a.y-19,12)}
-  else if(discoveries.has(a)&&t>=discoveries.get(a)){
-    if(a.type==='note'){
-      rect(a.x-13,a.y-14,26,32,'#e8c58b');
-      for(let row=0;row<3;row++)line(a.x-8,a.y-5+row*6,a.x+8,a.y-5+row*6,'#8c6341',2);
-      txt('氣體筆記',a.x,a.y-23,13);
-    }else{tank(a.x,a.y+27,a.type);txt(a.type==='H'?'紅色氣瓶':'藍色氣瓶',a.x,a.y-43,13)}
+  else if(discoveries.has(a)){
+    const elapsed=t-(discoveries.get(a)-30);
+    const oldDog=bringBalloonDog,oldLevel=dogNoseLevel,oldGlow=dogNoseGlow;
+    bringBalloonDog=true;dogNoseLevel=Math.min(3,1+Math.floor(elapsed/12));dogNoseGlow=1;
+    try{withNativePose(()=>drawHiddenTreasure(a.x-16,{x:a.x,y:a.y-16,emoji:a.type==='note'?'📜':'🧴'}))}
+    finally{bringBalloonDog=oldDog;dogNoseLevel=oldLevel;dogNoseGlow=oldGlow}
   }
 }
-door(END+30,470);txt('安全落腳點',3720,449,13);txt('火把區重試點',FIRE_RETRY,443,14);
+drawAdventureItemIcon('goalFlag',END+ADVENTURE_ITEM_ICON.goalFlagOffsetX,470+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,1);txt('安全落腳點',3720,449,13);txt('火把區重試點',FIRE_RETRY,443,14);
 for(const {x,height} of WALLS){
   stone(x,floor-height,WALL_WIDTH,height,true);
   rect(x+WALL_WIDTH-6,floor-height+5,6,height-5,"#59391f55");
@@ -739,7 +791,7 @@ heat.addColorStop(0,'#ffb64700');heat.addColorStop(.5,'#ffb64755');heat.addColor
 rect(FIRE_TORCH.x-TORCH_HEAT.halfWidth,TORCH_HEAT.top,TORCH_HEAT.halfWidth*2,TORCH_HEAT.bottom-TORCH_HEAT.top,heat);
 
 for(let f of flames){torch(f.x,f.y);if(attached&&Math.abs(p.x-f.x)<155){g.strokeStyle='#ffbf5155';g.lineWidth=2;g.setLineDash([4,6]);g.beginPath();g.arc(f.x,f.y-29,57,0,Math.PI*2);g.stroke();g.setLineDash([])}}}
-ellipse(p.x,p.y+1,20,4,'#14202766');ellipse(dog.x,dog.y,17,4,'#14202755');let rk=inflating&&img.hero_inflate?'hero_inflate':attached&&img.hero_float?'hero_float':p.ground?(p.run?'hero_run_v3_0'+(1+Math.floor(t/7)%5):'hero_idle'):'hero_jump';if(flash&&flash%8<4)rk='hero_hurt';if(scene==='under')g.filter='brightness(.79) saturate(.88)';sprite(dog.face&&p.run?'dog_run_0'+(1+Math.floor(t/9)%4):'dog_idle',dog.x,dog.y,35,dog.face);if(attached){
+if(attached){
   const color=flightGas==='H'?'#de786c':flightGas==='He'?'#77bce1':'#d5a46f';
   const centerY=Math.max(27,p.y-123);
   for(let j=0;j<Math.min(flightCount,7);j++){
@@ -747,33 +799,34 @@ ellipse(p.x,p.y+1,20,4,'#14202766');ellipse(dog.x,dog.y,17,4,'#14202755');let rk
   }
   txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,centerY+18,14,'#fff');
 }
-sprite(rk,p.x,p.y,109,p.face);g.filter='none';
+if(inflating||attached){
+  sprite(inflating?'hero_inflate':'hero_float',p.x,p.y,109,p.face);
+}else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
+withNativePose(()=>drawCompanionDog(0));
+g.filter='none';
 if(scene==='under'&&t<noseGlow){
   const noseX=dog.x+dog.face*14, noseY=dog.y-15;
   const glow=g.createRadialGradient(noseX,noseY,0,noseX,noseY,16);
   glow.addColorStop(0,'#fff8c4');glow.addColorStop(1,'#ffd83b00');
   ellipse(noseX,noseY,16,16,glow);
 }
-if(actionFlash){
-  const id=currentGear()[0];
-  if(id==='umbrella'){ellipse(p.x,p.y-79,30,10,'#b875c6');line(p.x,p.y-78,p.x,p.y-49,'#e4abf5',3)}
-  else {g.beginPath();g.strokeStyle='#ffedb7';g.lineWidth=3;g.arc(p.x+p.face*11,p.y-38,35,-.9+(p.face<0?Math.PI:0),.65+(p.face<0?Math.PI:0));g.stroke()}
-}
 if(inflating){let k=inflateGas; tank(p.x+p.face*39,p.y-3,k);let f=charge/FULL_CHARGE;g.save();g.translate(p.x+p.face*21+(charge>=44?Math.sin(t*2)*4:0),p.y-47);g.scale(.22+.78*f,.22+.78*f);balloon(0,-15,k==='H'?'#de786c':'#77bce1');g.restore();txt(charge>GOOD_MAX?'過量！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
 const [id,label,,action,k]=currentGear();
 const gearText=label+(id.startsWith('ball')?' · 使用 '+countFor(k)+' / '+stock[k]+' 顆':'');
 const gearMarkup=id.startsWith('tank')?gearText+' '+gaugeMarkup(k):gearText;
+$('gearStatus').hidden=['sword','hammer','umbrella'].includes(id);
 if($('gearStatus').innerHTML!==gearMarkup)$('gearStatus').innerHTML=gearMarkup;
 meter.classList.toggle('hidden',!inflating||mode!=='play');
 if(inflating)marker.style.bottom=(charge/BURST_CHARGE*100)+'%';
 document.getElementById('btn-attack').textContent=action;
 const context=mode==='play'&&contextualInteract();
 $('interact').hidden=!context;
+$('hint').hidden=t>=toastEnd&&!context&&!chargePractice;
 $('hint').textContent=t<toastEnd?toast:context?(needsResupply()?'回攤販補給（E）':scene==='under'&&Math.abs(p.x-SHOP)>=110?'冒險知識筆記（E）':'互動（E）'):attached?'按住浮空，同時按左／右移動':scene==='under'?'Tab 切換／長按選裝備 · Z 使用':'← → 移動　Space 跳躍';
 }
 
 
-// Standalone prototype. Only the vendor incident flag may persist locally.
+// The integration keeps stage resources local to this playtest.
 
 RPG_SPEAKERS.c35Merchant={name:'神祕攤販',side:'right'};
 RPG_SPEAKERS.c35Narrator={name:'',side:'left'};
@@ -798,6 +851,7 @@ function begin(fresh=false){
   }
   currentLevelIndex=LEVELS.indexOf(stage);
   reset();play();
+  chargePractice=false;swordVisual=0;hammerVisual=0;
   elapsedSec=0;
   // Stage inventory is temporary during the integration test.
   coins=Math.max(coins,Number(playerInventory.coins)||0);
@@ -816,6 +870,8 @@ function begin(fresh=false){
 function leave(){
   if(!active)return;
   active=false;
+  hideResultButtons();
+  sfxLoop('run',false);
   releaseEquip(false);releaseAction();
   currentLevelIndex=previousStage;
   activeSlot=previousCombatSlot;
@@ -824,6 +880,13 @@ function leave(){
   wrapper.classList.remove('c35-active');
   ui.hidden=true;
   document.getElementById('btn-attack').textContent='砍';
+}
+
+for(const [button,action] of [['btn-go-home',()=>openHomeScreen('normal')],['btn-play-again',()=>begin(true)]]){
+  for(const event of ['click','touchstart'])document.getElementById(button)?.addEventListener(event,e=>{
+    if(!active||mode!=='clear')return;
+    e.preventDefault();e.stopImmediatePropagation();action();
+  },{capture:true,passive:false});
 }
 
 const bindings={left:'ArrowLeft',right:'ArrowRight',jump:'Space'};
@@ -864,7 +927,7 @@ $('interact').onclick=()=>{if(active&&gameState==='playing'&&mode==='play')press
 
 native('update',base=>function(dt,dtMs){
   if(!active)return base.apply(this,arguments);
-  if(gameState!=='playing')return;
+  if(gameState!=='playing'||isDiscoveryItemModalOpen())return;
   readNativeTouch();
   if(mode==='play')elapsedSec+=(dtMs||16.667)/1000;
   update();
@@ -872,23 +935,41 @@ native('update',base=>function(dt,dtMs){
 native('getChapterDisplayTitle',base=>function(){
   return active?'神殿遺跡':base.apply(this,arguments);
 });
+function withNativePose(render){
+  const pose={x:p.x-player.w/2,y:p.y-player.h,onGround:p.ground,facingRight:p.face>0,
+    vx:p.vx,vy:p.vy,invincible:flash,swordAnimTimer:swordVisual,swordAnimTotal:30,
+    hammerAnimTimer:hammerVisual,popScare:0};
+  const prior=Object.fromEntries(Object.keys(pose).map(k=>[k,player[k]]));
+  const priorSlot=activeSlot;
+  if(['sword','hammer','umbrella'].includes(gear))activeSlot=gear;
+  Object.assign(player,pose);
+  try{return render()}finally{Object.assign(player,prior);activeSlot=priorSlot}
+}
 native('drawWeaponDogHud',base=>function(){
   if(!active)return base.apply(this,arguments);
+  if(['sword','hammer','umbrella'].includes(gear))return withNativePose(()=>base.apply(this,arguments));
+});
+native('sfxSyncFrame',base=>function(){
+  if(!active)return base.apply(this,arguments);
+  const running=gameState==='playing'&&mode==='play'&&!document.hidden&&p.ground&&
+    !inflating&&!attached&&!!(horizontalInput()||mobileBtn.left||mobileBtn.right)&&Math.abs(p.vx)>.5;
+  sfxLoop('run',running);
 });
 native('draw',base=>function(){
   if(!active)return base.apply(this,arguments);
   draw();
-  const previousHp=player.hp, previousCoins=player.coinsCollected;
+  const previousHp=player.hp, previousCoins=player.coinsCollected, previousBalloons=player.balloonsCollected;
+  const previousRounds=currentRunStats.roundBalloon;
   try{
-    player.hp=hp;player.coinsCollected=score;
-    drawHUD();
+    player.hp=hp;player.coinsCollected=score;player.balloonsCollected=0;currentRunStats.roundBalloon=0;
+    withNativePose(()=>drawHUD());
   }finally{
-    player.hp=previousHp;player.coinsCollected=previousCoins;
+    player.hp=previousHp;player.coinsCollected=previousCoins;player.balloonsCollected=previousBalloons;currentRunStats.roundBalloon=previousRounds;
   }
   if(gameState==='paused'&&!rpgIsActive()){
     ctx.fillStyle='rgba(0,0,20,0.45)';ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
   }
-  ui.hidden=gameState!=='playing';
+  ui.hidden=gameState!=='playing'||isDiscoveryItemModalOpen();
 });
 native('pauseGame',base=>function(){
   if(active){
