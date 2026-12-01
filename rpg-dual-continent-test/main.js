@@ -7934,13 +7934,19 @@ function checkHiddenTreasure() {
     // 必須帶狗才能觸發隱藏物
     if (!bringBalloonDog) return;
     if (!currentHiddenTreasure || currentHiddenTreasure.found) return;
-    if (currentRunStats.foundHiddenTreasure) return; // 本輪已取得，不重複
+    if (currentRunStats.foundHiddenTreasure && !currentHiddenTreasure.onDiscover) return; // 特殊關卡可各自登記獨立道具
     if (typeof currentHiddenTreasure.x !== 'number') return;
     const t = currentHiddenTreasure;
     const R = 50;
     if (!rectsOverlap(player.x, player.y, player.w, player.h, t.x-R, t.y-R, R*2, R*2)) return;
 
     t.found = true;
+    if (t.onDiscover) {
+      sfxPlay('secretDiscovered');
+      spawnTreasurePickupEffect('找到' + t.name + '！', '');
+      t.onDiscover(t);
+      return;
+    }
     currentRunStats.foundHiddenTreasure = true;
     try { advNoteExplore(t); } catch (e) {} // v0.3.63：本趟探索（和永久解鎖分開）
     try { sfxPlay('secretDiscovered'); } catch (e) {} // v0.3.64：真的找到隱藏寶藏 / 秘笈（鼻子發光不播）
@@ -20247,6 +20253,35 @@ function rpgUpdate() {
       rpgRequest('rpg005_first_orange', () => orangeNemeses.some(o => rpgEntityAheadOnScreen(o.x, o.w, 640)),
         { target: () => orangeNemeses.filter(o => rpgEntityAheadOnScreen(o.x, o.w, 640)).sort((a, b) => a.x - b.x)[0] });
   }
+  rpgCheckDogTreasure();
+  // v0.3.61：rpg013 金色油管環 — 掉落演出完成、落地並清楚出現在畫面上（還沒被撿起）時播放；不會幫玩家撿
+  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss && orangeKingBoss.phase !== 'defeated'
+      && orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive && !rpgWasShownThisAttempt('rpg013_golden_ring')) {
+    const rg = orangeKingBoss.ring, rsx = rg.x - cameraX;
+    if (rsx > 20 && rsx < CANVAS_W - 20)
+      rpgRequest('rpg013_golden_ring', () => !!orangeKingBoss && !!orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive,
+        { target: () => (orangeKingBoss && orangeKingBoss.ring) ? { x: orangeKingBoss.ring.x - 30, y: orangeKingBoss.ring.y - 30, w: 60, h: 50 } : null });
+  }
+  // v0.3.60：2-4 橘子王登場互嗆 — 橘子王落地吼叫（introRoar）時、正式開打之前
+  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss
+      && orangeKingBoss.phase === 'introRoar' && orangeKingBoss.phaseMs >= 300 && !rpgWasShownThisAttempt('rpg014_boss_taunt')) {
+    rpgRequest('rpg014_boss_taunt', () => !!orangeKingBoss && orangeKingBoss.phase === 'introRoar');
+  }
+  rpgPlayQueued();
+}
+function rpgPlayQueued() {
+  // 依序播放佇列（素材還沒載好就等；條件已不成立就取消，且不記成已觀看）
+  while (rpgQueue.length) {
+    const q = rpgQueue[0];
+    let ok = false; try { ok = q.valid(); } catch (e) { ok = false; }
+    if (!ok) { rpgQueue.shift(); rpgAttempt.queued.delete(q.scene.id); continue; }
+    if (!rpgSceneAssetsSettled(q.scene)) return;
+    rpgQueue.shift();
+    rpgOpen(q.scene);
+    return;
+  }
+}
+function rpgCheckDogTreasure() {
   // 006：小狗尋寶（沿用 dogNoseLevel：L1 = 400px 內就觸發）
   const sensing = bringBalloonDog && dogNoseLevel >= 1 && !!dogScentTarget();
   if (sensing && !rpgAttempt.dogInRange) {
@@ -20263,29 +20298,6 @@ function rpgUpdate() {
         rpgQueue = rpgQueue.filter(q => q.scene.id !== id);
       }
     });
-  }
-  // v0.3.61：rpg013 金色油管環 — 掉落演出完成、落地並清楚出現在畫面上（還沒被撿起）時播放；不會幫玩家撿
-  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss && orangeKingBoss.phase !== 'defeated'
-      && orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive && !rpgWasShownThisAttempt('rpg013_golden_ring')) {
-    const rg = orangeKingBoss.ring, rsx = rg.x - cameraX;
-    if (rsx > 20 && rsx < CANVAS_W - 20)
-      rpgRequest('rpg013_golden_ring', () => !!orangeKingBoss && !!orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive,
-        { target: () => (orangeKingBoss && orangeKingBoss.ring) ? { x: orangeKingBoss.ring.x - 30, y: orangeKingBoss.ring.y - 30, w: 60, h: 50 } : null });
-  }
-  // v0.3.60：2-4 橘子王登場互嗆 — 橘子王落地吼叫（introRoar）時、正式開打之前
-  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss
-      && orangeKingBoss.phase === 'introRoar' && orangeKingBoss.phaseMs >= 300 && !rpgWasShownThisAttempt('rpg014_boss_taunt')) {
-    rpgRequest('rpg014_boss_taunt', () => !!orangeKingBoss && orangeKingBoss.phase === 'introRoar');
-  }
-  // 依序播放佇列（素材還沒載好就等；條件已不成立就取消，且不記成已觀看）
-  while (rpgQueue.length) {
-    const q = rpgQueue[0];
-    let ok = false; try { ok = q.valid(); } catch (e) { ok = false; }
-    if (!ok) { rpgQueue.shift(); rpgAttempt.queued.delete(q.scene.id); continue; }
-    if (!rpgSceneAssetsSettled(q.scene)) return;
-    rpgQueue.shift();
-    rpgOpen(q.scene);
-    return;
   }
 }
 // 007 / 008：checkHiddenTreasure() 真的取得寶物後呼叫（回傳 true = 會播 RPG，可省略重複的舊文字）

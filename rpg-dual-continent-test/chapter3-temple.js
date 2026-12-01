@@ -9,6 +9,8 @@ ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack">
 wrapper.append(ui);
 let active=false;
 let chargePractice=false;
+let tutorialTank, tutorialShown;
+const templeState = () => c2Flow().temple ??= {};
 let swordVisual=0,hammerVisual=0;
 let previousStage=-1;
 let previousCombatSlot;
@@ -70,8 +72,14 @@ const underground=[
   ...[[3910,454],[4140,397],[4390,341],[4620,410]].map(([x,y])=>({x,y,w:66}))
 ];
 const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:420,type:'H'},{x:1840,y:420,type:'coin'},{x:2290,y:420,type:'coin'},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
-items.push({x:3720,y:420,type:'note'});
-let discoveries, noseGlow;
+// PR #50 will wire the shared collectible here. Keep the authored text
+// without creating a parallel unlock or collection system.
+const notePosition={x:3720,y:420};
+for(const item of items.filter(item=>item.type!=='coin')){
+  item.name=item.type==='H'?'氫氣瓶':'氦氣瓶';
+  item.onDiscover=()=>cylinder(item.type);
+}
+let discoveries;
 const flames=[{x:3890,y:245},{x:4170,y:220},{x:4405,y:160},{x:4650,y:215},{x:4910,y:240}];
 let stock,unlocked,rounds,inflating,inflateGas,attached,landed,burst,burstX,burstY,burstType,hitTimer,gateA,gateB,roomRoof,landingDialog,flights;
 function ceiling(x){return x>=FIRE_START&&x<FIRE_END?130:x>=3910&&x<4690?125:155}
@@ -90,45 +98,59 @@ let chargeTicks, fireCheckpoint, passedTorch;
 const WELL_HEAT=[{level:358,side:-1},{level:237,side:1}];
 let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, clearedA, returned;
 let vendorIncident=false;
-try{vendorIncident=localStorage.getItem('temple-integration-v1-vendor-incident')==='1'}catch{}
+function persistTemple(){
+  Object.assign(templeState(),{unlocked:{...unlocked},tankGas:{...tankGas},
+    sizes:Object.fromEntries(Object.entries(sizes).map(([key,value])=>[key,[...value]]))});
+  saveInventory();
+}
+function saveSpentRound(){
+  if(playerInventory.roundBalloon>0)playerInventory.roundBalloon--;
+  persistTemple();
+}
 function beginInflate(){
   if(!currentGear()[0].startsWith('tank')||!unlocked[gas]){notify('請先選擇氣瓶');return}
   if(!p.ground){notify('請站在地面充氣');return}
   if(!chargePractice&&!rounds){notify('圓氣球用完了，可向攤販補給');return}
   if(tankGas[gas]<=0){notify('氣瓶沒氣了，可向攤販補充');return}
-  if(!chargePractice)rounds--;
+  if(!chargePractice){rounds--;saveSpentRound()}
   inflateGas=gas;
   charge=0;
   chargeTicks=0;
   inflating=true;
-  sound('inflate');
+  sfxLoop('cannonCharge',true);
 }
 function finishInflate(outOfGas=false){
   inflating=false;
+  sfxLoop('cannonCharge',false);
+  if(!chargePractice)persistTemple();
   if(chargePractice&&charge>=GOOD_MIN&&charge<=GOOD_MAX){
-    chargePractice=false;notify('練習成功！下一顆會使用背包的圓氣球和氣量');return;
+    chargePractice=false;
+    tutorialTank=null;
+    c2EventMark('c35-charge-tutorial');notify('練習成功！下一顆會使用背包的圓氣球和氣量');return;
   }
   if(charge>=BURST_CHARGE){sound('pop');notify('氣球爆掉了，已用的氣無法回收');return}
   if(charge<GOOD_MIN){notify(outOfGas?'氣瓶已空，這顆氣球太小，無法浮空':'氣球太小，無法浮空');return}
   if(charge>GOOD_MAX){notify('充太大，這顆氣球失敗');return}
   stock[inflateGas]++;
   sizes[inflateGas].push(charge/FULL_CHARGE);
+  persistTemple();
   sound('golden_pipe_ring_get');
   notify('大小剛好！獲得一顆氣球');
 }
 function updateInflate(){
-  if(!keys.KeyC){finishInflate();return}
+  if(!keys.inflate){finishInflate();return}
   chargeTicks++;
   const amount=Math.min(.13+.006*chargeTicks,chargePractice?Infinity:tankGas[inflateGas],BURST_CHARGE-charge);
   charge+=amount;
-  if(!chargePractice)tankGas[inflateGas]-=amount;
+  if(!chargePractice)tankGas[inflateGas]=Math.max(0,tankGas[inflateGas]-amount);
   if(charge>=BURST_CHARGE||tankGas[inflateGas]<=1e-7)finishInflate(tankGas[inflateGas]<=1e-7);
 }
 function gaugeMarkup(k){
   const ratio=Math.max(0,Math.min(1,tankGas[k]/TANK_MAX));
-  const estimate=(tankGas[k]/FULL_CHARGE).toFixed(1);
+  const estimate=Math.floor(tankGas[k]/FULL_CHARGE);
+  const percent=Math.round(ratio*100);
   const angle=-120+240*ratio;
-  return '<span class="gasGauge"><svg class="gasDial" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#f2ead3" stroke="#72869a" stroke-width="2"/><path d="M6 18A9 9 0 1 1 22 18" fill="none" stroke="#48677e" stroke-width="2"/><path d="M6 18L5 13" stroke="#c65142" stroke-width="2"/><path d="M14 14V6" transform="rotate('+angle+' 14 14)" stroke="#253452" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="14" r="2" fill="#253452"/></svg><span>約 '+estimate+' 顆份</span></span>';
+  return '<span class="gasGauge"><svg class="gasDial" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#f2ead3" stroke="#72869a" stroke-width="2"/><path d="M6 18A9 9 0 1 1 22 18" fill="none" stroke="#48677e" stroke-width="2"/><path d="M6 18L5 13" stroke="#c65142" stroke-width="2"/><path d="M14 14V6" transform="rotate('+angle+' 14 14)" stroke="#253452" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="14" r="2" fill="#253452"/></svg><span>'+percent+'% · 約 '+estimate+' 顆</span></span>';
 }
 let gear='sword', selectedCount={}, flightCount=0, fireSeen, actionFlash=0, vendorConfronted=false, gearHold, actionKey;
 const EQUIPMENT=[
@@ -137,17 +159,27 @@ const EQUIPMENT=[
   ['ballH','氫氣球','🔴','浮','H'],['ballHe','氦氣球','🔵','浮','He'],['ballU','攤販空飄氣球','🎈','浮','U']
 ];
 function gearList(){
-  return EQUIPMENT.filter(([id,,,,k])=>!k||(id.startsWith('tank')?unlocked[k]:stock[k]>0));
+  return EQUIPMENT.filter(([id,,,,k])=>{
+    if(!k){
+      const equipped=id==='sword'?equippedSword:id==='hammer'?equippedHammer:equippedUmbrella;
+      return equipped?.id&&equipped.currentDur>0;
+    }
+    return id.startsWith('tank')?unlocked[k]&&tankGas[k]>0:stock[k]>0;
+  });
 }
-function currentGear(){return gearList().find(item=>item[0]===gear)||EQUIPMENT[0]}
+function currentGear(){return gearList().find(item=>item[0]===gear)||gearList()[0]||['none','未裝備','','使用']}
 function countFor(k){return Math.min(stock[k],selectedCount[k]??stock[k])}
 function capacity(k,n){return sizes[k].slice(0,n).reduce((total,size)=>total+size,0)}
-function selectGear(id){if(id!==gear)chargePractice=false;gear=id;gas=currentGear()[4]||''}
+function selectGear(id){
+  gear=id;
+  chargePractice=Boolean(tutorialTank&&id==='tank'+tutorialTank);
+  gas=currentGear()[4]||'';
+}
 function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&hp>0&&!flash&&!attached&&!inflating&&!actionKey}
 function nextGear(){
   if(!canSwitch())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
-  selectGear(list[(index+1)%list.length][0]);
+  if(list.length)selectGear(list[(index+1)%list.length][0]);
 }
 function closeEquipment(){
   if(mode!=='equipment')return;
@@ -208,13 +240,13 @@ function needsResupply(){
 }
 function contextualInteract(){
   return scene==='hall'?returned&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105:
-    landed&&((Math.abs(p.x-SHOP)<110&&p.y>350)||needsResupply()||seen.has(items.find(a=>a.type==='note')));
+    landed&&((Math.abs(p.x-SHOP)<110&&p.y>350)||needsResupply());
 }
 function pressAction(){
   if(gameState!=='playing'||mode!=='play'||actionKey)return;
   const id=currentGear()[0];
-  if(id.startsWith('tank'))actionKey='KeyC';
-  else if(id.startsWith('ball'))actionKey='KeyX';
+  if(id.startsWith('tank'))actionKey='inflate';
+  else if(id.startsWith('ball'))actionKey='float';
   else {
     if(id==='sword'&&equippedSword.id){swordVisual=30;hammerVisual=0;sfxOnAttackStart('sword')}
     if(id==='hammer'&&equippedHammer.id){hammerVisual=HAMMER_ATTACK_ASSETS.length*HAMMER_ATTACK_FRAME_DUR;swordVisual=0;sfxOnAttackStart('hammer')}
@@ -224,6 +256,7 @@ function pressAction(){
   pressed[actionKey]=true;keys[actionKey]=true;
 }
 function releaseAction(){
+  sfxLoop('cannonCharge',false);
   if(actionKey)keys[actionKey]=false;
   actionKey=null;
 }
@@ -237,7 +270,7 @@ function releaseFlight(){
 }
 function nearWell(){return Math.abs(p.x-START)<=86}
 function startFlight(){
-  if(!p.ground||!keys.KeyX||!currentGear()[0].startsWith('ball')||!stock[gas]||!landed)return;
+  if(!p.ground||!keys.float||!currentGear()[0].startsWith('ball')||!stock[gas]||!landed)return;
   const bundle=countFor(gas);
   if(nearWell()&&p.ground&&!horizontalInput()){
     const needed=WELL_LIMIT[gas];
@@ -264,6 +297,7 @@ function popFlightBalloon(){
   burst=24;
   sizes[flightGas].shift();
   stock[flightGas]=sizes[flightGas].length;
+  persistTemple();
   flightCount--;
   sound('pop');
   notify(GAS_NAMES[flightGas]+'破了一顆，這束剩 '+flightCount+' 顆');
@@ -379,8 +413,15 @@ function heatCheck(oldY,oldX){
   hitTimer=30;
   if(!flightCount)releaseFlight();
 }
-function landingTalk(){landingDialog=true;dialog('小V','哇！這裡怎麼會有地下城？\n幸好掉在厚厚的乾草上……小狗也沒事！\n\n先看看左右兩邊有什麼吧！',[['開始探索',play]])}
-function reset(){p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;coins=12;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();actionFlash=0;vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');hp=3;balloons=0;gas='';seen=new Set();discoveries=new Map();noseGlow=0;done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};rounds=18;stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;passedTorch=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;clearedA=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;gateA=false;gateB=false;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function landingTalk(){
+  landingDialog=true;
+  dialog('小V',[
+    {sp:'balloonv',face:'balloonv_shocked',text:'哇！腳下是陷阱！'},
+    {sp:'balloonv',face:'balloonv_happy',text:'幸好掉在乾草堆上，我和小狗都沒受傷！'},
+    {sp:'balloonv',face:'balloonv_confused',text:'這裡是哪裡？我們先看看四周吧。'}
+  ],[['開始探索',play]]);
+}
+function reset(){p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;coins=12;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();actionFlash=0;vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');hp=3;balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};rounds=18;stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;passedTorch=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;clearedA=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;gateA=false;gateB=false;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function sound(key){
   const nativeKey={pop:'balloonPop',player_hurt:'playerHurt',player_land:'land',player_jump:'jump',coin:'coinPickup',golden_pipe_ring_get:'ringGet'}[key];
   if(nativeKey&&SFX_DEFS[nativeKey])sfxPlay(nativeKey);
@@ -397,7 +438,7 @@ function dialog(title,text,buttons,kind='dialog'){
   let chosen=0;
   const face=speaker==='c35Merchant'?'c35Merchant':speaker==='balloonv'?'balloonv_thinking':null;
   const paragraphs=Array.isArray(text)?text:text.split(/\n+/);
-  const pages=paragraphs.filter(Boolean).map(line=>({sp:speaker,face,text:line}));
+  const pages=paragraphs.filter(Boolean).map(line=>typeof line==='string'?{sp:speaker,face,text:line}:line);
   pages.push({sp:speaker,face,text:kind==='shop'?'要買什麼呢？':'',options});
   const opened=rpgOpen({
     id:'c35:'+kind,requirePages:true,
@@ -449,6 +490,7 @@ addEventListener('keyup',e=>{
   if(e.code==='KeyZ')releaseAction();
 });
 function cancelTempleInput(){
+  if(active&&inflating)finishInflate();
   releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
 }
 addEventListener('blur',cancelTempleInput);
@@ -483,6 +525,7 @@ function merchant(){
     options.push(['空飄氣球 '+ESTIMATED_PACK+' 顆／5 金幣',()=>purchase(5,()=>{
       stock.U+=ESTIMATED_PACK;
       sizes.U.push(...Array(ESTIMATED_PACK).fill(1));
+      persistTemple();
       return '取得攤販空飄氣球。切換到這束氣球，再按住「浮」。';
     })]);
   }
@@ -494,8 +537,8 @@ function merchant(){
   for(const [kind,price] of [['H',1],['He',30]]){
     if(!unlocked[kind])continue;
     options.push(['補充 '+GAS_NAMES[kind]+'（3 顆份／'+price+' 金幣）',()=>{
-      if(tankGas[kind]>FULL_CHARGE*21){play();notify('氣瓶空間不足 3 顆份');return}
-      purchase(price,()=>{tankGas[kind]+=FULL_CHARGE*3;return '已補充 '+GAS_NAMES[kind]});
+      if(tankGas[kind]>=TANK_MAX){play();notify('氣瓶已滿');return}
+      purchase(price,()=>{tankGas[kind]=Math.min(TANK_MAX,tankGas[kind]+FULL_CHARGE*3);persistTemple();return '已補充 '+GAS_NAMES[kind]});
     }]);
   }
   options.push(['繼續探索',play]);
@@ -508,25 +551,31 @@ function merchant(){
   dialog('神祕攤販',[...greeting,'手上有 '+coins+' 枚金幣。'],options,'shop');
 }
 const note={
+  ...notePosition,
   id:'c35-gas-note',type:'bossNote',emoji:'📜',name:'氣體筆記',title:'神殿的氣體筆記',
   noteText:'氫氣和氦氣都能讓氣球浮空。氫氣遇火會燃燒。氦氣不燃燒，但球皮受熱仍會破裂。神殿的補給紀錄寫著，某些時期氦氣的成本曾是氫氣的 20～30 倍。來源或內容不明的空飄氣球，先別買也別使用。'
 };
-function gasNotes(){
-  play();
-  openDiscoveryItemModal(note);
-}
+window.c35GasNoteDefinition=Object.freeze({...note});
 function cylinder(type){
-  if(unlocked[type])return;
-  const first=!unlocked.H&&!unlocked.He;
+  const first=!unlocked[type];
   unlocked[type]=true;
   tankGas[type]=TANK_MAX;
-  sound('golden_pipe_ring_get');
-  const options=[['收進背包',play]];
-  if(first)options.unshift(['試一次充氣',()=>{
-    play();selectGear('tank'+type);chargePractice=true;
-    notify('練習：按住充氣，指標進入綠區時放開');
-  }]);
-  dialog('小V','找到標著 '+GAS_NAMES[type]+' 的氣瓶了！',options);
+  persistTemple();
+  if(!first){notify(GAS_NAMES[type]+' 已補滿');return}
+  dialog('小V',[{sp:'balloonv',face:'balloonv_surprised',text:'咦！發現了 '+GAS_NAMES[type]+' 的氣瓶！'}],[['查看氣瓶',()=>{
+    play();
+    openDiscoveryItemModal({id:'c35-cylinder-'+type, type:'equipment', emoji:'🧴',
+      name: items.find(item=>item.type===type).name, hintText:'收進背包後可切換使用'});
+    if(!c2EventSeen('c35-charge-tutorial')) { tutorialTank=type; tutorialShown=false; }
+  }]]);
+}
+function teachInflation(){
+  const type=tutorialTank;
+  dialog('星靈',[
+    {sp:'spirit',face:'star_spirit_normal',focusSwitchBtn:true,text:'切換到剛找到的'+GAS_NAMES[type]+'氣瓶。'},
+    {sp:'spirit',face:'star_spirit_normal',focusHud:true,text:'右上角的氣壓計顯示剩餘氣量。顆數只是估算。'},
+    {sp:'spirit',face:'star_spirit_normal',text:'按住充氣，在綠區放開。太小不能浮空，充太大會爆掉。'}
+  ],[['開始練習',()=>{play();selectGear('tank'+type);notify('按住充氣，指標進入綠區時放開')} ]]);
 }
 function lose(reason){
   sound('player_hurt');
@@ -573,15 +622,15 @@ function update(){
   if(actionFlash>0)actionFlash--;
   if(swordVisual>0)swordVisual--;
   if(hammerVisual>0)hammerVisual--;
-  if(pressed.KeyC&&keys.KeyC&&scene==='under'){beginInflate();if(inflating){pressed={};return}}
-  if(pressed.KeyX&&scene==='under'&&!attached)startFlight();
+  if(pressed.inflate&&keys.inflate&&scene==='under'){beginInflate();if(inflating){pressed={};return}}
+  if(pressed.float&&scene==='under'&&!attached)startFlight();
   p.vx=horizontalInput()*3.8;
   if(wellFlying&&p.vx&&p.y>=380)wellFlying=false;
   p.run=!!p.vx;
   if(p.vx)p.face=Math.sign(p.vx);
   const oldY=p.y, oldX=p.x;
   if((pressed.Space||pressed.ArrowUp)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
-  wear=attached&&keys.KeyX&&airLeft>0;
+  wear=attached&&keys.float&&airLeft>0;
   if(attached&&!wear)releaseFlight();
   if(wear){
     airLeft--;
@@ -638,23 +687,29 @@ function update(){
       }
       heatCheck(oldY,oldX);
       if(mode!=='play'||scene!=='under')return;
-      for(const a of items){
-        if(seen.has(a))continue;
-        if(a.type!=='coin'&&!discoveries.has(a)){
-          if(Math.abs(a.x-dog.x)<96&&Math.abs(a.y-dog.y+30)<65){
-            discoveries.set(a,t+30);
-            noseGlow=t+45;
-          }
-          continue;
-        }
-        if(Math.abs(a.x-p.x)>=32||Math.abs(a.y-p.y+30)>=56)continue;
-        if(a.type!=='coin'&&t<discoveries.get(a)+12)continue;
-        seen.add(a);
-        if(a.type==='coin'){coins+=a.value||1;score+=a.value||1;sound('coin')}
-        else if(a.type==='note'){sound('golden_pipe_ring_get');gasNotes();break}
-        else {cylinder(a.type);break}
+      if(tutorialTank&&!tutorialShown){
+        tutorialShown=true;
+        teachInflation();
+        return;
       }
-      if(mode!=='play')return;
+      const treasure=items.filter(a=>a.onDiscover&&!a.found&&tankGas[a.type]<TANK_MAX)
+        .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
+      const priorTreasure=currentHiddenTreasure;
+      currentHiddenTreasure=treasure;
+      try{
+        withNativePose(()=>{
+          updateDogNose();
+          rpgCheckDogTreasure();
+          rpgPlayQueued();
+          if(!rpgActive)checkHiddenTreasure();
+        });
+      }finally{currentHiddenTreasure=priorTreasure}
+      if(treasure&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
+      for(const a of items){
+        if(a.type!=='coin'||seen.has(a)||Math.abs(a.x-p.x)>=32||Math.abs(a.y-p.y+30)>=56)continue;
+        seen.add(a);coins+=a.value||1;score+=a.value||1;sound('coin');
+      }
+      if(mode!=='play'||gameState!=='playing')return;
       if(p.x>=FIRE_END&&passedTorch)clearedA=true;
       if(p.x>=3550&&p.x<3910&&p.ground&&clearedA){
         checkpoint={x:3700,y:470};
@@ -669,8 +724,6 @@ function update(){
           cam=SHOP-380;
           play();
         }],['繼續探索',play]]);
-      }else if(pressed.KeyE&&seen.has(items.find(a=>a.type==='note'))){
-        dialog('冒險知識筆記','選擇已收集的筆記。',[['氣體筆記',gasNotes],['關閉',play]]);
       }
       else if(p.x>END&&p.ground){
         if(clearedA&&gateA&&gateB)win();
@@ -764,7 +817,7 @@ for(let a of scene==='hall'?hallPlatforms:underground)stone(a.x,a.y,a.w,Math.min
 if(scene==='hall'){stone(0,432,650,29,false);rect(0,432,650,5,'#f0cd91');if(!trapTime&&!returned){stone(HALL_TRAP,470,190,70,false);line(HALL_TRAP+22,470,HALL_TRAP+49,482,'#61523c',2);line(HALL_TRAP+49,482,HALL_TRAP+31,494,'#61523c',2);line(HALL_TRAP+114,471,HALL_TRAP+95,488,'#61523c',2)}else{rect(HALL_TRAP,470,190,70,'#30303b');for(let j=0;j<5;j++){g.save();g.translate(HALL_TRAP+20+j*34,485+Math.min(90,(t-(trapTime||t))*2));g.rotate(j-.6);stone(-14,0,29,23,false);g.restore()}}if(returned)txt('E・再次下井',HALL_RETURN,425,16);txt('古老神殿',360,440,18,'#815a32')}
 else{drawUndergroundProps();stall(SHOP,470);
 for(const a of items){
-  if(seen.has(a))continue;
+  if(seen.has(a)||a.found||(a.onDiscover&&tankGas[a.type]>=TANK_MAX))continue;
   if(a.type==='coin'){coin(a.x,a.y);if(a.value)txt('+'+a.value,a.x,a.y-19,12)}
   else if(discoveries.has(a)){
     const elapsed=t-(discoveries.get(a)-30);
@@ -817,12 +870,7 @@ if(isDogArtReady()){
   sprite(p.run&&p.ground?'dog_run_0'+(1+Math.floor(t/9)%4):'dog_idle',dog.x,dog.y,54,dog.face);
 }
 g.filter='none';
-if(scene==='under'&&t<noseGlow){
-  const noseX=dog.x+dog.face*14, noseY=dog.y-15;
-  const glow=g.createRadialGradient(noseX,noseY,0,noseX,noseY,16);
-  glow.addColorStop(0,'#fff8c4');glow.addColorStop(1,'#ffd83b00');
-  ellipse(noseX,noseY,16,16,glow);
-}
+if(!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*39,p.y-3,gas);
 if(inflating){let k=inflateGas; tank(p.x+p.face*39,p.y-3,k);let f=charge/FULL_CHARGE;g.save();g.translate(p.x+p.face*21+(charge>=44?Math.sin(t*2)*4:0),p.y-47);g.scale(.22+.78*f,.22+.78*f);balloon(0,-15,k==='H'?'#de786c':'#77bce1');g.restore();txt(charge>GOOD_MAX?'過量！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
 const [id,label,,action,k]=currentGear();
 const gearText=label+(id.startsWith('ball')?' · 使用 '+countFor(k)+' / '+stock[k]+' 顆':'');
@@ -833,9 +881,10 @@ meter.classList.toggle('hidden',!inflating||mode!=='play');
 if(inflating)marker.style.bottom=(charge/BURST_CHARGE*100)+'%';
 document.getElementById('btn-attack').textContent=action;
 const context=mode==='play'&&contextualInteract();
-$('interact').hidden=!context;
+const touch=isTouchPlayDevice()||lastInputTouch;
+$('interact').hidden=!context||!touch;
 $('hint').hidden=t>=toastEnd&&!context&&!chargePractice;
-$('hint').textContent=t<toastEnd?toast:context?(needsResupply()?'回攤販補給（E）':scene==='under'&&Math.abs(p.x-SHOP)>=110?'冒險知識筆記（E）':'互動（E）'):attached?'按住浮空，同時按左／右移動':scene==='under'?'Tab 切換／長按選裝備 · Z 使用':'← → 移動　Space 跳躍';
+$('hint').textContent=t<toastEnd?toast:context?(touch?'點按互動':'互動（E）'):attached?'按住浮空，同時按左／右移動':scene==='under'?'Tab 切換／長按選裝備 · Z 使用':'← → 移動　Space 跳躍';
 }
 
 
@@ -863,6 +912,16 @@ function begin(fresh=false){
   }
   currentLevelIndex=LEVELS.indexOf(stage);
   reset();play();
+  const saved=templeState();
+  for(const item of items)item.found=false;
+  unlocked={...unlocked,...saved.unlocked};
+  tankGas={...tankGas,...saved.tankGas};
+  sizes={...sizes,...structuredClone(saved.sizes||{})};
+  stock=Object.fromEntries(Object.entries(sizes).map(([key,value])=>[key,value.length]));
+  vendorIncident=Boolean(saved.accidents?.U);
+  tutorialTank=null;tutorialShown=false;
+  bringBalloonDog=bringBalloonDog||fresh;
+  if(fresh&&advDevMode()){ applyAdventureTestLoadout(); c34DevUmbrella(); initEquippedUmbrella(); }
   chargePractice=false;swordVisual=0;hammerVisual=0;
   elapsedSec=0;
   // Stage inventory is temporary during the integration test.
@@ -917,6 +976,8 @@ function readNativeTouch(){
 
 const switchButton=document.getElementById('btn-switch-weapon');
 let switchPointer;
+let lastInputTouch=false;
+addEventListener('pointerdown',event=>{if(active)lastInputTouch=event.pointerType==='touch'},{capture:true});
 switchButton.addEventListener('pointerdown',event=>{
   if(!active||switchPointer!==undefined)return;
   event.preventDefault();
@@ -935,6 +996,7 @@ for(const type of ['touchstart','mousedown','click']){
     if(active){event.preventDefault();event.stopImmediatePropagation()}
   },true);
 }
+$('interact').addEventListener('pointerup',event=>{if(event.pointerType==='touch'){event.preventDefault();if(active&&gameState==='playing'&&mode==='play')pressed.KeyE=true}});
 $('interact').onclick=()=>{if(active&&gameState==='playing'&&mode==='play')pressed.KeyE=true};
 
 native('update',base=>function(dt,dtMs){
@@ -966,6 +1028,7 @@ native('sfxSyncFrame',base=>function(){
   const running=gameState==='playing'&&mode==='play'&&!document.hidden&&p.ground&&
     !inflating&&!attached&&!!(horizontalInput()||mobileBtn.left||mobileBtn.right)&&Math.abs(p.vx)>.5;
   sfxLoop('run',running);
+  sfxLoop('cannonCharge',gameState==='playing'&&inflating&&!!keys.inflate&&!document.hidden);
 });
 native('draw',base=>function(){
   if(!active)return base.apply(this,arguments);
@@ -975,6 +1038,7 @@ native('draw',base=>function(){
   try{
     player.hp=hp;player.coinsCollected=score;player.balloonsCollected=0;currentRunStats.roundBalloon=0;
     withNativePose(()=>drawHUD());
+    drawTreasurePickupEffects();
   }finally{
     player.hp=previousHp;player.coinsCollected=previousCoins;player.balloonsCollected=previousBalloons;currentRunStats.roundBalloon=previousRounds;
   }
@@ -985,8 +1049,10 @@ native('draw',base=>function(){
 });
 native('pauseGame',base=>function(){
   if(active){
+    if(inflating)finishInflate();
     closeEquipment();
-    releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
+    if(active&&inflating)finishInflate();
+  releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
   }
   return base.apply(this,arguments);
 });

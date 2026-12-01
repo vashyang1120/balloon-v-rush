@@ -32,7 +32,7 @@
 #c35-ui #c35-hint{bottom:15%;max-width:55%}
 #c35-ui #c35-gearStatus{top:12%}
 #game-wrapper.c35-active #btn-switch-tool{display:none}
-@media(pointer:fine){#c35-ui #c35-interact{display:none!important}}
+
 @media(pointer:fine){#c35-ui .gearShortcut{display:inline}}
 #c35-ui{color:#fff1d5;font-family:system-ui,sans-serif} #c35-ui .gearCard button{color:#fff;cursor:pointer} #c35-ui .count button{min-height:20px}
 
