@@ -24,10 +24,14 @@ async function snapshot(browser, variant, scene) {
   });
   try {
     const index = variant ? originalIndex(variant) : null;
+    const originalMain = variant ? execFileSync('git',
+      ['show', variant + ':' + directory.slice(1) + 'main.js'], { cwd: __dirname, maxBuffer: 4 * 1024 * 1024 }) : null;
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (index && url.origin === origin && url.pathname === directory)
         return route.fulfill({ contentType: 'text/html; charset=utf-8', body: index });
+      if (originalMain && url.origin === origin && url.pathname === directory + 'main.js')
+        return route.fulfill({ contentType: 'application/javascript', body: originalMain });
       // Original integration runtime is read from its pinned commit, not from the revised checkout.
       if (variant === integration && url.origin === origin && url.pathname === directory + 'chapter3-temple.js')
         return route.fulfill({ contentType: 'application/javascript', body: execFileSync('git',
@@ -42,7 +46,7 @@ async function snapshot(browser, variant, scene) {
       await page.waitForFunction(() => h2IsOpen());
       assert.equal(await page.evaluate(() => gameState === 'playing'), false);
       // Use the same baseline Home > Depart action that the PM's 3-4 shortcut uses.
-      await page.evaluate(() => h2Go());
+      await page.evaluate(() => { nextBringDog=true; h2Go(); });
     }
     await page.waitForFunction(() => {
       if (rpgActive && !assetGateActive) rpgClose('skipped');

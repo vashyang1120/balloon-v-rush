@@ -245,6 +245,12 @@ function finishInflate(outOfGas=false){
   sound('golden_pipe_ring_get');
   notify('大小剛好！獲得一顆氣球');
 }
+function cancelInflation(){
+  if(!inflating)return;
+  inflating=false;
+  sfxLoop(inflationSound,false);
+  if(!chargePractice)persistTemple();
+}
 function updateInflate(){
   if(!keys.inflate){finishInflate();return}
   chargeTicks++;
@@ -599,7 +605,7 @@ addEventListener('keyup',e=>{
   if(e.code==='KeyZ')releaseAction();
 });
 function cancelTempleInput(){
-  if(active&&inflating)finishInflate();
+  if(active)cancelInflation();
   releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
 }
 addEventListener('blur',cancelTempleInput);
@@ -1189,9 +1195,9 @@ native('draw',base=>function(){
 });
 native('pauseGame',base=>function(){
   if(active){
-    if(inflating)finishInflate();
+    cancelInflation();
     closeEquipment();
-    if(active&&inflating)finishInflate();
+    if(active)cancelInflation();
   releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
   }
   return base.apply(this,arguments);

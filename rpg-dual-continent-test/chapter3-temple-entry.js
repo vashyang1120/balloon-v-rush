@@ -3,17 +3,29 @@
   'use strict';
   const query = new URLSearchParams(location.search);
   if (query.get('guest') !== '1' || query.get('sandbox') !== '1') return;
-  const recovery = () => c2Flow().temple?.recovery;
+  function recovery() {
+    const active = c2Flow().temple?.recovery;
+    if (active || !c34BagMode()) return active;
+    if (!['3-4', 'start', 'pool'].includes(query.get('ch3test'))) return null;
+    // A dev canyon entry keeps its inventory in the existing named test bag.
+    // Restore that bag before opening a pending treatment after a reload.
+    try {
+      const saved = JSON.parse(localStorage.getItem(c34BagKey('3-4', c34BagMode())));
+      if (!saved?.c2Flow?.temple?.recovery) return null;
+      c34DevBegin('3-4');
+      return c2Flow().temple.recovery;
+    } catch { return null; }
+  }
   const direct = query.get('devtools') === '1' && query.get('ch3test') === '3-5';
   let loading;
   function loadTemple() {
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-qa'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-recovery'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it1-qa'
+          src: 'chapter3-temple.js?v=chapter3-temple-it1-recovery'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
