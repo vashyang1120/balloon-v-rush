@@ -28,6 +28,7 @@ function syncTempleMusic(){
   else if(!playing&&!templeBgm.paused)templeBgm.pause();
 }
 let recoveryTimer, freeRounds=0;
+const collectedCoins = new Map();
 const medical=document.createElement('section');
 medical.id='c35-medical';
 medical.hidden=true;
@@ -621,11 +622,23 @@ window.adventureEquipmentKeyboard.registerStage({
   cancel:()=>releaseEquip(false)
 });
 $('closeEquip').onclick=closeEquipment;
+function coinValue(item){
+  return Math.max(0, (item.value || 1) - (templeState().spentStageCoins?.[item.x] || 0));
+}
 function purchase(cost,apply){
   if(coins<cost){play();notify('金幣不足');return}
   const result=apply();
   if(result){
     const localCoins=Math.max(0,coins-playerInventory.coins);
+    let remaining = Math.min(cost, localCoins);
+    const spent = templeState().spentStageCoins ??= {};
+    for (const [item, amount] of collectedCoins) {
+      if (!remaining) break;
+      const paid = Math.min(remaining, amount);
+      remaining -= paid;
+      spent[item.x] = (spent[item.x] || 0) + paid;
+      collectedCoins.set(item, amount - paid);
+    }
     playerInventory.coins-=Math.max(0,cost-localCoins);
     coins-=cost;
     persistTemple();
@@ -725,6 +738,7 @@ function win(){
   p.vx=0;p.run=false;
   gameState='clear';
   playerInventory.coins=coins;
+  delete templeState().spentStageCoins;
   player.hp=hp;
   const progressive=c2Flow();
   progressive.stage35Clears=(progressive.stage35Clears||0)+1;
@@ -846,7 +860,11 @@ function update(){
       if(treasure&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
       for(const a of items){
         if(a.type!=='coin'||seen.has(a)||Math.abs(a.x-p.x)>=32||Math.abs(a.y-p.y+30)>=56)continue;
-        seen.add(a);coins+=a.value||1;score+=a.value||1;sound('coin');
+        seen.add(a);
+        const remaining = coinValue(a);
+        if (!remaining) continue;
+        collectedCoins.set(a,remaining);
+        coins+=remaining;score+=remaining;sound('coin');
       }
       if(mode!=='play'||gameState!=='playing')return;
       if(p.x>=FIRE_END&&passedTorch)clearedA=true;
@@ -957,7 +975,10 @@ if(scene==='hall'){stone(0,432,650,29,false);rect(0,432,650,5,'#f0cd91');if(!tra
 else{drawUndergroundProps();stall(SHOP,470);
 for(const a of items){
   if(seen.has(a)||a.found||(a.onDiscover&&tankGas[a.type]>=TANK_MAX))continue;
-  if(a.type==='coin'){coin(a.x,a.y);if(a.value)txt('+'+a.value,a.x,a.y-19,12)}
+  if(a.type==='coin'){
+    const amount=coinValue(a);
+    if(amount){coin(a.x,a.y);if(amount>1)txt('+'+amount,a.x,a.y-19,12)}
+  }
   else if(discoveries.has(a)){
     const elapsed=t-(discoveries.get(a)-30);
     const oldDog=bringBalloonDog,oldLevel=dogNoseLevel,oldGlow=dogNoseGlow;
@@ -1055,6 +1076,7 @@ function begin(fresh=false){
   currentLevelIndex=LEVELS.indexOf(stage);
   rpgOnAttemptStart();
   reset();play();
+  collectedCoins.clear();
   const saved=templeState();
   for(const item of items)item.found=false;
   unlocked={...unlocked,...saved.unlocked};

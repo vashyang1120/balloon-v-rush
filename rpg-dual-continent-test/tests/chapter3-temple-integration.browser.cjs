@@ -37,6 +37,14 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
             selectGear('tankH');chargePractice=false;
             beginInflate();charge=amount;finishInflate();
           },
+          spendLocalCoin() {
+            const item=items.find(item=>item.x===125);
+            const value=coinValue(item);
+            collectedCoins.set(item,value);coins+=value;
+            purchase(2,()=>true);
+            return coinValue(item);
+          },
+          stageCoinAfterReset() { return coinValue(items.find(item=>item.x===125)); },
           goodCharge() { return GOOD_MIN+(GOOD_MAX-GOOD_MIN)/2; },
           burstCharge() { return BURST_CHARGE; }
         };
@@ -111,6 +119,7 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
       return [before.rounds-small.rounds,good.count.H-small.count.H,burst.count.H-good.count.H,burst.mode];
     });
     assert.deepEqual(charges,[1,1,0,'play']);
+    assert.equal(await page.evaluate(() => templeQA.spendLocalCoin()), 22);
 
     // A real Tab or number event cannot equip an empty tank.
     await page.evaluate(() => templeQA.tank('He', 0));
@@ -136,6 +145,7 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     const until = (await state()).state.recovery.until;
     await boot();
     assert.equal((await state()).state.recovery.until, until);
+    assert.equal(await page.evaluate(() => templeQA.stageCoinAfterReset()), 22);
     await page.locator('#c35-medical[data-phase="dark"]').waitFor();
     await snap(page, 'mobile-medical-dark');
     assert.equal(await page.getByRole('button', { name: '再進神殿' }).isVisible(), false);
@@ -152,6 +162,44 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     assert.equal(mixed.accidents.U, 1);
     assert.equal(mixed.recovery.mixed, true);
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('3-4 requires a planned dog and settles exactly once at the temple portal', { timeout: 90000 }, async () => {
+  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.route('**/*', route => serveCheckout(route, origin));
+    await page.goto(origin + '/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-4');
+    await page.locator('#btn-start-gate-go').click({ timeout: 45000 });
+    await page.waitForFunction(() => h2IsOpen());
+    const departure = await page.evaluate(() => {
+      playerInventory.balloonDog = { present: false, turnsLeft: 0 };
+      nextBringDog = false;
+      const missingDog = h2DepartCheck().fix?.focus;
+      playerInventory.balloonDog = { present: true, turnsLeft: 2 };
+      const missingPlan = h2DepartCheck().fix?.card;
+      nextBringDog = true;
+      const ready = h2DepartCheck().kind;
+      h2Go();
+      return [missingDog, missingPlan, ready];
+    });
+    assert.deepEqual(departure, ['balloonDog', 'dog', 'go']);
+    await page.waitForFunction(() => !assetGateActive && c34Is() && gameState === 'playing');
+    const before = await page.evaluate(() => {
+      if (rpgActive) rpgClose('skipped');
+      const state = { clears: c2Flow().stage34Clears || 0, turns: playerInventory.balloonDog.turnsLeft, dog: bringBalloonDog };
+      player.x = FINISH_X + 1;
+      checkFinish();
+      checkFinish();
+      return state;
+    });
+    await page.waitForFunction(() => document.querySelector('.c35-active'));
+    assert.deepEqual(await page.evaluate(() => ({
+      clears: c2Flow().stage34Clears, turns: playerInventory.balloonDog.turnsLeft, dog: bringBalloonDog, home: h2IsOpen()
+    })), { clears: before.clears + 1, turns: before.turns - 1, dog: true, home: false });
   } finally {
     await browser.close();
   }

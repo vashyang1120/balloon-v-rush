@@ -22,10 +22,10 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-recovery'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-qa2'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it1-recovery'
+          src: 'chapter3-temple.js?v=chapter3-temple-it1-qa2'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {

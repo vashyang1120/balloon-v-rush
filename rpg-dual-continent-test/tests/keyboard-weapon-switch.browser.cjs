@@ -21,7 +21,7 @@ async function withAdventure(entry, exercise) {
       const fixture = `
         window.seedTempleTabTest = item => {
           scene='under';landed=true;
-          p={x:START,y:470,vx:0,vy:0,ground:true,face:1,run:false};
+          p={x:SHOP,y:470,vx:0,vy:0,ground:true,face:1,run:false};
           rounds=20;unlocked.He=true;tankGas.He=100;stock.He=8;sizes.He=Array(8).fill(1);
           selectGear(item);
         };
@@ -84,6 +84,9 @@ for (const [name, entry] of [
       if (rpgActive) rpgClose('skipped');
       // Fix the level and inventory after the real entry gate, with no live backend.
       if (h2IsOpen()) closeHomeScreen();
+      // This fixture opens its own explicit RPG scenes below.
+      rpgOnAttemptStart();
+      window.rpgUpdate = () => {};
       gameState = 'playing';
       equippedSword.id = equippedSword.id || 'test-sword';
       equippedHammer.id = equippedHammer.id || 'test-hammer';

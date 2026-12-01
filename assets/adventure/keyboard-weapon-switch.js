@@ -14,7 +14,7 @@
   cards.id = 'adventure-equipment-cards';
   cards.hidden = true;
   cards.setAttribute('aria-label', '選擇裝備');
-  cards.style.cssText = 'position:absolute;right:3%;top:24%;z-index:70;gap:8px;grid-template-columns:repeat(2,minmax(74px,1fr));background:#17203b;padding:10px;border-radius:12px';
+  cards.style.cssText = 'position:absolute;right:3%;top:24%;z-index:101;gap:8px;grid-template-columns:repeat(2,minmax(74px,1fr));background:#17203b;padding:10px;border-radius:12px';
   wrapper.append(cards);
 
   function options() {
@@ -65,7 +65,10 @@
       card.type = 'button';
       card.textContent = art + ' ' + label;
       card.style.cssText = 'min-height:44px;border-radius:8px;font-weight:bold;color:#fff;background:#354467';
-      card.onclick = () => { if (gameState === 'playing' && !locked()) equip(slot); closeCards(); };
+      card.onclick = () => {
+        if (gameState === 'playing' && !locked() && options().some(item => item[0] === slot && item[3])) equip(slot);
+        closeCards();
+      };
       cards.append(card);
     }
     if (!cards.children.length) return;
@@ -135,7 +138,8 @@
     if (rpgIsActive()) {
       // Dice uses the same RPG overlay but owns its own input behavior.
       if (rpgActive.ui || ['balloon-dice-invite', 'chapter3-treasure-invite'].includes(rpgActive.id)) return null;
-      return { focus: '#rpg-overlay .rpg-box button:not([hidden])' };
+      const options = document.querySelector('#rpg-overlay .rpg-options:not([hidden]) button');
+      return { focus: options ? '#rpg-overlay .rpg-options button' : '#rpg-overlay .rpg-box > .rpg-next:not([hidden])' };
     }
     if (isDiscoveryItemModalOpen()) {
       return discoveryModalMode === 'discovery' ?
@@ -160,7 +164,12 @@
 
   window.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.code === 'Escape') closeCards();
+    if (event.code === 'Escape' && !cards.hidden) {
+      closeCards();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     if (!stage?.active() && !cards.hidden && gameState !== 'playing') closeCards();
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
     if (digit && !stage?.active() && gameState === 'playing' && !rpgIsActive() &&
