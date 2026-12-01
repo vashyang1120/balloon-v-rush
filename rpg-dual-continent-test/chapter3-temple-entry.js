@@ -3,16 +3,17 @@
   'use strict';
   const query = new URLSearchParams(location.search);
   if (query.get('guest') !== '1' || query.get('sandbox') !== '1') return;
+  const recovery = () => c2Flow().temple?.recovery;
   const direct = query.get('devtools') === '1' && query.get('ch3test') === '3-5';
   let loading;
   function loadTemple() {
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-e'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-f'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it1-e'
+          src: 'chapter3-temple.js?v=chapter3-temple-it1-f'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
@@ -69,15 +70,16 @@
   };
   const departCheck = window.h2DepartCheck;
   window.h2DepartCheck = function () {
-    if (c2Is34Clear()) return { kind: 'go', sub: '🏛️ 前往 3-5 神殿遺跡' };
+    if (c2Is34Clear() || recovery()?.atHome) return { kind: 'go', sub: '🏛️ 前往 3-5 神殿遺跡' };
     return departCheck.apply(this, arguments);
   };
   const go = window.h2Go;
   window.h2Go = function () {
-    if (!c2Is34Clear()) return go.apply(this, arguments);
+    if (!c2Is34Clear() && !recovery()?.atHome) return go.apply(this, arguments);
     if (h2Busy(900, 'c35go')) return;
     loadTemple().then(() => {
-      if (c2Is34Clear()) window.startTempleIntegration();
+      if(recovery()?.atHome)window.resumeTempleAtEntrance();
+      else if (c2Is34Clear()) window.startTempleIntegration();
     }).catch(() => h2Toast('神殿素材載入失敗，請再按一次出發。'));
   };
   const renderCenter = window.h2RenderCenter;
@@ -89,9 +91,15 @@
     }
     return result;
   };
-  if (!direct) return;
+  const start = window.startAdventureFromGate;
+  const start31 = window.c2Start31;
+  window.c2Start31 = function () {
+    if (c2Flow().temple) { delete c2Flow().temple; saveInventory(); }
+    return start31.apply(this, arguments);
+  };
   let entering = false;
   window.startAdventureFromGate = function () {
+    if (!direct && (!recovery() || recovery().atHome)) return start.apply(this, arguments);
     if (!gameStartGateActive || !assetBootReady || entering) return;
     if (isTouchPlayDevice() && isPortraitNow()) { renderStartGate(); return; }
     entering = true;

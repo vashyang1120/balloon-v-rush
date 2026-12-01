@@ -11,6 +11,92 @@ let active=false;
 let chargePractice=false;
 let tutorialTank, tutorialShown;
 const templeState = () => c2Flow().temple ??= {};
+const RECOVERY_MS=13500;
+let recoveryTimer, freeRounds=0;
+const medical=document.createElement('section');
+medical.id='c35-medical';
+medical.hidden=true;
+medical.setAttribute('aria-label','神殿療養');
+medical.innerHTML='<div class="recovery-illustration" aria-hidden="true">✚</div><h2 tabindex="-1"></h2><p role="status"></p><div class="recovery-actions" hidden><button type="button">再進神殿</button><button type="button">回小V之家補給</button></div>';
+wrapper.append(medical);
+const recoveryActions=medical.querySelector('.recovery-actions');
+const recoveryHeading=medical.querySelector('h2');
+const recoveryStatus=medical.querySelector('p');
+
+function dismissRecovery(){
+  clearInterval(recoveryTimer);
+  medical.hidden=true;
+  wrapper.inert=false;
+}
+function renderRecovery(){
+  const entry=templeState().recovery;
+  if(!entry)return;
+  const remaining=Math.max(0,entry.until-Date.now());
+  const phase=!remaining?'portal':remaining>RECOVERY_MS-850?'blast':remaining>4500?'room':'dark';
+  medical.dataset.phase=phase;
+  recoveryHeading.textContent={blast:'空飄氣球燃燒爆炸',room:'小V正在醫療室療養',dark:'療養中',portal:'風之峽谷 · 神殿入口'}[phase];
+  recoveryStatus.textContent=remaining?'請等小V休息一下 · '+Math.ceil(remaining/1000)+' 秒':'體力已恢復，可以再進神殿，或回小V之家補給。';
+  recoveryActions.hidden=Boolean(remaining);
+  if(!remaining){
+    player.hp=player.maxHp;
+    clearInterval(recoveryTimer);
+  }
+}
+function showRecovery(){
+  clearInterval(recoveryTimer);
+  gameState='failed';
+  mode='recovery';
+  hideResultButtons();
+  hideFailedOverlay();
+  if(h2IsOpen())closeHomeScreen();
+  if(typeof window.hidePauseBtn==='function')window.hidePauseBtn();
+  medical.hidden=false;
+  renderRecovery();
+  recoveryHeading.focus();
+  if(recoveryActions.hidden)recoveryTimer=setInterval(renderRecovery,160);
+}
+function retryDialogue(reason, mixed){
+  const pages=mixed?[
+    ['balloonv_panic','我怎麼一直被空飄氣球炸傷……'],
+    ['balloonv_confused','要不是在遊戲裡，我早就沒命了……'],
+    ['balloonv_heroic','這次我一定能通關的！！！']
+  ]:[
+    ['balloonv_thinking',reason==='U'?'上次不小心用了來路不明的空飄氣球……':'上次不小心用了氫氣球……'],
+    ['balloonv_panic','導致我全身燒傷……'],
+    ['balloonv_heroic','這次再度挑戰，絕對要小心通關！']
+  ];
+  dialog('小V',pages.map(([face,text])=>({sp:'balloonv',face,text})),[['繼續',play]]);
+}
+function proceedAfterRecovery(toHome){
+  const data=templeState(), recovery=data.recovery;
+  if(!recovery||Date.now()<recovery.until)return;
+  player.hp=player.maxHp;
+  if(toHome){
+    data.recovery={...recovery,atHome:true};
+    dismissRecovery();
+    leave();
+    currentLevelIndex=getLevelIndexByStageId('3-4');
+    gameState='clear';
+    homeEntryMode='normal';
+    saveInventory();
+    openHomeScreen('normal');
+    return;
+  }
+  delete data.recovery;
+  saveInventory();
+  dismissRecovery();
+  bringBalloonDog=true;
+  begin();
+  if(recovery.showRpg)retryDialogue(recovery.reason,recovery.mixed);
+}
+recoveryActions.children[0].onclick=()=>proceedAfterRecovery(false);
+recoveryActions.children[1].onclick=()=>proceedAfterRecovery(true);
+addEventListener('keydown',event=>{
+  if(medical.hidden||(!recoveryActions.hidden&&['Tab','Enter','Space'].includes(event.code)))return;
+  if(event.altKey||event.ctrlKey||event.metaKey)return;
+  event.preventDefault();event.stopImmediatePropagation();
+},true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!medical.hidden)renderRecovery()});
 let swordVisual=0,hammerVisual=0;
 let previousStage=-1;
 let previousCombatSlot;
@@ -104,7 +190,8 @@ function persistTemple(){
   saveInventory();
 }
 function saveSpentRound(){
-  if(playerInventory.roundBalloon>0)playerInventory.roundBalloon--;
+  if(freeRounds>0)freeRounds--;
+  else if(playerInventory.roundBalloon>0)playerInventory.roundBalloon--;
   persistTemple();
 }
 function beginInflate(){
@@ -351,22 +438,23 @@ function enterWell(){
   notify('進入古井');
 }
 function injury(k){
-  const atFire=p.x>=FIRE_START&&p.x<FIRE_END;
   sizes[k].splice(0,flightCount);
   stock[k]=sizes[k].length;
   releaseFlight();
+  releaseEquip(false);releaseAction();
   hp=0;
+  player.hp=0;
   sound('pop');
   sound('player_hurt');
-  const fromVendor=k==='U';
-  if(fromVendor){
-    vendorIncident=true;
-    try{localStorage.setItem('temple-integration-v1-vendor-incident','1')}catch{}
-  }
-  const goHome=()=>dialog('小V之家','小V先回家休息。下次冒險，先確認空飄氣球的來源和充填氣體。',[[atFire?'回火把區前':'重新挑戰 3-5',atFire?retryFire:()=>begin(true)]],'home');
-  const warning='氣球燃燒，小V受傷了，需要醫護人員處理。灼傷嚴重時可能需要住院。\n來源和充填氣體無法確認的空飄氣球，先別買，也別使用。';
-  dialog('事故後送醫',warning+(fromVendor?'\n\n小V：「等傷好了，我要回去找那個攤販賠償！」':''),[['回小V之家',goHome]],'accident');
+  const state=templeState(), accidents=state.accidents??={};
+  const first=!accidents[k];
+  accidents[k]=(accidents[k]||0)+1;
+  vendorIncident=Boolean(accidents.U);
+  state.recovery={reason:k,mixed:Boolean(accidents.H&&accidents.U),showRpg:first,until:Date.now()+RECOVERY_MS};
+  persistTemple();
+  showRecovery();
 }
+
 function heatCheck(oldY,oldX){
   if(wellFlying){
     for(const {level} of WELL_HEAT){
@@ -508,7 +596,12 @@ $('closeEquip').onclick=closeEquipment;
 function purchase(cost,apply){
   if(coins<cost){play();notify('金幣不足');return}
   const result=apply();
-  if(result)coins-=cost;
+  if(result){
+    const localCoins=Math.max(0,coins-playerInventory.coins);
+    playerInventory.coins-=Math.max(0,cost-localCoins);
+    coins-=cost;
+    persistTemple();
+  }
   play();
   if(result)notify(result);
 }
@@ -529,11 +622,18 @@ function merchant(){
       return '取得攤販空飄氣球。切換到這束氣球，再按住「浮」。';
     })]);
   }
-  options.push(['圓氣球 3 顆／2 金幣',()=>purchase(2,()=>{rounds+=3;return '取得 3 顆圓氣球'})]);
+  options.push(['圓氣球 3 顆／2 金幣',()=>purchase(2,()=>{rounds+=3;playerInventory.roundBalloon+=3;return '取得 3 顆圓氣球'})]);
   options.push(['回復 1 顆心／3 金幣',()=>{
     if(hp>=3){play();notify('體力已滿');return}
     purchase(3,()=>{hp++;return '回復 1 顆心'});
   }]);
+  if(unlocked.He&&stock.He===0&&(rounds<13||tankGas.He<FULL_CHARGE*13)){
+    options.push(['領取本關練習補給',()=>{
+      if(rounds<18){ freeRounds+=18-rounds;rounds=18; }
+      tankGas.He=Math.max(tankGas.He,FULL_CHARGE*18);
+      persistTemple();play();notify('已補充本關練習材料');
+    }]);
+  }
   for(const [kind,price] of [['H',1],['He',30]]){
     if(!unlocked[kind])continue;
     options.push(['補充 '+GAS_NAMES[kind]+'（3 顆份／'+price+' 金幣）',()=>{
@@ -596,6 +696,12 @@ function win(){
   releaseEquip(false);releaseAction();releaseFlight();
   p.vx=0;p.run=false;
   gameState='clear';
+  playerInventory.coins=coins;
+  player.hp=hp;
+  const progressive=c2Flow();
+  progressive.stage35Clears=(progressive.stage35Clears||0)+1;
+  progressive.stage35={claimed:true,sec:elapsedSec};
+  persistTemple();
   sfxOnLevelClear();
   if(typeof window.hidePauseBtn==='function')window.hidePauseBtn();
   const prior=currentRunStats,previousHp=player.hp;
@@ -924,9 +1030,9 @@ function begin(fresh=false){
   if(fresh&&advDevMode()){ applyAdventureTestLoadout(); c34DevUmbrella(); initEquippedUmbrella(); }
   chargePractice=false;swordVisual=0;hammerVisual=0;
   elapsedSec=0;
-  // Stage inventory is temporary during the integration test.
-  coins=Math.max(coins,Number(playerInventory.coins)||0);
-  rounds=Math.max(rounds,Number(playerInventory.roundBalloon)||0);
+  coins=Number(playerInventory.coins)||0;
+  freeRounds=0;
+  rounds=Number(playerInventory.roundBalloon)||0;
   hp=fresh?player.maxHp:Math.min(player.maxHp,Math.max(1,player.hp));
   lastMobile={};
   Object.keys(mobileBtn).forEach(button=>{mobileBtn[button]=false});
@@ -935,11 +1041,12 @@ function begin(fresh=false){
   lastTime=0;fixedStepAccumulator=0;
   ui.hidden=false;
   if(typeof window.showPauseBtn==='function')window.showPauseBtn();
-
+  if(saved.recovery&&!saved.recovery.atHome)showRecovery();
 }
 
 function leave(){
   if(!active)return;
+  dismissRecovery();
   active=false;
   hideResultButtons();
   sfxLoop('run',false);
@@ -1058,7 +1165,7 @@ native('pauseGame',base=>function(){
 });
 native('restart',base=>function(){
   if(!active)return base.apply(this,arguments);
-  begin(true);
+  if(mode!=='recovery')begin(true);
 });
 native('loadLevel',base=>function(index){
   if(active&&LEVELS[index]!==stage)leave();
@@ -1069,4 +1176,5 @@ native('openHomeScreen',base=>function(){
   return base.apply(this,arguments);
 });
 window.startTempleIntegration=begin;
+window.resumeTempleAtEntrance=()=>proceedAfterRecovery(false);
 })();
