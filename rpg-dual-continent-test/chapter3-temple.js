@@ -1,7 +1,6 @@
 // Chapter 3-5 uses the Adventure canvas, controls, HUD, pause and RPG layers.
 (() => {
 'use strict';
-const direct=new URLSearchParams(location.search);
 if(typeof ADV_WORKSPACE==='undefined'||!ADV_WORKSPACE)return;
 const wrapper=document.getElementById('game-wrapper');
 const ui=document.createElement('section');
@@ -840,7 +839,6 @@ RPG_SPEAKERS.c35Narrator={name:'',side:'left'};
 rpgImgs.c35Merchant=img.merchant;
 const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devPrototype:true};
 const native=(name,make)=>{window[name]=make(window[name])};
-const testEntry=direct.get('guest')==='1'&&direct.get('sandbox')==='1'&&direct.get('devtools')==='1'&&direct.get('ch3test')==='3-5';
 
 function begin(fresh=false){
   if(!active){
@@ -997,31 +995,5 @@ native('openHomeScreen',base=>function(){
   if(active){leave();gameState='clear'}
   return base.apply(this,arguments);
 });
-native('h2DepartCheck',base=>function(){
-  return c2Is34Clear()?{kind:'go',sub:'🏛️ 前往 3-5 神殿遺跡'}:base.apply(this,arguments);
-});
-native('h2Go',base=>function(){
-  if(!c2Is34Clear())return base.apply(this,arguments);
-  if(!h2Busy(900,'c35go'))begin();
-});
-native('h2RenderCenter',base=>function(){
-  const result=base.apply(this,arguments);
-  if(c2Is34Clear()){
-    const next=document.getElementById('h2-nextline');
-    if(next)next.textContent='ⓘ 下一關：3-5 神殿遺跡';
-  }
-  return result;
-});
-native('startAdventureFromGate',base=>function(){
-  if(!testEntry)return base.apply(this,arguments);
-  if(!gameStartGateActive||!assetBootReady)return;
-  if(isTouchPlayDevice()&&isPortraitNow()){renderStartGate();return}
-  gameStartGateActive=false;
-  const gate=document.getElementById('start-gate-overlay');
-  if(gate){gate.style.display='none';gate.dataset.key='';gate.replaceChildren()}
-  advIntroChecked=true;
-  advBootHomePending=null;
-  advResumePromptDeferred=null;
-  begin(true);
-});
+window.startTempleIntegration=begin;
 })();
