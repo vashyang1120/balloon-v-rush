@@ -43,7 +43,7 @@ window.addEventListener('unhandledrejection', function(e) {
 // =============================================
 
 // ── 版本資訊 ──────────────────────────────────
-const GAME_VERSION = 'adventure-v0.4.13-baseline-release-1';
+const GAME_VERSION = 'asset-stability-integration-1';
 const BUILD_TIME   = '2026-11-26';
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 
@@ -3635,7 +3635,7 @@ let currentRunStats = {
 
 // ── Asset loading ─────────────────────────────
 const playerImg = new Image();
-playerImg.src = 'assets/player.png'; // place your image here
+playerImg.src = resolveAdventureAssetSrc('assets/player.png');
 
 // ── Game state ────────────────────────────────
 // gameState 用 var 使其成為全域變數，讓 index.html script 也可讀取
@@ -9817,40 +9817,27 @@ let orangeKingBgmStatus = '-';      // 'loading' | 'ok' | 'ok(備用路徑)' | '
 let orangeKingBgmWantRestart = false;
 let orangeKingBgmBlocked = false;
 function initOrangeKingBgm() {
-  if (orangeKingBgm || typeof Audio === 'undefined') return;
-  try {
-    const a = new Audio();
-    const candidates = [ORANGE_KING_BGM_PATH].concat(ORANGE_KING_BGM_FALLBACK_PATHS);
-    let idx = 0;
-    a.loop = true;
-    a.preload = 'auto';
-    a.volume = ORANGE_KING_BGM_VOLUME;
-    orangeKingBgmStatus = 'loading';
-    a.addEventListener('canplaythrough', () => { if (orangeKingBgmStatus === 'loading') orangeKingBgmStatus = idx === 0 ? 'ok' : 'ok(備用路徑)'; });
-    a.addEventListener('error', () => {
-      console.warn('[OrangeKingBGM] load failed:', candidates[idx]);
-      idx++;
-      if (idx < candidates.length) { a.src = resolveAdventureAssetSrc(candidates[idx]) + '?v=' + encodeURIComponent(GAME_VERSION); a.load(); }
-      else orangeKingBgmStatus = 'error';
-    });
-    a.src = resolveAdventureAssetSrc(candidates[0]) + '?v=' + encodeURIComponent(GAME_VERSION);
-    orangeKingBgm = a;
-  } catch (e) { orangeKingBgmStatus = 'error'; }
-  initOrangeKingVictoryJingle(); // 進 2-4 時一起預載，擊敗瞬間才不會延遲
+  if (typeof Audio === 'undefined') return;
+  if (orangeKingBgm && orangeKingBgmStatus !== 'error') return orangeKingBgm.assetReady;
+  const a = orangeKingBgm || new Audio();
+  a.loop = true; a.preload = 'auto'; a.volume = ORANGE_KING_BGM_VOLUME;
+  orangeKingBgm = a;
+  orangeKingBgmStatus = 'loading';
+  a.assetReady = AdventureAssetLoader.media(a, getAssetSourceCandidates(ORANGE_KING_BGM_PATH, ORANGE_KING_BGM_FALLBACK_PATHS))
+    .then(ready => { orangeKingBgmStatus = ready ? 'ok' : 'error'; });
+  initOrangeKingVictoryJingle();
+  return a.assetReady;
 }
 function initOrangeKingVictoryJingle() {
-  if (orangeKingJingle || typeof Audio === 'undefined') return;
-  try {
-    const j = new Audio();
-    j.loop = false;
-    j.preload = 'auto';
-    j.volume = ORANGE_KING_VICTORY_JINGLE_VOLUME;
-    orangeKingJingleStatus = 'loading';
-    j.addEventListener('canplaythrough', () => { if (orangeKingJingleStatus === 'loading') orangeKingJingleStatus = 'ok'; });
-    j.addEventListener('error', () => { orangeKingJingleStatus = 'error'; console.warn('[OrangeKingJingle] load failed'); });
-    j.src = resolveAdventureAssetSrc(ORANGE_KING_VICTORY_JINGLE_PATH) + '?v=' + encodeURIComponent(GAME_VERSION);
-    orangeKingJingle = j;
-  } catch (e) { orangeKingJingleStatus = 'error'; }
+  if (typeof Audio === 'undefined') return;
+  if (orangeKingJingle && orangeKingJingleStatus !== 'error') return orangeKingJingle.assetReady;
+  const j = orangeKingJingle || new Audio();
+  j.loop = false;
+  orangeKingJingle = j;
+  orangeKingJingleStatus = 'loading';
+  j.assetReady = AdventureAssetLoader.media(j, getAssetSourceCandidates(ORANGE_KING_VICTORY_JINGLE_PATH, []))
+    .then(ready => { orangeKingJingleStatus = ready ? 'ok' : 'error'; });
+  return j.assetReady;
 }
 // 擊敗瞬間呼叫一次（同一場戰鬥由 b.victoryJinglePlayed 擋重複）
 function playOrangeKingVictoryJingle() {
@@ -9859,7 +9846,7 @@ function playOrangeKingVictoryJingle() {
   b.victoryJinglePlayed = true;
   if (!orangeKingJingle) initOrangeKingVictoryJingle();
   const j = orangeKingJingle;
-  if (!j || orangeKingJingleStatus === 'error') return; // 載入失敗：直接跳過
+  if (!j || !j.src || orangeKingJingleStatus === 'error') return; // 載入失敗：直接跳過
   try {
     j.currentTime = 0;
     j.volume = ORANGE_KING_VICTORY_JINGLE_VOLUME;
@@ -9882,7 +9869,7 @@ function syncOrangeKingBgm() {
   if (!inBoss) { stopOrangeKingBgm(); stopOrangeKingVictoryJingle(); return; }
   if (!orangeKingBgm) initOrangeKingBgm();
   const a = orangeKingBgm;
-  if (!a || orangeKingBgmStatus === 'error') return;
+  if (!a || !a.src || orangeKingBgmStatus === 'error') return;
   if (gameState === 'failed' || gameState === 'clear' || gameState === 'gameover') { stopOrangeKingBgm(); return; }
   if (gameState !== 'playing' && !isRpgDialogKeepingBgm()) { try { if (!a.paused) a.pause(); } catch (e) {} return; } // 暫停：只 pause，不重開（v0.3.60：RPG 對話中照常播放）
   if (orangeKingBgmWantRestart) {
@@ -11886,16 +11873,15 @@ function drawChapter2PlatformArt(p, cx) {
 }
 // ── v0.3.49：第二章 BGM（2-1～2-3；單一 Audio，不疊播；和橘子王 BGM 互斥）──
 function initChapter2Bgm() {
-  if (chapter2Bgm || typeof Audio === 'undefined') return;
-  try {
-    const a = new Audio();
-    a.loop = true; a.preload = 'auto'; a.volume = CHAPTER2_BG.chapter2BgmVolume;
-    chapter2BgmStatus = 'loading';
-    a.addEventListener('canplaythrough', () => { if (chapter2BgmStatus === 'loading') chapter2BgmStatus = 'ok'; });
-    a.addEventListener('error', () => { chapter2BgmStatus = 'error'; console.warn('[Chapter2BGM] 音檔載入失敗：' + CHAPTER2_BGM_PATH); });
-    a.src = resolveAdventureAssetSrc(CHAPTER2_BGM_PATH) + '?v=' + encodeURIComponent(GAME_VERSION);
-    chapter2Bgm = a;
-  } catch (e) { chapter2BgmStatus = 'error'; }
+  if (typeof Audio === 'undefined') return;
+  if (chapter2Bgm && chapter2BgmStatus !== 'error') return chapter2Bgm.assetReady;
+  const a = chapter2Bgm || new Audio();
+  a.loop = true; a.preload = 'auto'; a.volume = CHAPTER2_BG.chapter2BgmVolume;
+  chapter2Bgm = a;
+  chapter2BgmStatus = 'loading';
+  a.assetReady = AdventureAssetLoader.media(a, getAssetSourceCandidates(CHAPTER2_BGM_PATH, []))
+    .then(ready => { chapter2BgmStatus = ready ? 'ok' : 'error'; });
+  return a.assetReady;
 }
 function stopChapter2Bgm() {
   const a = chapter2Bgm;
@@ -11906,7 +11892,7 @@ function syncChapter2Bgm() {
   if (!isChapter2ParallaxStage()) { stopChapter2Bgm(); return; }
   if (!chapter2Bgm) initChapter2Bgm();
   const a = chapter2Bgm;
-  if (!a || chapter2BgmStatus === 'error') return;
+  if (!a || !a.src || chapter2BgmStatus === 'error') return;
   if (gameState === 'failed' || gameState === 'clear' || gameState === 'gameover') { stopChapter2Bgm(); return; }
   if (gameState !== 'playing' && !isRpgDialogKeepingBgm()) { try { if (!a.paused) a.pause(); } catch (e) {} return; } // 暫停：只 pause（v0.3.60：RPG 對話中照常播放）
   if (chapter2BgmWantRestart) { chapter2BgmWantRestart = false; try { a.currentTime = 0; } catch (e) {} }
@@ -12917,16 +12903,15 @@ function debugChapter1Platforms() {
 if (typeof window !== 'undefined') window.debugChapter1Platforms = debugChapter1Platforms;
 // ── v0.3.53：第一章 BGM（1-1～1-3；單一 Audio，不疊播；和第二章 / Boss BGM 互斥）──
 function initChapter1Bgm() {
-  if (chapter1Bgm || typeof Audio === 'undefined') return;
-  try {
-    const a = new Audio();
-    a.loop = true; a.preload = 'auto'; a.volume = CHAPTER1_BG.chapter1BgmVolume;
-    chapter1BgmStatus = 'loading';
-    a.addEventListener('canplaythrough', () => { if (chapter1BgmStatus === 'loading') chapter1BgmStatus = 'ok'; });
-    a.addEventListener('error', () => { chapter1BgmStatus = 'error'; console.warn('[Chapter1BGM] 音檔載入失敗：' + CHAPTER1_BGM_PATH); });
-    a.src = resolveAdventureAssetSrc(CHAPTER1_BGM_PATH) + '?v=' + encodeURIComponent(GAME_VERSION);
-    chapter1Bgm = a;
-  } catch (e) { chapter1BgmStatus = 'error'; }
+  if (typeof Audio === 'undefined') return;
+  if (chapter1Bgm && chapter1BgmStatus !== 'error') return chapter1Bgm.assetReady;
+  const a = chapter1Bgm || new Audio();
+  a.loop = true; a.preload = 'auto'; a.volume = CHAPTER1_BG.chapter1BgmVolume;
+  chapter1Bgm = a;
+  chapter1BgmStatus = 'loading';
+  a.assetReady = AdventureAssetLoader.media(a, getAssetSourceCandidates(CHAPTER1_BGM_PATH, []))
+    .then(ready => { chapter1BgmStatus = ready ? 'ok' : 'error'; });
+  return a.assetReady;
 }
 function stopChapter1Bgm() {
   const a = chapter1Bgm;
@@ -12937,7 +12922,7 @@ function syncChapter1Bgm() {
   if (!isChapter1ParallaxStage()) { stopChapter1Bgm(); return; }
   if (!chapter1Bgm) initChapter1Bgm();
   const a = chapter1Bgm;
-  if (!a || chapter1BgmStatus === 'error') return;
+  if (!a || !a.src || chapter1BgmStatus === 'error') return;
   if (gameState === 'failed' || gameState === 'clear' || gameState === 'gameover') { stopChapter1Bgm(); return; }
   if (gameState !== 'playing' && !isRpgDialogKeepingBgm()) { try { if (!a.paused) a.pause(); } catch (e) {} return; } // 暫停：只 pause（v0.3.60：RPG 對話中照常播放）
   if (chapter1BgmWantRestart) { chapter1BgmWantRestart = false; try { a.currentTime = 0; } catch (e) {} }
@@ -18651,8 +18636,6 @@ function isAdventureCoreArtReady_legacy() {
 //  ・gate 結束後才到的圖片（例如 timeout 後才成功）先暫存，下一次關卡開始（restart）才套用 → 不會中途跳圖
 // ════════════════════════════════════════════════════════════════════
 const ASSET_SOURCE_TIMEOUT_MS = 12000;
-const ASSET_AUDIO_TIMEOUT_MS  = 8000;
-const ASSET_RAW_BASE = 'https://raw.githubusercontent.com/vashyang1120/balloon-v-rush/main/';
 const ASSET_REGISTRY = {};          // path → record
 const ASSET_GROUP_STATE = {};       // group → { promise, settled, summary }
 const ASSET_PENDING_APPLIES = [];   // gate 結束後才載好的圖片（下次關卡開始才套用）
@@ -18762,27 +18745,30 @@ let ASSET_MANIFEST = null;
 function getAssetManifest() { if (!ASSET_MANIFEST) ASSET_MANIFEST = buildAssetManifest(); return ASSET_MANIFEST; }
 
 function getAssetSourceCandidates(path, altPaths) {
-  const q = '?v=' + encodeURIComponent(GAME_VERSION);
-  const out = [];
-  [path].concat(altPaths || []).forEach(p => {
-    if (/^https?:\/\//.test(p)) { out.push({ src: 'external', url: p }); return; }
-    out.push({ src: 'relative', url: resolveAdventureAssetSrc(p) + q });
-    out.push({ src: 'raw', url: ASSET_RAW_BASE + p.replace(/^\//, '') + q });
-  });
-  return out.filter((c, i) => out.findIndex(x => x.url === c.url) === i);
+  return AdventureAssetLoader.candidates(path, altPaths, resolveAdventureAssetSrc, GAME_VERSION);
 }
 function getAssetRecord(entry) {
   let r = ASSET_REGISTRY[entry.path];
   if (!r) r = ASSET_REGISTRY[entry.path] = { path: entry.path, type: entry.type, label: entry.label, critical: false, groups: [], status: 'idle', url: '', source: '', w: 0, h: 0, tried: [], img: null, entries: [], promise: null, applied: false };
-  if (!r.entries.includes(entry)) r.entries.push(entry);
+  if (!r.entries.includes(entry)) {
+    r.entries.push(entry);
+    if (r.applied && entry.apply) { r.applied = false; applyAssetRecord(r); }
+  }
   if (entry.critical) r.critical = true;
   if (entry.timeoutMs) r.timeoutMs = Math.max(r.timeoutMs || 0, entry.timeoutMs); // v0.3.61：RPG 立繪可等久一點
   return r;
 }
 function applyAssetRecord(r) {
   if (r.applied || !r.img) return;
-  r.applied = true;
-  r.entries.forEach(e => { try { e.apply && e.apply(r.img); } catch (err) { console.warn('[AssetPreload] apply 失敗', r.path, err); } });
+  try {
+    for (const entry of r.entries) entry.apply?.(r.img);
+    r.applied = true;
+  } catch (error) {
+    r.status = 'failed';
+    r.tried.push({ url: r.url, result: 'apply: ' + error.message });
+    for (const entry of r.entries) entry.fail?.();
+    console.warn('[AssetPreload] apply 失敗', r.path, error);
+  }
 }
 // 載好的圖片：gate 進行中 / 尚未開始遊玩 → 立即套用；遊玩中才到 → 暫存，下次關卡開始才套用（避免中途跳圖）
 function onAssetImageReady(r) {
@@ -18796,91 +18782,84 @@ function flushPendingAssetApplies() {
 function loadImageRecord(r) {
   if (r.promise) return r.promise;
   r.status = 'loading';
-  const cands = getAssetSourceCandidates(r.path, r.entries.reduce((a, e) => a.concat(e.altPaths || []), []));
-  r.promise = new Promise(resolve => {
-    const tryAt = (i) => {
-      if (i >= cands.length) {
-        r.status = 'failed';
-        r.entries.forEach(e => { try { e.fail && e.fail(); } catch (err) {} });
-        console.error('[AssetPreload] ❌ 載入失敗' + (r.critical ? '（critical）' : '（optional）') + '：' + r.path + '\n'
-          + r.tried.map(t => '   ' + t.result + '  ' + t.url).join('\n'));
-        resolve(r); return;
-      }
-      const c = cands[i];
-      if (r.retry) c.url += (c.url.includes('?') ? '&' : '?') + 'retry=' + r.retry;
-      r.current = c.url;
-      let done = false;
-      const im = new Image();
-      const timer = setTimeout(() => { if (done) return; done = true; r.tried.push({ url: c.url, result: 'timeout' }); try { im.src = ''; } catch (e) {} tryAt(i + 1); }, r.timeoutMs || ASSET_SOURCE_TIMEOUT_MS);
-      im.onload = () => {
-        if (done) return; done = true; clearTimeout(timer);
-        if (!im.naturalWidth) { r.tried.push({ url: c.url, result: 'error（naturalWidth 0）' }); tryAt(i + 1); return; }
-        Object.assign(r, { status: 'loaded', img: im, url: c.url, source: c.src, w: im.naturalWidth, h: im.naturalHeight });
-        r.tried.push({ url: c.url, result: 'ok' });
-        if (r.label && r.label.startsWith('item:')) { // 保留 v0.3.50-fix-1 的 debugItemIcons 資訊
-          const k = r.label.slice(5);
-          adventureItemIconInfo[k] = { status: 'ok', url: c.url, w: im.naturalWidth, h: im.naturalHeight, tried: r.tried.slice() };
-        }
-        onAssetImageReady(r);
-        resolve(r);
-      };
-      im.onerror = () => { if (done) return; done = true; clearTimeout(timer); r.tried.push({ url: c.url, result: 'error' }); tryAt(i + 1); };
-      try { im.src = c.url; } catch (e) { done = true; clearTimeout(timer); r.tried.push({ url: c.url, result: 'exception' }); tryAt(i + 1); }
+  const sources = getAssetSourceCandidates(r.path, r.entries.flatMap(e => e.altPaths || []));
+  const keepUrl = Object.values(RPG_ASSETS).includes(r.path);
+  r.promise = AdventureAssetLoader.load(sources, {
+    priority: () => r.priority ?? AdventureAssetLoader.Priority.BACKGROUND,
+    idleMs: r.timeoutMs || ASSET_SOURCE_TIMEOUT_MS, retry: r.retry
+  }, blob => AdventureAssetLoader.imageFromBlob(blob, keepUrl), r.tried).then(({ value: im, url, source }) => {
+    Object.assign(r, { status: 'loaded', img: im, url, source, w: im.naturalWidth, h: im.naturalHeight });
+    if (r.label.startsWith('item:')) adventureItemIconInfo[r.label.slice(5)] = {
+      status: 'ok', url, w: r.w, h: r.h, tried: r.tried.slice()
     };
-    tryAt(0);
-  });
-  return r.promise;
-}
-// 音訊：沿用原本的 Audio 物件（initChapter2Bgm / initOrangeKingBgm / initOrangeKingVictoryJingle），等到 ok / error / timeout
-function loadAudioRecord(r, entry) {
-  if (r.promise) return r.promise;
-  r.status = 'loading';
-  r.promise = new Promise(resolve => {
-    try { entry.start(); } catch (e) {}
-    const t0 = Date.now();
-    const poll = () => {
-      const st = entry.status();
-      if (st === 'ok') { r.status = 'loaded'; r.url = r.path; return resolve(r); }
-      if (st === 'error') { r.status = 'failed'; console.warn('[AssetPreload] 音訊載入失敗（soft-critical，不擋進關）：' + r.path); return resolve(r); }
-      if (Date.now() - t0 > ASSET_AUDIO_TIMEOUT_MS) { r.status = 'loaded'; r.note = 'timeout（繼續在背景載入）'; return resolve(r); }
-      setTimeout(poll, 100);
-    };
-    poll();
+    onAssetImageReady(r);
+    return r;
+  }, error => {
+    r.status = 'failed';
+    for (const entry of r.entries) entry.fail?.();
+    console.warn('[AssetPreload] 載入失敗', r.path, error.message, r.tried);
+    return r;
   });
   return r.promise;
 }
 
-// 1. preloadAssetGroup(groupName, options) → Promise<summary>
-function preloadAssetGroup(groupName, options) {
-  const opts = options || {};
-  const st = ASSET_GROUP_STATE[groupName] || (ASSET_GROUP_STATE[groupName] = { promise: null, settled: false, summary: null });
-  if (st.promise && !opts.force) return st.promise;
+function resetFailedAsset(r) {
+  if (!r || r.status !== 'failed') return;
+  Object.assign(r, { promise: null, status: 'idle', applied: false, retry: (r.retry || 0) + 1 });
+}
+
+// Music is allowed to finish in the background. The media element's real readiness is tracked.
+function loadAudioRecord(r, entry) {
+  if (!r.promise) {
+    r.status = 'loading';
+    r.promise = Promise.resolve().then(() => entry.start()).then(() => {
+      r.status = entry.status() === 'ok' || entry.status() === 'blocked' ? 'loaded' : 'failed';
+    }, () => { r.status = 'failed'; }).finally(publishAdventureAssetStatus);
+  }
+  return r.promise;
+}
+
+function preloadAssetGroup(groupName, options = {}) {
+  const st = ASSET_GROUP_STATE[groupName] ||= { promise: null, settled: false, summary: null };
   const entries = getAssetManifest()[groupName] || [];
-  if (opts.force) entries.forEach(e => { const r = ASSET_REGISTRY[e.path]; if (r && r.status === 'failed') { r.promise = null; r.tried = []; r.status = 'idle'; r.applied = false; r.retry = (r.retry || 0) + 1; } });
-  const recs = entries.map(e => { const r = getAssetRecord(e); if (!r.groups.includes(groupName)) r.groups.push(groupName); return { r, e }; });
+  const { REQUIRED, SCENE, BACKGROUND } = AdventureAssetLoader.Priority;
+  const jobs = entries.map(entry => {
+    const r = getAssetRecord(entry);
+    if (!r.groups.includes(groupName)) r.groups.push(groupName);
+    if (options.force) resetFailedAsset(r);
+    if (entry.type === 'audio') {
+      loadAudioRecord(r, entry);
+      return null;
+    }
+    const priority = options.foreground ? (entry.critical || entry.completeRequired ? REQUIRED : SCENE) : BACKGROUND;
+    r.priority = Math.min(r.priority ?? BACKGROUND, priority);
+    return loadImageRecord(r).then(() => options.onProgress?.(groupName));
+  });
+  AdventureAssetLoader.transport.reprioritize();
+  if (st.promise && !options.force) return st.promise;
   st.settled = false;
-  const loadOne = ({ r, e }) => (e.type === 'audio' ? loadAudioRecord(r, e) : loadImageRecord(r)).then(() => { if (opts.onProgress) opts.onProgress(groupName); });
-  // v0.3.61：RPG 立繪群組一張一張依序載入（避免手機上同時下載太多張而逾時）
-  const allDone = (groupName === 'rpg')
-    ? recs.reduce((p, x) => p.then(() => loadOne(x)), Promise.resolve())
-    : Promise.all(recs.map(loadOne));
-  st.promise = allDone.then(() => {
-    const sum = summarizeAssetGroup(groupName);
-    st.settled = true; st.summary = sum;
-    console.info('[AssetPreload] 群組完成：' + groupName + '　' + sum.loaded + '/' + sum.total + ' 載入，' + sum.failed + ' 失敗（critical 失敗 ' + sum.criticalFailed + '）');
-    return sum;
+  st.promise = Promise.all(jobs).then(() => {
+    st.settled = true;
+    st.summary = summarizeAssetGroup(groupName);
+    console.info('[AssetPreload] 群組完成', groupName, st.summary);
+    return st.summary;
   });
   return st.promise;
 }
+
 function summarizeAssetGroup(groupName) {
   const entries = getAssetManifest()[groupName] || [];
-  const recs = entries.map(e => ASSET_REGISTRY[e.path]).filter(Boolean);
-  const s = { group: groupName, total: entries.length, loaded: 0, failed: 0, pending: 0, criticalFailed: 0, criticalFailedPaths: [] };
+  const s = { group: groupName, total: entries.length, loaded: 0, failed: 0, pending: 0, criticalFailed: 0, criticalFailedPaths: [], failedPaths: [], completeFailedPaths: [] };
   entries.forEach(e => {
     const r = ASSET_REGISTRY[e.path];
     const st = r ? r.status : 'idle';
     if (st === 'loaded') s.loaded++;
-    else if (st === 'failed') { s.failed++; if (e.critical) { s.criticalFailed++; s.criticalFailedPaths.push(e.path); } }
+    else if (st === 'failed') {
+      s.failed++;
+      s.failedPaths.push(e.path);
+      if (e.completeRequired) s.completeFailedPaths.push(e.path);
+      if (e.critical) { s.criticalFailed++; s.criticalFailedPaths.push(e.path); }
+    }
     else s.pending++;
   });
   return s;
@@ -18888,7 +18867,9 @@ function summarizeAssetGroup(groupName) {
 // 4. isAssetGroupReady(groupName)：群組已載完，且 critical 全部成功
 function isAssetGroupReady(groupName) {
   const st = ASSET_GROUP_STATE[groupName];
-  return !!(st && st.settled && st.summary && st.summary.criticalFailed === 0);
+  if (!st?.settled) return false;
+  const summary = summarizeAssetGroup(groupName);
+  return !summary.criticalFailed && !summary.completeFailedPaths.length;
 }
 function isAssetGroupSettled(groupName) { const st = ASSET_GROUP_STATE[groupName]; return !!(st && st.settled); }
 // 3. getAssetStatus(path 或 key) → loading / loaded / failed / skipped
@@ -18926,11 +18907,46 @@ function ensureAssetsForStage(stageIdOrIndex, onProgress) {
   return ensureAssetGroups(getAssetGroupsForLevel(idx), onProgress);
 }
 function ensureAssetGroups(groups, onProgress, force) {
-  return Promise.all(groups.map(g => preloadAssetGroup(g, { onProgress, force }))).then(sums => {
-    const failed = sums.reduce((a, s) => a.concat(s.criticalFailedPaths), []);
-    return { ok: failed.length === 0, groups, summaries: sums, criticalFailedPaths: failed };
+  return Promise.all(groups.map(g => preloadAssetGroup(g, { onProgress, force, foreground: true }))).then(() => {
+    flushPendingAssetApplies();
+    const summaries = groups.map(summarizeAssetGroup);
+    const unique = field => [...new Set(summaries.flatMap(summary => summary[field]))];
+    const criticalFailedPaths = unique('criticalFailedPaths');
+    const completeFailedPaths = unique('completeFailedPaths');
+    return { ok: !criticalFailedPaths.length && !completeFailedPaths.length, groups, summaries,
+      criticalFailedPaths: [...new Set([...criticalFailedPaths, ...completeFailedPaths])] };
   });
 }
+
+let adventureAssetView = null;
+document.getElementById('adventure-asset-status')?.setAttribute('data-build-commit',
+  AdventureAssetLoader.build.commit || 'unstamped');
+function publishAdventureAssetStatus() {
+  if (!adventureAssetView || typeof document === 'undefined') return;
+  const { groups, simplified } = adventureAssetView;
+  const summaries = groups.map(summarizeAssetGroup);
+  const missing = [...new Set(summaries.flatMap(summary => summary.failedPaths))];
+  const pending = summaries.reduce((total, summary) => total + summary.pending, 0);
+  const ready = !missing.length && !pending;
+  const state = simplified && !ready ? 'simplified' : missing.length ? 'partial' : ready ? 'complete' : 'playable';
+  const label = {
+    complete: '完整載入', playable: '可遊玩｜其餘素材載入中',
+    partial: '可遊玩｜部分素材缺失', simplified: '簡化模式｜部分素材缺失'
+  }[state];
+  const status = document.getElementById('adventure-asset-status');
+  if (status) {
+    status.dataset.state = state;
+    status.firstElementChild.textContent = label;
+    const retry = status.querySelector('button');
+    retry.hidden = !missing.length || assetGateBusy;
+    retry.onclick = () => runWithAssetGate(groups, '重試缺少的素材...', () => {}, true);
+  }
+  adventureAssetView = { groups, simplified, state, missing, pending };
+  if (AdventureAssetLoader.build.preview || (typeof advDevMode === 'function' && advDevMode())) {
+    window.adventureAssetStatus = adventureAssetView;
+  }
+}
+
 function getAssetGateProgress() {
   const groups = assetGateProgress.groups || [];
   let total = 0, loaded = 0, failed = 0; let current = '';
@@ -19066,34 +19082,28 @@ const LOAD_ANIM_TUNING = {
 };
 const ADV_LOAD_ART = {};   // 檔名 → { status: loading/ok/failed, img, url, w, h, bbox, tried }
 function advLoadArt(file, lowPriority) {
-  if (ADV_LOAD_ART[file]) return ADV_LOAD_ART[file];
-  const rec = ADV_LOAD_ART[file] = { file, status: 'loading', img: null, url: '', w: 0, h: 0, bbox: null, tried: [] };
-  let cands = [];
-  try { cands = getAssetSourceCandidates(LOAD_ART_DIR + file); } catch (e) { cands = [{ src: 'pages', url: resolveAdventureAssetSrc(LOAD_ART_DIR + file) }]; }
-  const tryAt = i => {
-    if (i >= cands.length) {
-      rec.status = 'failed';
-      console.warn('[Loading] 讀取動畫圖片載入失敗（裝飾用，不影響遊戲）：' + LOAD_ART_DIR + file + '\n' + rec.tried.map(t => '   ' + t.result + '  ' + t.url).join('\n'));
-      return;
-    }
-    const c = cands[i], im = new Image();
-    if (lowPriority) { try { im.fetchPriority = 'low'; } catch (e) {} }
-    let done = false;
-    const tm = setTimeout(() => { if (done) return; done = true; rec.tried.push({ url: c.url, result: 'timeout' }); try { im.src = ''; } catch (e) {} tryAt(i + 1); }, 15000);
-    im.onload = () => {
-      if (done) return; done = true; clearTimeout(tm);
-      if (!im.naturalWidth) { rec.tried.push({ url: c.url, result: 'error（naturalWidth 0）' }); tryAt(i + 1); return; }
-      rec.tried.push({ url: c.url, result: 'ok' });
-      rec.bbox = advLoadMeasureAlpha(im);
-      // 省記憶體：原圖約 1254×1254（解碼後每張約 6MB），只留一份最長邊 768px 的縮小版（約 2.4MB）供讀取畫面縮放；原始 PNG 檔不變
-      Object.assign(rec, { status: 'ok', img: advLoadMaster(im), url: c.url, w: im.naturalWidth, h: im.naturalHeight });
-    };
-    im.onerror = () => { if (done) return; done = true; clearTimeout(tm); rec.tried.push({ url: c.url, result: 'error' }); tryAt(i + 1); };
-    im.src = c.url;
+  const Priority = AdventureAssetLoader.Priority;
+  const existing = ADV_LOAD_ART[file];
+  if (existing) {
+    if (!lowPriority) { existing.priority = Priority.INTERFACE; AdventureAssetLoader.transport.reprioritize(); }
+    return existing;
+  }
+  const rec = ADV_LOAD_ART[file] = {
+    file, status: 'loading', img: null, url: '', w: 0, h: 0, bbox: null, tried: [],
+    priority: lowPriority ? Priority.BACKGROUND : Priority.INTERFACE
   };
-  tryAt(0);
+  AdventureAssetLoader.load(getAssetSourceCandidates(LOAD_ART_DIR + file),
+    { priority: () => rec.priority }, blob => AdventureAssetLoader.imageFromBlob(blob, false), rec.tried)
+    .then(({ value: im, url }) => {
+      Object.assign(rec, { status: 'ok', img: advLoadMaster(im), url, w: im.naturalWidth,
+        h: im.naturalHeight, bbox: advLoadMeasureAlpha(im) });
+    }, error => {
+      rec.status = 'failed';
+      console.warn('[Loading] 讀取動畫載入失敗', file, error.message);
+    });
   return rec;
 }
+
 const LOAD_ART_MASTER_MAX = 768;
 function advLoadMaster(im) {
   try {
@@ -19364,7 +19374,7 @@ function advLoadComputeReal() {
   (p.groups || []).forEach(g => (getAssetManifest()[g] || []).forEach(e => {
     total++;
     const r = ASSET_REGISTRY[e.path], st = r ? r.status : 'idle';
-    if (st === 'loaded' || (st === 'failed' && !e.critical && !(r && r.critical))) ok++;
+    if (st === 'loaded') ok++;
   }));
   const done = p.loaded + p.failed;
   return { p, done, real: total ? ok / total : 0 };
@@ -19387,7 +19397,7 @@ function updateAssetLoadingOverlay() {
   const q = k => el.querySelector('[data-k="' + k + '"]');
   q('title').textContent = p.title;
   q('bar').style.width = pct + '%';
-  q('count').textContent = '已載入 ' + done + ' / ' + p.total + (p.failed ? '（失敗 ' + p.failed + '）' : '');
+  q('count').textContent = '已載入 ' + p.loaded + ' / ' + p.total + (p.failed ? '（失敗 ' + p.failed + '）' : '');
   q('pct').textContent = pct + '%';
   const dev = st ? st.dev : advLoadDevOn();
   q('file').textContent = dev && p.current ? '正在載入：' + p.current : '';
@@ -19463,12 +19473,12 @@ function showAssetLoadingError(result, onRetry, onContinue, options = {}) {
   const n = result.criticalFailedPaths.length;
   const list = dev ? '<div class="adv-load-err-list">' + result.criticalFailedPaths.slice(0, 8).map(p => '・' + h2Esc(p.split('/').pop())).join('<br>') + (n > 8 ? '<br>…共 ' + n + ' 個' : '') + '</div>' : '';
   const heading = options.message ? '<b>⚠️ ' + h2Esc(options.message) + '</b>' :
-    '<b>⚠️ 有些遊戲需要的素材沒有載入成功</b><div>請確認網路連線後，按「重新載入」再試一次。</div>';
+    '<b>⚠️ 有些遊戲需要的素材沒有載入成功</b><div>可重新下載失敗的素材，或以簡化模式繼續。</div>';
   box.innerHTML = heading
     + (dev ? '<div class="adv-load-err-dev">［開發者］必要素材失敗 ' + n + ' 個（完整網址與原因已列在 console）</div>' + list : '')
     + '<div class="adv-load-err-btns">'
     + '<button type="button" data-k="retry">🔄 重新載入</button>'
-    + '<button type="button" data-k="cont">' + (options.back ? '返回小V的家' : ADVENTURE_TEST_TOOLS_ENABLED && dev ? '測試版：用 fallback 繼續' : '仍要繼續（部分畫面會簡化）') + '</button></div>';
+    + '<button type="button" data-k="cont">' + (options.back ? '返回小V的家' : '以簡化模式繼續') + '</button></div>';
   box.style.display = 'block';
   box.querySelector('[data-k="retry"]').onclick = e => {
     if (e) e.stopPropagation();
@@ -19510,32 +19520,36 @@ if (typeof window !== 'undefined') Object.assign(window, { LOADING_TRIVIA, LOAD_
 
 // 進關閘門：該關 critical 素材 ready 才執行 fn；沒 ready → loading 畫面 → 載完才開始（不會先 fallback 再跳圖）
 let assetGateBusy = false;
-function runWithAssetGate(groups, title, fn) {
-  if (typeof globalThis !== 'undefined' && globalThis.__ASSET_GATE_BYPASS) { fn(); return; } // 只給無頭測試用
-  if (assetGateBusy || whFrame?.el) { console.warn('[AssetPreload] 已在載入中，忽略重複的進關要求'); return; }
-  if (groups.every(g => isAssetGroupReady(g) || ASSET_GROUP_STATE[g]?.acceptedFallback)) {
-    flushPendingAssetApplies(); fn(); return;
-  }
-  assetGateBusy = true; assetGateActive = true;
-  showAssetLoadingOverlay(title, groups);
-  const attempt = (force) => ensureAssetGroups(groups, null, force).then(res => {
-    if (!res.ok) {
-      groups.forEach(g => { if (ASSET_GROUP_STATE[g]) ASSET_GROUP_STATE[g].acceptedFallback = false; });
-      showAssetLoadingError(res, () => { clearInterval(assetLoadingTimer); assetLoadingTimer = setInterval(updateAssetLoadingOverlay, 120); attempt(true); },
-        () => { groups.forEach(g => { if (ASSET_GROUP_STATE[g]) ASSET_GROUP_STATE[g].acceptedFallback = true; }); finish(); });
-      return;
-    }
-    groups.forEach(g => { if (ASSET_GROUP_STATE[g]) ASSET_GROUP_STATE[g].acceptedFallback = false; });
-    finish();
-  });
-  const finish = () => {
+function runWithAssetGate(groups, title, fn, retryOnly = false) {
+  if (globalThis.__ASSET_GATE_BYPASS) { fn(); return; }
+  if (assetGateBusy || whFrame?.el) return;
+  const finish = simplified => {
     flushPendingAssetApplies();
     hideAssetLoadingOverlay();
     assetGateBusy = false;
+    adventureAssetView = { groups, simplified };
+    publishAdventureAssetStatus();
     try { fn(); } finally { assetGateActive = false; }
   };
-  attempt(groups.some(g => ASSET_GROUP_STATE[g]?.summary?.criticalFailed > 0));
+  const hasFailures = groups.some(group => summarizeAssetGroup(group).failed > 0);
+  if (!retryOnly && groups.every(isAssetGroupReady)) {
+    finish(false);
+    return;
+  }
+  assetGateBusy = true;
+  assetGateActive = true;
+  showAssetLoadingOverlay(title, groups);
+  const attempt = force => ensureAssetGroups(groups, null, force).then(result => {
+    if (result.ok) { finish(false); return; }
+    showAssetLoadingError(result, () => {
+      clearInterval(assetLoadingTimer);
+      assetLoadingTimer = setInterval(updateAssetLoadingOverlay, 120);
+      attempt(true);
+    }, () => finish(true));
+  });
+  attempt(retryOnly || hasFailures);
 }
+
 
 // ── debug 指令 ──
 function debugAssetGroup(groupName) {
@@ -20125,6 +20139,7 @@ function rpgScheduleRetry(key) {
   if (!r || r.status !== 'failed' || r.rpgRetryTimer || (r.rpgRetries || 0) >= RPG_ASSET_MAX_RETRY) return;
   r.rpgRetryTimer = setTimeout(() => {
     r.rpgRetryTimer = null;
+    if (r.status !== 'failed') return;
     r.rpgRetries = (r.rpgRetries || 0) + 1;
     r.rpgFailLog = (r.rpgFailLog || []).concat(r.tried.map(t => t.result + ' ' + t.url));
     r.promise = null; r.tried = []; r.status = 'idle'; r.applied = false;
@@ -20161,7 +20176,13 @@ function rpgSceneAssetKeys(scene) {
 function rpgSceneAssetsSettled(scene) {
   const keys = rpgSceneAssetKeys(scene);
   if (keys.some(k => rpgAssetState(k) === 'pending')) {
-    try { if (typeof preloadAssetGroup === 'function') { preloadAssetGroup('rpgBoot'); preloadAssetGroup('rpg'); } } catch (e) {}
+    for (const entry of [...getAssetManifest().rpgBoot, ...getAssetManifest().rpg]) {
+      if (!keys.some(key => RPG_ASSETS[key] === entry.path)) continue;
+      const record = getAssetRecord(entry);
+      record.priority = AdventureAssetLoader.Priority.REQUIRED;
+      loadImageRecord(record);
+    }
+    AdventureAssetLoader.transport.reprioritize();
     return false;
   }
   return true;
@@ -21496,14 +21517,17 @@ function sfxLoad(key) {
   const c = sfxEnsureCtx(); if (!c || typeof fetch !== 'function') { SFX.status[key] = 'failed'; return Promise.resolve(null); }
   SFX.status[key] = 'loading';
   const urls = sfxCandidates(def.path).concat(...(def.altPaths || []).map(sfxCandidates)); SFX.tried[key] = []; // v0.3.68：altPaths＝備用檔名
-  const tryAt = (i) => {
-    if (i >= urls.length) { SFX.status[key] = 'failed'; console.warn('[SFX] 載入失敗（略過這個音效）', def.path, SFX.tried[key]); return null; }
-    return fetch(urls[i]).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-      .then(ab => new Promise((res, rej) => { try { const pr = c.decodeAudioData(ab, res, rej); if (pr && pr.then) pr.then(res, rej); } catch (e) { rej(e); } }))
-      .then(buf => { SFX.buffers[key] = buf; SFX.status[key] = 'loaded'; SFX.urls[key] = urls[i]; return buf; })
-      .catch(err => { SFX.tried[key].push(urls[i].replace(/\?.*$/, '') + ' → ' + (err && err.message || err)); return tryAt(i + 1); });
-  };
-  const p = tryAt(0);
+  const decode = async blob => c.decodeAudioData(await blob.arrayBuffer());
+  const p = AdventureAssetLoader.load(urls.map(url => ({ url, src: 'relative' })),
+    { priority: AdventureAssetLoader.Priority.BACKGROUND }, decode).then(({ value, url }) => {
+    SFX.buffers[key] = value; SFX.status[key] = 'loaded'; SFX.urls[key] = url;
+    return value;
+  }, error => {
+    SFX.status[key] = 'failed';
+    SFX.tried[key].push(error.message);
+    console.warn('[SFX] 載入失敗', def.path, error.message);
+    return null;
+  });
   SFX.status[key + '__p'] = p;
   return p;
 }
@@ -25831,21 +25855,21 @@ const CHAPTER3_BGM_VOLUME = 0.26;    // 和第二章 BGM 相同的音量
 var chapter3Bgm = null, chapter3BgmStatus = 'idle', chapter3BgmBlocked = false, chapter3BgmWantRestart = true;
 function isChapter3Stage() { const lv = LEVELS[currentLevelIndex]; return !!(ADV_WORKSPACE && lv && lv.chapterId === 3); }
 function initChapter3Bgm() {
-  if (chapter3Bgm || typeof Audio === 'undefined') return;
-  try {
-    const a = new Audio(); a.loop = true; a.preload = 'auto'; a.volume = CHAPTER3_BGM_VOLUME;
-    chapter3BgmStatus = 'loading';
-    a.addEventListener('canplaythrough', () => { if (chapter3BgmStatus === 'loading') chapter3BgmStatus = 'ok'; });
-    a.addEventListener('error', () => { chapter3BgmStatus = 'error'; console.warn('[Chapter3BGM] 音檔載入失敗（略過 BGM）：' + CHAPTER3_BGM_PATH); });
-    a.src = resolveAdventureAssetSrc(CHAPTER3_BGM_PATH) + '?v=' + encodeURIComponent(GAME_VERSION);
-    chapter3Bgm = a;
-  } catch (e) { chapter3BgmStatus = 'error'; }
+  if (typeof Audio === 'undefined') return;
+  if (chapter3Bgm && chapter3BgmStatus !== 'error') return chapter3Bgm.assetReady;
+  const a = chapter3Bgm || new Audio();
+  a.loop = true; a.preload = 'auto'; a.volume = CHAPTER3_BGM_VOLUME;
+  chapter3Bgm = a;
+  chapter3BgmStatus = 'loading';
+  a.assetReady = AdventureAssetLoader.media(a, getAssetSourceCandidates(CHAPTER3_BGM_PATH, []))
+    .then(ready => { chapter3BgmStatus = ready ? 'ok' : 'error'; });
+  return a.assetReady;
 }
 function stopChapter3Bgm() { const a = chapter3Bgm; if (!a) return; try { if (!a.paused) a.pause(); if (a.currentTime > 0) a.currentTime = 0; } catch (e) {} }
 function syncChapter3Bgm() {
   if (!isChapter3Stage()) { stopChapter3Bgm(); chapter3BgmWantRestart = true; return; }
   if (!chapter3Bgm) initChapter3Bgm();
-  const a = chapter3Bgm; if (!a || chapter3BgmStatus === 'error') return;
+  const a = chapter3Bgm; if (!a || !a.src || chapter3BgmStatus === 'error') return;
   if (gameState === 'failed' || gameState === 'clear' || gameState === 'gameover') { stopChapter3Bgm(); chapter3BgmWantRestart = true; return; }
   if (gameState !== 'playing' && !isRpgDialogKeepingBgm()) { try { if (!a.paused) a.pause(); } catch (e) {} return; }
   if (chapter3BgmWantRestart) { chapter3BgmWantRestart = false; try { a.currentTime = 0; } catch (e) {} }
@@ -29620,9 +29644,20 @@ const WD_ART_PANEL_FIELDS = [
 ];
 const wdArtImgs = {}, wdArtStatus = {}, wdArtClean = {}, wdArtCache = {};
 function wdArtEntries() {
-  return Object.keys(WD_ART_ASSETS).map(k => ({ path: WD_ART_ASSETS[k], type: 'image', critical: false, label: 'windRedirector:' + k,
-    apply: im => { wdArtImgs[k] = im; wdArtStatus[k] = 'ok'; delete wdArtClean[k]; },
-    fail: () => { wdArtStatus[k] = 'error'; console.warn('[WindRedirectorArt] 美術載入失敗（改畫幾何原型）：' + k + ' → ' + WD_ART_ASSETS[k]); } }));
+  return Object.keys(WD_ART_ASSETS).map(k => ({ path: WD_ART_ASSETS[k], type: 'image', critical: false, completeRequired: true, label: 'windRedirector:' + k,
+    apply: im => {
+      wdArtImgs[k] = im;
+      delete wdArtClean[k];
+      for (const key of Object.keys(wdArtCache)) if (key.startsWith(k + '|')) delete wdArtCache[key];
+      const scale = WD_ART.scale * ({ base: 1, nozzle: WD_ART.nozzleScale, pad: WD_ART.padScale, flow: WD_ART.flowScale }[k]);
+      if (!wdArtTile(k, scale, k === 'nozzle' || k === 'flow' ? 2 : 1)) throw Error('wind art canvas');
+      wdArtStatus[k] = 'ok';
+    },
+    fail: () => {
+      delete wdArtImgs[k];
+      wdArtStatus[k] = 'error';
+      console.warn('[WindRedirectorArt] 素材尚未就緒', k, WD_ART_ASSETS[k]);
+    } }));
 }
 function wdArtImg(k) { const im = wdArtImgs[k]; return (im && im.complete && im.naturalWidth > 0) ? im : null; }
 function wdArtReady() { return !!(wdArtImg('base') && wdArtImg('nozzle') && wdArtImg('pad') && wdArtImg('flow')); }

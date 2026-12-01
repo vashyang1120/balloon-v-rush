@@ -122,7 +122,9 @@ for (const dir of directories) {
     let complete;
     const ctx = vm.createContext({
       whFrame: {},
-      ASSET_GROUP_STATE: { chapter1: { settled: true, summary: { criticalFailed: 1 } } },
+      summarizeAssetGroup: () => ({ failed: 1 }),
+      adventureAssetView: null,
+      publishAdventureAssetStatus() {},
       isAssetGroupReady: () => false,
       ensureAssetGroups(_groups, _progress, force) { calls.push(force); return new Promise(resolve => { complete = resolve; }); },
       showAssetLoadingOverlay() {}, flushPendingAssetApplies() {}, hideAssetLoadingOverlay() {},
