@@ -1,0 +1,37 @@
+#c35-ui #c35-hint{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);background:#222938ed;border:1px solid #c8a36d;border-radius:12px;padding:8px 14px;font-size:clamp(11px,1.6vw,17px);white-space:nowrap;pointer-events:none}
+#c35-ui #c35-hint{bottom:13%;max-width:56%;white-space:normal;text-align:center;padding:4px 8px}
+#c35-ui #c35-equipment{position:absolute;z-index:4;right:2%;top:3%;bottom:3%;width:min(49%,390px);background:#161d38f5;border:1px solid #a6c8f6;border-radius:12px;padding:5px;display:flex;flex-direction:column;color:#fff}
+#c35-ui #c35-equipment header{display:flex;justify-content:space-between;align-items:center;padding:0 4px;font-size:clamp(11px,2vw,17px)}
+#c35-ui #c35-equipment header button{padding:0 8px;font-size:18px}
+#c35-ui #c35-cards{min-height:0;flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:4px}
+#c35-ui .gearCard{min-height:0;background:#2c456c;border:1px solid #91add0;border-radius:7px;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+#c35-ui .gearCard.active{border-color:#ffda82;background:#51476a}
+#c35-ui .gearCard button{background:none;border:0;padding:0;min-height:0;font-size:clamp(9px,1.55vw,16px);border-radius:4px}
+#c35-ui .pickGear{display:flex;align-items:center;justify-content:center;gap:4px}
+#c35-ui .gearIcon{height:min(6vw,34px);width:min(6vw,34px);object-fit:contain;flex:none}
+#c35-ui .count{display:grid;grid-template-columns:22% 56% 22%;text-align:center;line-height:1.2;background:#10172966;font-size:clamp(8px,1.3vw,13px);align-items:center}
+#c35-ui .count button{font-size:clamp(13px,2vw,19px);line-height:1.1;background:#87afdf38}
+#c35-ui .count output{white-space:nowrap}
+#c35-ui #c35-gearStatus{position:absolute;top:13%;right:2%;background:#253456da;border:1px solid #b1d9f8;border-radius:8px;padding:3px 8px;font-size:clamp(10px,1.6vw,15px);pointer-events:none}
+#c35-ui #c35-chargeMeter{position:absolute;z-index:2;inset:20% auto 23% 13%;display:flex;align-items:center;gap:6px;background:#152132e8;border:1px solid #e9d2a2;border-radius:9px;padding:6px;pointer-events:none}
+#c35-ui .chargeTrack{position:relative;height:100%;width:22px;border-radius:4px;background:linear-gradient(to top,#4685b2 0 var(--green-start),#4cbd72 var(--green-start) var(--green-end),#f3a646 var(--green-end) 98%,#f65c52 98%);border:1px solid #fff9}
+#c35-ui .chargeMark{position:absolute;left:-4px;right:-4px;height:4px;bottom:0;background:#fff;box-shadow:0 0 3px #12191f;transform:translateY(50%)}
+#c35-ui .chargeLabels{position:relative;height:100%;width:4em;font-size:clamp(9px,1.65vw,17px);color:#fff;text-shadow:0 1px 2px #000}
+#c35-ui .chargeLabels span{position:absolute;left:0;white-space:nowrap;transform:translateY(50%);line-height:1}
+#c35-ui .chargeLabels [data-band="good"]{color:#9af3ad;font-weight:bold}
+#c35-ui .chargeLabels [data-band="burst"]{top:0;bottom:auto;transform:translateY(-20%);color:#ff9d91}
+#c35-ui .gasGauge{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+#c35-ui .gasDial{width:22px;height:22px;flex:none}
+#c35-ui .gearCard .gasGauge{justify-content:center;font-size:clamp(8px,1.3vw,13px)}
+#c35-ui .gearCard .gasDial{width:clamp(13px,2.4vw,22px);height:clamp(13px,2.4vw,22px)}
+#c35-ui .gearShortcut{display:none;padding:0 3px;border-radius:3px;background:#17243c;color:#d5e8f8;font-size:10px}
+#c35-ui[hidden],#c35-ui [hidden],#c35-ui .hidden{display:none!important}
+#c35-ui{position:absolute;inset:0;pointer-events:none;z-index:12}
+#c35-ui #c35-equipment,#c35-ui #c35-interact{pointer-events:auto}
+#c35-ui #c35-interact{position:absolute;right:13%;bottom:22%}
+#c35-ui #c35-hint{bottom:15%;max-width:55%}
+#c35-ui #c35-gearStatus{top:12%}
+#game-wrapper.c35-active #btn-switch-tool{display:none}
+@media(pointer:fine){#c35-ui #c35-interact{display:none!important}}
+@media(pointer:fine){#c35-ui .gearShortcut{display:inline}}
+#c35-ui{color:#fff1d5;font-family:system-ui,sans-serif} #c35-ui .gearCard button{color:#fff;cursor:pointer} #c35-ui .count button{min-height:20px}
