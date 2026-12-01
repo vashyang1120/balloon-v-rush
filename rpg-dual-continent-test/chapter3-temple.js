@@ -802,7 +802,14 @@ if(attached){
 if(inflating||attached){
   sprite(inflating?'hero_inflate':'hero_float',p.x,p.y,109,p.face);
 }else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
-withNativePose(()=>drawCompanionDog(0));
+if(isDogArtReady()){
+  const priorMode=dogArtModeLock;
+  dogArtModeLock='sprite';
+  try{withNativePose(()=>drawCompanionDog(0))}finally{dogArtModeLock=priorMode}
+}else{
+  // Direct QA entry can start before the shared dog group is loaded.
+  sprite(p.run&&p.ground?'dog_run_0'+(1+Math.floor(t/9)%4):'dog_idle',dog.x,dog.y,54,dog.face);
+}
 g.filter='none';
 if(scene==='under'&&t<noseGlow){
   const noseX=dog.x+dog.face*14, noseY=dog.y-15;
@@ -864,7 +871,7 @@ function begin(fresh=false){
   lastTime=0;fixedStepAccumulator=0;
   ui.hidden=false;
   if(typeof window.showPauseBtn==='function')window.showPauseBtn();
-  notify('向右探索神殿。Tab 換裝備，Z 使用。');
+
 }
 
 function leave(){
