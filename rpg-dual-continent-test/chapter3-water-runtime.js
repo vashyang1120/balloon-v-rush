@@ -222,16 +222,14 @@ function c34DrawFall(f, cx) {
   const x = f.x - cx;
   if (x < -160 || x > CANVAS_W + 160) return;
   const time = c34.waterTick * 1000 / 60;
-  const { canopy, streams, touching } = c34.falls?.get(f.id) ?? c34ResolveFall(f);
+  const { canopy, streams } = c34.falls?.get(f.id) ?? c34ResolveFall(f);
   const top = c34FallTop(), end = c34FallBase(f);
   const splashScale = 0.047 * f.w / 36;
-  const shower = touching && c34HeroWater.shower();
   const columnLeft = x - f.w / 2, columnRight = x + f.w / 2;
   const openColumn = (left, right) => {
     if (right <= left) return;
     c34Art.clip(left, top, right - left, end - top + 16, () => {
-      if (shower?.fall === f) c34Art.column(x, top, shower.seam + 16, f.w, time, null, shower.seam);
-      else c34Art.column(x, top, end, f.w, time);
+      c34Art.column(x, top, end, f.w, time);
     });
   };
   if (canopy) {
@@ -250,16 +248,16 @@ function c34DrawFall(f, cx) {
         }));
       c34Art.guide(profile, cx, time);
     }
+    c34Art.at('03_waterfall_splash', time, x, canopy.outY, splashScale);
     for (const stream of streams) {
       if (!stream.fills) {
         c34Art.at('03_waterfall_splash', time, stream.x - cx, stream.y, splashScale * stream.width / (f.w * 1.05));
       }
     }
   } else openColumn(columnLeft, columnRight);
-  if ((!canopy || (!canopy.overhead && canopy.width < f.w)) && shower?.fall !== f) {
+  if ((!canopy || (!canopy.overhead && canopy.width < f.w))) {
     c34Art.at('03_waterfall_splash', time, x, end, splashScale * (1 - (canopy?.width || 0) / f.w));
   }
-  if (touching && shower?.fall !== f) c34Art.at('03_waterfall_splash', time, x, player.y + player.h * 0.35, 0.012);
 }
 
 function c34DrawPool(cx) {

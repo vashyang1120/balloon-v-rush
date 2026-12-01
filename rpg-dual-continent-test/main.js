@@ -33898,6 +33898,14 @@ function c34PreviewSection() {
 }
 // v0.4.11：3-4 只有一個關卡。section：'start'（起點）／'pool'（開發用：直接放到峽谷頂部的水池區段；同一個關卡、同一套通關狀態）
 //   開發者入口（?devtools=1）：測試用氣球劍＋氣球槌（999）＋測試雨傘（只在記憶體，6／6 ×9）→ 不寫進正式背包、存檔
+function c34DogDeparture() {
+  const dog = playerInventory.balloonDog || {};
+  if (!dog.present || dog.turnsLeft <= 0) return { kind: 'blocked', sub: '請先製作氣球小狗',
+    msg: '3-4 需要氣球小狗同行。', fix: { card: 'recipes', focus: 'balloonDog', label: '打開氣球秘笈' } };
+  if (!nextBringDog) return { kind: 'blocked', sub: '請先安排小狗',
+    msg: '請先安排氣球小狗同行，再前往風之峽谷。', fix: { card: 'dog', label: '帶狗出發' } };
+  return { kind: 'go', sub: '🏜️ 前往 3-4 風之峽谷' };
+}
 function c34Start(sid, mode, section) {
   if (!ADV_WORKSPACE) return;
   if (sid === '3-4A' || sid === '3-4B' || !sid) sid = '3-4';   // 舊名稱（v0.4.10）一律進 3-4
@@ -33906,7 +33914,11 @@ function c34Start(sid, mode, section) {
   if ((typeof advIntroActive !== 'undefined' && advIntroActive) || (typeof ocActive !== 'undefined' && ocActive) || (typeof gameStartGateActive !== 'undefined' && gameStartGateActive)) return;
   const idx = getLevelIndexByStageId(sid); if (idx < 0) return;
   if (dev) c34DevBegin(sid);
-  const dog = nextBringDog === true;
+  if (!dev && sid === '3-4') {
+    const gate = c34DogDeparture();
+    if (gate.kind === 'blocked') { h2Toast(gate.msg); h2ShowFix(gate.fix); return; }
+  }
+  const dog = dev || nextBringDog === true;
   c2HideDone();
   try { const pe = document.getElementById('pause-overlay'); if (pe) { pe.style.display = 'none'; pe.classList.remove('active'); } } catch (e) {}
   try { if (typeof h2IsOpen === 'function' && h2IsOpen()) { h2MapClose(); h2ClosePanel(); closeHomeScreen(); } } catch (e) {}
@@ -34333,12 +34345,12 @@ function c34Complete(sid) {
   });
   // 終點
   wrapFn('checkFinish', o => function () {
-    if (c34Is()) { const lv = c34Lv(); if (gameState === 'playing' && player.x + player.w >= FINISH_X) c34Complete(lv.stageId); return; }
+    if (c34Is()) { const lv = c34Lv(); if (gameState === 'playing' && player.x + player.w >= FINISH_X) { if (window.templePortal) window.templePortal(); else c34Complete(lv.stageId); } return; }
     return o.apply(this, arguments);
   });
   // 小V的家：3-3 通關 → 3-4；3-4 通關 → 再玩一次 3-4（3-5 尚未開放）。v0.4.11：3-4 是一個關卡（中途不回小V之家）
   wrapFn('h2DepartCheck', o => function () {
-    if (typeof c2Is33Clear === 'function' && c2Is33Clear()) return { kind: 'go', c34go: '3-4', sub: '🏜️ 前往 3-4 風之峽谷' };
+    if (typeof c2Is33Clear === 'function' && c2Is33Clear()) return c34DogDeparture();
     if (c2Is34Clear()) return { kind: 'go', c34go: '3-4', sub: '🔁 再玩一次 3-4（3-5 尚未開放）' };
     return o.apply(this, arguments);
   });

@@ -27,6 +27,46 @@
     }
     return loading;
   }
+  let crossing = false;
+  const transition = document.createElement('div');
+  transition.id = 'c35-portal-fade';
+  transition.setAttribute('aria-hidden', 'true');
+  transition.style.cssText = 'position:absolute;inset:0;background:#080818;z-index:100;pointer-events:none;opacity:0;transition:opacity .32s';
+  document.getElementById('game-wrapper').append(transition);
+
+  const flag = window.drawFinishFlag;
+  window.drawFinishFlag = function (cx) {
+    if (!c34Is()) return flag.apply(this, arguments);
+    const x = FINISH_X - cx;
+    ctx.save();
+    ctx.strokeStyle = '#bd955a'; ctx.fillStyle = '#221e2e'; ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.moveTo(x - 34, GROUND_Y);
+    ctx.lineTo(x - 34, GROUND_Y - 59);
+    ctx.bezierCurveTo(x - 34, GROUND_Y - 110, x + 34, GROUND_Y - 110, x + 34, GROUND_Y - 59);
+    ctx.lineTo(x + 34, GROUND_Y); ctx.fill(); ctx.stroke(); ctx.restore();
+  };
+
+  window.templePortal = function () {
+    if (crossing || !bringBalloonDog) return;
+    crossing = true;
+    transition.style.opacity = '1';
+    const carriedDog = bringBalloonDog;
+    c34Complete('3-4');
+    H2.enterPending = false;
+    hideResultButtons();
+    const result = document.getElementById('result-overlay');
+    if (result) result.style.display = 'none';
+    Promise.all([loadTemple(), new Promise(resolve => setTimeout(resolve, 340))]).then(() => {
+      bringBalloonDog = carriedDog;
+      window.startTempleIntegration();
+    }).catch(() => {
+      openHomeScreen('normal');
+      h2Toast('神殿素材載入失敗，可從小V之家重試。');
+    }).finally(() => {
+      crossing = false;
+      transition.style.opacity = '0';
+    });
+  };
   const departCheck = window.h2DepartCheck;
   window.h2DepartCheck = function () {
     if (c2Is34Clear()) return { kind: 'go', sub: '🏛️ 前往 3-5 神殿遺跡' };
