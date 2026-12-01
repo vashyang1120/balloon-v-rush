@@ -143,7 +143,7 @@ function currentGear(){return gearList().find(item=>item[0]===gear)||EQUIPMENT[0
 function countFor(k){return Math.min(stock[k],selectedCount[k]??stock[k])}
 function capacity(k,n){return sizes[k].slice(0,n).reduce((total,size)=>total+size,0)}
 function selectGear(id){if(id!==gear)chargePractice=false;gear=id;gas=currentGear()[4]||''}
-function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&!attached&&!inflating}
+function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&hp>0&&!flash&&!attached&&!inflating&&!actionKey}
 function nextGear(){
   if(!canSwitch())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
@@ -433,11 +433,6 @@ addEventListener('keydown',e=>{
     return;
   }
   if(mode!=='play')return;
-  if(code==='Tab'&&!e.shiftKey){
-    e.stopImmediatePropagation();e.preventDefault();
-    if(!e.repeat)pressEquip(true);
-    return;
-  }
   if(code==='KeyZ'){
     e.stopImmediatePropagation();e.preventDefault();
     if(!e.repeat)pressAction();
@@ -451,10 +446,22 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{
   if(!active)return;
   keys[e.code]=false;
-  if(e.code==='Tab')releaseEquip(true);
   if(e.code==='KeyZ')releaseAction();
 });
-addEventListener('blur',()=>{releaseEquip(false);releaseAction();keys={};pressed={}});
+function cancelTempleInput(){
+  releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
+}
+addEventListener('blur',cancelTempleInput);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelTempleInput()});
+window.adventureEquipmentKeyboard.registerStage({
+  active:()=>active,
+  context(){
+    if(mode==='equipment')return {focus:'#c35-equipment button'};
+    if(mode!=='play')return {};
+    return canSwitch()?{press:()=>pressEquip(true),release:()=>releaseEquip(true)}:{};
+  },
+  cancel:()=>releaseEquip(false)
+});
 $('closeEquip').onclick=closeEquipment;
 function purchase(cost,apply){
   if(coins<cost){play();notify('金幣不足');return}
