@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { readFile, mkdir } = require('node:fs/promises');
+const { readFile, mkdir, writeFile } = require('node:fs/promises');
 const { resolve } = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { serveCheckout } = require('./chapter3-static-fixture.cjs');
@@ -233,12 +233,25 @@ test('3-4 requires a planned dog and settles exactly once at the temple portal',
     const before = await page.evaluate(() => {
       if (rpgActive) rpgClose('skipped');
       const state = { clears: c2Flow().stage34Clears || 0, turns: playerInventory.balloonDog.turnsLeft, dog: bringBalloonDog };
-      player.x = FINISH_X + 1;
+      SFX.logOn = true;
+      SFX.log.length = 0;
+      player.x = FINISH_X - player.w + 1;
+      player.y = C34_LAY.y(C34_LAY.bank.h) - player.h;
+      cameraX = Math.min(LEVEL_LENGTH-CANVAS_W,FINISH_X-590);
+      c34.camY = c34CamTarget(true);
+      state.atEntrance = player.x;
       checkFinish();
       checkFinish();
       return state;
     });
+    await page.waitForFunction(x => gameState==='temple-entry' && player.x>x+12 && player.vx>0, before.atEntrance);
+    if(evidence){
+      await mkdir(evidence,{recursive:true});
+      const frame=await page.evaluate(()=>ctx.canvas.toDataURL('image/png').split(',')[1]);
+      await writeFile(resolve(evidence,'desktop-portal-running.png'),Buffer.from(frame,'base64'));
+    }
     await page.waitForFunction(() => document.querySelector('.c35-active'));
+    assert.equal(await page.evaluate(() => SFX.log.some(entry => entry.key==='levelClear')),false);
     assert.deepEqual(await page.evaluate(() => ({
       clears: c2Flow().stage34Clears, turns: playerInventory.balloonDog.turnsLeft, dog: bringBalloonDog, home: h2IsOpen()
     })), { clears: before.clears + 1, turns: before.turns - 1, dog: true, home: false });

@@ -145,6 +145,9 @@
     player.y = run.floor-player.h-17*climb;
     player.vx = run.progress<1 ? 3.8 : 0;
     player.vy = 0;
+    const cameraGoal = Math.max(0,Math.min(LEVEL_LENGTH-CANVAS_W,FINISH_X-590));
+    cameraX += (cameraGoal-cameraX)*.17;
+    c34.camY = c34CamTarget(true);
     player.facingRight = true;
     player.onGround = true;
     frameCount++;
@@ -152,6 +155,15 @@
       run.complete = true;
       run.resolve();
     }
+  };
+
+  const draw = window.draw;
+  window.draw = function () {
+    if (!entranceRun) return draw.apply(this, arguments);
+    const prior = gameState;
+    gameState = 'playing';
+    try { return draw.apply(this, arguments); }
+    finally { gameState = prior; }
   };
 
   const levelClearSound = window.sfxOnLevelClear;

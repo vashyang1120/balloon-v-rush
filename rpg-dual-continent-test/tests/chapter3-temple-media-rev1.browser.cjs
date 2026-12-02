@@ -23,6 +23,11 @@ window.templeMediaTest = {
     const visible=[FIRE_TORCH,...flames];
     return visible.map(({phase})=>flameFrame(phase));
   },
+  returnToOpenedWell(){
+    startTempleIntegration(true);
+    p.x=HALL_TRAP-90;cam=p.x-380;
+  },
+  landedAgain(){return scene==='under'&&landed&&!wellTravel&&mode==='play'},
   seedInflation(){
     items.find(item=>item.type==='H').found=true;
     unlocked.H=true;tankGas.H=TANK_MAX;
@@ -141,11 +146,13 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     assert.deepEqual(await eventsFor('c35HayLanding'), ['play']);
     await page.evaluate(() => { rpgSetMode('off'); rpgClose('finished'); });
     await screenshot(page,'01-well-torches');
-    await page.evaluate(() => c35LaunchQa('well-open'));
+    await page.evaluate(() => templeMediaTest.returnToOpenedWell());
     await page.keyboard.down('ArrowRight');
     await page.waitForFunction(() => templeMediaTest.activeScream());
     await page.keyboard.up('ArrowRight');
-    await page.waitForFunction(() => rpgActive?.id === 'c35:landing');
+    await page.waitForFunction(() => templeMediaTest.landedAgain());
+    assert.equal(await page.evaluate(() => rpgActive?.id === 'c35:landing'),false);
+    assert.deepEqual(await eventsFor('c35HayLanding'), ['play','play']);
     assert.deepEqual(await eventsFor('c35TrapBreak'), ['play']);
     await page.evaluate(() => { rpgClose('finished'); rpgSetMode('off'); templeMediaTest.at(1500); templeMediaTest.seedInflation(); });
 
