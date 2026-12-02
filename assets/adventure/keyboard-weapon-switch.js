@@ -20,7 +20,7 @@
   style.textContent = `
     #game-wrapper{container-type:inline-size}
     .adv-gear-panel,.adv-gear-grid{--gear-size:clamp(60px,11.8cqw,116px);--gear-gap:5px}
-    .adv-gear-panel{position:absolute;right:2%;top:16%;z-index:9501;padding:6px;border:1px solid #b7dafa;border-radius:12px;background:#172439ed;color:#fff}
+    .adv-gear-panel{position:absolute;right:2%;bottom:20%;z-index:9501;padding:6px;border:1px solid #b7dafa;border-radius:12px;background:#172439dc;color:#fff}
     .adv-gear-grid{display:grid;grid-template-columns:repeat(var(--gear-columns,2),var(--gear-size));gap:var(--gear-gap);width:max-content}
     .adv-gear-panel[hidden]{display:none}
     .adv-gear-slot{grid-column:1/-1;display:flex;justify-content:flex-end}
@@ -28,11 +28,11 @@
     .adv-gear-card{aspect-ratio:1;position:relative;min-width:0;min-height:0;background:#233a55dc;border:1px solid #688fb5;border-radius:8px;display:grid;grid-template-rows:minmax(0,1fr) auto}
     .adv-gear-card.active{border-color:#ffdd83;box-shadow:inset 0 0 0 1px #ffdd83;background:#51476ad9}
     .adv-gear-card .adv-gear-pick{border:0;background:none;color:#fff;width:100%;min-height:0;padding:2px 2px 1px;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;gap:1px;font:bold clamp(9px,1.5cqw,15px)/1.08 system-ui;cursor:pointer}
-    .adv-gear-icon{display:block;width:80%;height:100%;min-height:0;object-fit:contain}
+    .adv-gear-icon{display:block;width:94%;height:100%;min-height:0;object-fit:contain}
     .adv-gear-pick kbd{position:absolute;top:3px;right:4px;font-size:.72em;color:#d7ebff}
     .adv-gear-card.lesson-target{position:relative;border-color:#ffe494;box-shadow:0 0 10px #ffdc55}
     .adv-gear-card.lesson-target::before{content:"▼";position:absolute;top:-1em;left:46%;color:#fff185;pointer-events:none;text-shadow:0 0 7px #db8b12}
-    .adv-gear-panel.lesson-select{top:10%;z-index:9610}
+    .adv-gear-panel.lesson-select{z-index:9610}
     .adv-gear-panel.lesson-select .adv-gear-card:not(.lesson-target){opacity:.62}
     #rpg-overlay .rpg-btnfocus.equipment-lesson-focus{pointer-events:auto;cursor:pointer}
   `;

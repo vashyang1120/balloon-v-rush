@@ -813,25 +813,29 @@
         "main.js",
         "qa-test-tool.js",
         "chapter3-hero-water.js",
-        "chapter3-water-runtime.js",
-        "../assets/adventure/keyboard-weapon-switch.js"
+        "chapter3-water-runtime.js"
       ],
       "expected": "chapter3-temple-it3-rev1"
     },
     {
       "build": "dualSource",
       "file": "index.html",
-      "scripts": ["chapter3-temple-entry.js"],
+      "scripts": ["chapter3-temple-entry.js", "../assets/adventure/keyboard-weapon-switch.js"],
       "expected": "chapter3-temple-it3-rev3"
     },
     {
       "build": "continent1",
       "file": "index.html",
       "scripts": [
-        "main.js",
-        "../assets/adventure/keyboard-weapon-switch.js"
+        "main.js"
       ],
       "expected": "chapter3-temple-it3"
+    },
+    {
+      "build": "continent1",
+      "file": "index.html",
+      "scripts": ["../assets/adventure/keyboard-weapon-switch.js"],
+      "expected": "chapter3-temple-it3-rev3"
     }
   ],
   "secondContinentActive": "dualSource"

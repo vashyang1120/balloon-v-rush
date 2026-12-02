@@ -1335,7 +1335,8 @@ function drawInflationBalloon(x,y,type,scale){
   sprite('ball_'+type,x,y,50*scale);
 }
 function drawBalloonBundle(x,y,face,gas,count){
-  const gripX=x+face*18, gripY=y-86;
+  // Raised hand on the replaceable hero_float pose, drawn at 109 px high.
+  const gripX=x+face*23, gripY=y-99;
   const spread=gas==='U'?31:22;
   const points=count===1?[[0,-24]]:count===2?[[-spread,-24],[spread,-24]]:
     [[-spread,-22],[spread,-22],[0,-55]];

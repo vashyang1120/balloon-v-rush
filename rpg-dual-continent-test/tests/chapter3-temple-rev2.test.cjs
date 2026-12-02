@@ -36,7 +36,7 @@ test('Balloon bundle has one grip and uses at most three item sprites',()=>{
     const sprites=calls.filter(row=>row[0]==='sprite');
     assert.equal(lines.length,expected);
     assert.equal(sprites.length,expected);
-    assert.ok(lines.every(row=>row[3]===118&&row[4]===214));
+    assert.ok(lines.every(row=>row[3]===123&&row[4]===201));
     if(gas==='U')assert.ok(sprites.every(row=>row[1]==='mysteryBalloon'&&row[4]===68));
   }
   calls.length=0;ctx.drawInflationBalloon(100,200,'He',.4);
