@@ -583,7 +583,7 @@ function finishWellTravel(direction){
     p={x:START,y:WELL_HAY_TOP,vx:0,vy:0,ground:true,face:1,run:false};
     dog.x=START-46;dog.y=WELL_HAY_TOP;cam=START-380;
     playHayLanding();
-    if(!landingDialog)landingTalk();
+    if(!landingDialog&&!templeState().firstLandingSeen)landingTalk();
   }else{
     scene='hall';returned=true;trapTime=0;
     p={x:HALL_RETURN,y:floor,vx:0,vy:0,ground:true,face:1,run:false};
@@ -698,6 +698,8 @@ function rpgLine(face,text){
 }
 function landingTalk(){
   landingDialog=true;
+  templeState().firstLandingSeen=true;
+  persistTemple();
   dialog('小V',[
     rpgLine('panic','哎唷……我的屁股好痛！'),
     rpgLine('happy','還好下面有一堆乾草，不然就慘了！'),
@@ -1087,7 +1089,9 @@ function update(){
   }
   if(scene==='hall'){
     const atWell=p.x>=HALL_TRAP-10&&p.x<=HALL_EXIT;
-    if(!templeState().wellOpened&&atWell){
+    if(!templeState().wellOpened&&atWell&&oldY<=floor+1&&p.y>floor+1&&p.vy>0){
+      templeState().wellOpened=true;
+      persistTemple();
       sfxPlay('c35TrapBreak');
       dialog('小V',[rpgLine('shocked','哇啊啊啊！腳下竟然有個陷阱！')],[],'trap',()=>{
         play();
@@ -1105,7 +1109,7 @@ function update(){
       p.x=START;
       if(p.ground){
         landed=true;
-        if(!landingDialog)landingTalk();
+        if(!landingDialog&&!templeState().firstLandingSeen)landingTalk();
         else notify('再次抵達古井底部');
       }
     }
@@ -1213,7 +1217,10 @@ function drawHallGround(center,y,left,right,isCovered){
   drawTerrainStrip(end-overlap,y,right-end+overlap,false,right===HALL_END,2);
   if(assetReady(cap)){
     g.drawImage(cap,x,y-WELL_CAP_LIP,WELL_CAP_WIDTH,WELL_CAP_WIDTH*cap.height/cap.width);
-    if(isCovered)sprite('well_hay_cover',center,y+6,49);
+    if(isCovered&&assetReady(img.well_hay_cover)){
+      const cover=img.well_hay_cover;
+      g.drawImage(cover,center-WELL_COLUMN_WIDTH/2-10,y-14,WELL_COLUMN_WIDTH+20,29);
+    }
   }
 }
 function stone(x,y,w,h,under){
@@ -1280,7 +1287,7 @@ function wallTorch(x,y,side,frameOffset){
 }
 function torch(x,y){let glow=g.createRadialGradient(x,y-20,0,x,y-20,95);glow.addColorStop(0,'#ffb44966');glow.addColorStop(1,'#ffb44900');rect(x-95,y-115,190,190,glow);rect(x-4,y-12,8,34,'#ad7950');ellipse(x,y-13,11,5,'#e1b66d');g.beginPath();g.moveTo(x-8,y-14);g.quadraticCurveTo(x-14,y-29,x+Math.sin(t*.2)*6,y-48);g.quadraticCurveTo(x+16,y-24,x+7,y-14);g.fillStyle='#ff9d36';g.fill();ellipse(x,y-21,4,11,'#fff2a0')}
 function drawGroundFire(left,right){
-  rect(left,486,right-left,54,'#532a2b');
+  stone(left,FIRE_PIT_CONTACT_Y,right-left,H-FIRE_PIT_CONTACT_Y,true);
   const sheet=img.groundFire;
   if(!assetReady(sheet)){
     for(let x=left+12;x<right;x+=28)torch(x,494);
@@ -1318,11 +1325,17 @@ function mysteryBalloon(x,y){
 }
 function tank(x,y,type,face){if(assetReady(img['tank_'+type])){sprite('tank_'+type,x,y,59,face);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
 function drawInflationBalloon(x,y,type,scale){
-  g.save();
-  g.translate(x,y);
-  g.scale(scale,scale);
-  balloon(0,-27,type==='H'?'#de786c':'#77bce1',false);
-  g.restore();
+  sprite('ball_'+type,x,y,50*scale);
+}
+function drawBalloonBundle(x,y,face,gas,count){
+  const gripX=x+face*18, gripY=y-86;
+  const spread=gas==='U'?31:22;
+  const points=count===1?[[0,-24]]:count===2?[[-spread,-24],[spread,-24]]:
+    [[-spread,-22],[spread,-22],[0,-55]];
+  const key=gas==='U'?'mysteryBalloon':'ball_'+gas;
+  if(!assetReady(img[key]))return;
+  for(const [dx,dy] of points)line(gripX+dx,gripY+dy,gripX,gripY,'#e6d8bb',1.3);
+  for(const [dx,dy] of points)sprite(key,gripX+dx,gripY+dy,gas==='U'?68:47);
 }
 function stall(x,y){
   const fixture=img.merchant_stall;
@@ -1416,7 +1429,10 @@ for(const a of items){
     const elapsed=t-(discoveries.get(a)-30);
     const oldDog=bringBalloonDog,oldLevel=dogNoseLevel,oldGlow=dogNoseGlow;
     bringBalloonDog=true;dogNoseLevel=Math.min(3,1+Math.floor(elapsed/12));dogNoseGlow=1;
-    try{withNativePose(()=>drawHiddenTreasure(a.x-16,{x:a.x,y:a.y-16,emoji:a.type==='note'?'📜':'🧴'}))}
+    try{
+      withNativePose(()=>drawHiddenTreasure(a.x-16,{x:a.x,y:a.y-16,emoji:a.type==='note'?'📜':''}));
+      if(a.type==='H'||a.type==='He')sprite('tank_'+a.type,a.x,a.y+15+Math.sin(frameCount*.05)*4,36);
+    }
     finally{bringBalloonDog=oldDog;dogNoseLevel=oldLevel;dogNoseGlow=oldGlow}
   }
 }
@@ -1444,14 +1460,8 @@ if(qaDebug){
   }
 }}
 if(attached){
-  const color=flightGas==='H'?'#de786c':flightGas==='He'?'#77bce1':'#d5a46f';
-  const centerY=Math.max(27,p.y-123);
-  for(let j=0;j<Math.min(flightCount,7);j++){
-    const x=p.x+(j%4-1.5)*22, y=Math.max(22,centerY-Math.floor(j/4)*18);
-    if(flightGas==='U')mysteryBalloon(x,y);
-    else balloon(x,y,color);
-  }
-  txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,centerY+18,14,'#fff');
+  drawBalloonBundle(p.x,p.y,p.face,flightGas,flightCount);
+  txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,p.y-102,14,'#fff');
 }
 if(inflating||attached){
   sprite(inflating?'hero_inflate':'hero_float',p.x,p.y,109,p.face);
