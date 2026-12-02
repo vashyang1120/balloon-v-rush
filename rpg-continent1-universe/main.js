@@ -43,7 +43,7 @@ window.addEventListener('unhandledrejection', function(e) {
 // =============================================
 
 // ── 版本資訊 ──────────────────────────────────
-const GAME_VERSION = 'asset-stability-integration-1';
+const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
 const BUILD_TIME   = '2026-11-26';
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 

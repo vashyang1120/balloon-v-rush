@@ -43,8 +43,8 @@ window.addEventListener('unhandledrejection', function(e) {
 // =============================================
 
 // ── 版本資訊 ──────────────────────────────────
-const GAME_VERSION = 'asset-stability-integration-1';
-const GAME_BUILD_REVISION = 'Baseline Release 1｜第二大陸開發基準（Revision 5＋Hotfix 1）';
+const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
+const GAME_BUILD_REVISION = 'Asset Loading Stability Release 1｜第二大陸開發基準';
 const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 

@@ -83,3 +83,10 @@
 | F-02 | 過期的 `rpg-dual-continent-test/` | 已結案（Baseline Release 1 以 Revision 5＋Hotfix 1 更新為雙大陸累積開發基準） |
 | F-03 | 共用模組集中管理 | 長期待辦（方向已採納，未批准重構；待另行安排架構調查） |
 | F-04 | 水池捷徑誤觸發氣球槌教學 | 已結案（Revision 5 C-07；開發基準實測仍正確） |
+
+
+## 素材載入穩定性 Release 1
+
+第一大陸正式入口與雙大陸開發入口均先載入 `assets/adventure/asset-loader.js`，再載入各自的 `main.js`。共用下載併發、傳輸停滯計時、逐檔重試、429 退避與版本快取。導風四圖齊備才判定正式美術完整。版本及靜態快取鍵為 `adventure-v0.4.13-asset-loading-stability-release-1`。
+
+PM 驗收基準為 PR #51 的 `1d77224e937fab6601c8ceac95a72060489d6aea`。第一大陸正式入口維持既有身份與存檔命名空間，雙大陸仍為開發入口。3-5 與冒險筆記各由其工程分支接收此基準。

@@ -22,7 +22,7 @@ try {
   rmSync(temporary, { recursive: true, force: true });
 }
 
-const build = { commit, version: 'asset-stability-integration-1', preview: true };
+const build = { commit, version: 'adventure-v0.4.13-asset-loading-stability-release-1', preview: true };
 const envelope = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
   + "img-src 'self' data: blob: https://vashyang1120.github.io/balloon-v-universe/assets/avatars/; "
   + "media-src 'self' blob: data:; connect-src 'self'; form-action 'none'; base-uri 'none'";
