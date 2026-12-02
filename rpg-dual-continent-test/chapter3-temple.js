@@ -292,6 +292,7 @@ let chargeTicks, fireCheckpoint, passedTorch;
 const WELL_HEAT=[{level:358,side:-1},{level:237,side:1}];
 let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, clearedA, returned;
 let vendorIncident=false;
+function vendorDisguised(accidents){return Boolean(accidents?.H||accidents?.U);}
 function persistTemple(){
   Object.assign(templeState(),{unlocked:{...unlocked},tankGas:{...tankGas},
     sizes:Object.fromEntries(Object.entries(sizes).map(([key,value])=>[key,[...value]]))});
@@ -461,6 +462,13 @@ function needsResupply(){
   return scene==='under'&&p.ground&&p.x>=WALLS[0].x&&
     stock.He<13&&(rounds<13||tankGas.He<FULL_CHARGE*13);
 }
+function showInteractionPrompt(){
+  // Use the same hint renderer and mobile button style as the first continent.
+  const prior=activeHint;
+  activeHint={msg:'互動（E）',duration:100,framesLeft:85};
+  g.save();
+  try{drawHintBox();}finally{g.restore();activeHint=prior;}
+}
 function contextualInteract(){
   return scene==='hall'?templeState().wellOpened&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105:
     landed&&((Math.abs(p.x-SHOP)<110&&p.y>350)||needsResupply());
@@ -554,7 +562,7 @@ function retryFire(){
   moveToSafe(FIRE_RETRY);
   cam=FIRE_RETRY-380;
   play();
-  if(qaDebug)notify('回到火把區前，可重新準備氣球');
+
 }
 // The measured shaft width is shared by the cap and every repeated wall tile.
 const WELL_DEPTH=980;
@@ -633,7 +641,7 @@ function injury(k){
   const state=templeState(), accidents=state.accidents??={};
   const first=!accidents[k];
   accidents[k]=(accidents[k]||0)+1;
-  vendorIncident=Boolean(accidents.U);
+  vendorIncident=vendorDisguised(accidents);
   state.recovery={reason:k,mixed:Boolean(accidents.H&&accidents.U),showRpg:first,until:Date.now()+RECOVERY_MS};
   persistTemple();
   showRecovery();
@@ -925,7 +933,7 @@ function openShop(message=''){
 }
 const vendor=text=>({sp:'c35Merchant',face:'c35Merchant',text});
 function merchant(){
-  if(vendorIncident&&!vendorConfronted&&!templeState().vendorConfronted){
+  if(templeState().accidents?.U&&!vendorConfronted&&!templeState().vendorConfronted){
     vendorConfronted=true;
     templeState().vendorConfronted=true;
     persistTemple();
@@ -942,7 +950,7 @@ function merchant(){
   merchantVisited=true;
   templeState().vendorMet=true;
   persistTemple();
-  const greeting=first?[
+  const greeting=vendorIncident?[vendor('需要一般冒險補給嗎？')]:first?[
     vendor('咦？沒見過你呢！你是從哪裡來的？'),
     vendor('該不會是從上面掉下來的吧？有沒有受傷啊？'),
     rpgLine('confused','我們不小心掉進古井裡了。老闆，你知道怎麼離開這裡嗎？'),
@@ -1122,7 +1130,7 @@ function update(){
       if(!fireCheckpoint&&p.x>=FIRE_RETRY&&p.x<FIRE_START&&p.ground){
         fireCheckpoint=true;
         checkpoint={x:FIRE_RETRY,y:floor};
-        if(qaDebug)notify('已到火把區前的重試點');
+
       }
       heatCheck(oldY,oldX);
       if(mode!=='play'||scene!=='under')return;
@@ -1160,7 +1168,7 @@ function update(){
       }
       if(p.x>=4690&&p.ground){checkpoint={x:4780,y:470};gateB=true}
       const atVendor=Math.abs(p.x-SHOP)<110&&p.y>350;
-      const automaticVendor=!templeState().vendorMet||(vendorIncident&&!templeState().vendorConfronted);
+      const automaticVendor=!templeState().vendorMet||(templeState().accidents?.U&&!templeState().vendorConfronted);
       if(atVendor&&(pressed.KeyE||automaticVendor))merchant();
       else if(pressed.KeyE&&needsResupply()){
         dialog('返回攤販補給','空飄氣球與可用的充氣材料已耗盡。',[['回攤販',()=>{
@@ -1444,7 +1452,7 @@ for(const a of items){
     finally{bringBalloonDog=oldDog;dogNoseLevel=oldLevel;dogNoseGlow=oldGlow}
   }
 }
-drawAdventureItemIcon('goalFlag',END+ADVENTURE_ITEM_ICON.goalFlagOffsetX,470+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,1);if(qaDebug){txt('安全落腳點',3720,449,13);txt('火把區重試點',FIRE_RETRY,443,14);}
+drawAdventureItemIcon('goalFlag',END+ADVENTURE_ITEM_ICON.goalFlagOffsetX,470+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,1);
 for(const {x,height} of WALLS){
   stone(x,floor-height,WALL_WIDTH,height,true);
   rect(x+WALL_WIDTH-6,floor-height+5,6,height-5,'#59391f55');
@@ -1507,8 +1515,10 @@ document.getElementById('btn-attack').textContent=action;
 const context=mode==='play'&&!wellTravel&&contextualInteract();
 const touch=isTouchPlayDevice()||lastInputTouch;
 $('interact').hidden=!context||!touch;
-$('hint').hidden=t>=toastEnd&&!context&&!attached;
-$('hint').textContent=t<toastEnd?toast:context?(touch?'點按互動':'互動（E）'):attached?'按住浮空，同時按左／右移動':'';
+const message=t<toastEnd?toast:attached?'按住浮空，同時按左／右移動':'';
+$('hint').hidden=!message;
+$('hint').textContent=message;
+if(context&&!touch&&!message)showInteractionPrompt();
 }
 
 
@@ -1543,13 +1553,19 @@ function begin(fresh=false){
   finishedBalloon=null;
   collectedCoins.clear();
   const saved=templeState();
+  // An existing accident records that a pre-Revision 2 player already explored underground.
+  if(vendorDisguised(saved.accidents)&&!saved.firstLandingSeen){
+    saved.firstLandingSeen=true;
+    saved.wellOpened=true;
+    saveInventory();
+  }
   for(const item of items)item.found=false;
   unlocked={...unlocked,...saved.unlocked};
   tankGas={...tankGas,...saved.tankGas};
   sizes={...sizes,...structuredClone(saved.sizes||{})};
   stock=Object.fromEntries(Object.entries(sizes).map(([key,value])=>[key,value.length]));
   collectInflatedBalloon();
-  vendorIncident=Boolean(saved.accidents?.U);
+  vendorIncident=vendorDisguised(saved.accidents);
   tutorialTank=c2EventSeen('c35-charge-tutorial')||rpgGetMode()==='off'?null:saved.tutorialTank;
   tutorialShown=false;
   bringBalloonDog=bringBalloonDog||fresh;

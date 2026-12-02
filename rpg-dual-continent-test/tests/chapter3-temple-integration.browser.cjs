@@ -32,6 +32,7 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
           get() { return { hp, gear, mode, rounds, tankGas:{...tankGas}, count:{...stock}, state:structuredClone(templeState()) }; },
           holdHeat(type) { gear='ball'+type; flightGas=type; flightCount=stock[type]; attached=true; fireSeen=new Set(); keys.float=true; heatCheck(p.y,p.x); },
           vitals(health,money) {hp=health;coins=money;playerInventory.coins=money;},
+          openRecoveredVendor() { scene='under';landed=true;play();this.location(2080);merchant(); },
           music() {const a=templeMusic.get(currentTempleTrack);return {track:currentTempleTrack,playing:!!a&&!a.paused,ready:a?.readyState||0};},
           supply(amount) { rounds=amount; playerInventory.roundBalloon=amount; },
           tank(type, value) { unlocked[type]=true; tankGas[type]=value; },
@@ -188,6 +189,15 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     await page.keyboard.down('ArrowRight');
     await page.waitForFunction(()=>document.querySelector('.c35-active'));
     await page.keyboard.up('ArrowRight');
+    assert.equal((await state()).state.firstLandingSeen,true);
+    await page.evaluate(() => templeQA.openRecoveredVendor());
+    await page.waitForFunction(() => rpgActive?.pages[0]?.text?.includes('一般冒險補給'));
+    await page.evaluate(() => rpgClose('finished'));
+    await page.locator('#c35-shop').waitFor();
+    assert.equal(await page.locator('#c35-shop .h2-row').filter({hasText:'空飄氣球'}).count(),0);
+    assert.ok(await page.locator('#c35-shop .h2-row').filter({hasText:'愛心貼布'}).isVisible());
+    await snap(page,'mobile-disguised-vendor');
+    await page.getByRole('button',{name:/返回探索/}).tap();
     await page.evaluate(() => { playTempleTestHeat('U'); });
     await page.waitForFunction(() => templeQA.get().state.recovery?.reason === 'U');
     const mixed = (await state()).state;
