@@ -247,6 +247,9 @@ const FIRE_PIT_CONTACT_Y=491;
 const FIRE_PIT_MARGIN=8;
 const GROUND_FIRE={width:724,height:362,columns:3,anchorY:311,bodyWidth:620,scaleY:.20};
 const FIRE_TORCH={x:3240,y:218,phase:0};
+const TORCH_SUPPORT_WIDTH=63;
+const TORCH_DRAW_HEIGHT=62;
+const TORCH_MOUNT_OFFSET=60;
 const TORCH_FLAME={
   cell:512, columns:3, fps:9, scale:69/512, anchorX:256, anchorY:442, bowlOffset:13,
   // Opaque flame body in each source cell. The separately drawn glow is outside these bounds.
@@ -556,6 +559,7 @@ function retryFire(){
 // The measured shaft width is shared by the cap and every repeated wall tile.
 const WELL_DEPTH=980;
 const WELL_COLUMN_WIDTH=190;
+const WELL_TORCH_INSET=WELL_COLUMN_WIDTH/2-TORCH_MOUNT_OFFSET;
 const WELL_TRANSIT_SPEED=12;
 const WELL_CAP_WIDTH=WELL_COLUMN_WIDTH*1672/548;
 const WELL_CAP_LIP=11;
@@ -614,7 +618,7 @@ function drawWellTravel(){
   const feet=wellTravelerFeet(y);
   const ending=(feet-300)/(WELL_HAY_TOP-300);
   sprite(wellTravel.direction>0?'hero_fall':'hero_float',center,feet,109,1);
-  sprite('dog_idle',center-46,feet+19*(1-ending),54,1);
+  sprite('dog_idle',center-46,feet+19*(1-ending)+DOG_IDLE_FOOT_PAD,54,1);
 }
 function injury(k){
   sizes[k].splice(0,flightCount);
@@ -1181,6 +1185,7 @@ function update(){
   pressed={};
 }
 function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}function line(x1,y1,x2,y2,col,width=1){g.strokeStyle=col;g.lineWidth=width;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}function ellipse(x,y,rx,ry,col){g.fillStyle=col;g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill()}function txt(s,x,y,size=14,col='#f6dfac',align='center'){g.font='bold '+size+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=align;g.fillStyle=col;g.fillText(s,x,y)}
+const DOG_IDLE_FOOT_PAD=54*(278-256)/278;
 function sprite(k,x,y,h,face=1){let i=img[k];if(!i||!i.complete||!i.naturalWidth)return;let w=h*i.width/i.height;g.save();g.translate(x,y);g.scale(face,1);g.drawImage(i,-w/2,-h,w,h);g.restore()}
 function layer(k,s){let i=img[k];if(!i||!i.complete||!i.naturalWidth)return;let w=960,h=540,x=-(cam*s)%w;g.drawImage(i,x,0,w,h);g.drawImage(i,x+w,0,w,h)}
 function assetReady(image){return image?.complete&&image.naturalWidth>0}
@@ -1241,13 +1246,13 @@ function syncTorchAudio(playing){
     const offset=WELL_DEPTH-wellTravel.position;
     const ear=wellTravelerFeet(wellTravel.position)-62;
     for(const {level} of WELL_HEAT)distance=Math.min(distance,
-      Math.hypot(WELL_COLUMN_WIDTH/2-10,ear-(level-111+offset)));
+      Math.hypot(WELL_TORCH_INSET,ear-(level-111+offset)));
   }else if(playing&&scene==='under'){
     const ear=p.y-62;
     for(const flame of [FIRE_TORCH,...flames])distance=Math.min(distance,
       Math.hypot(p.x-flame.x,ear-(flame.y-29)));
     for(const {level,side} of WELL_HEAT)distance=Math.min(distance,
-      Math.hypot(p.x-(START+side*(WELL_COLUMN_WIDTH/2-10)),ear-(level-111)));
+      Math.hypot(p.x-(START+side*WELL_TORCH_INSET),ear-(level-111)));
     for(const {left,right} of FIRE_PITS){
       const nearestX=Math.max(left+FIRE_PIT_MARGIN,Math.min(right-FIRE_PIT_MARGIN,p.x));
       distance=Math.min(distance,Math.hypot(p.x-nearestX,ear-(FIRE_PIT_CONTACT_Y-22)));
@@ -1267,8 +1272,8 @@ function wallTorch(x,y,side,frameOffset){
   glow.addColorStop(0,'#ffa43a66');glow.addColorStop(1,'#ffb44900');
   rect(-62,-74,124,124,glow);
   if(assetReady(img.wallTorch)){
-    const height=62, width=height*img.wallTorch.naturalWidth/img.wallTorch.naturalHeight;
-    g.drawImage(img.wallTorch,-width*.73,-3,width,height);
+    const width=TORCH_DRAW_HEIGHT*img.wallTorch.naturalWidth/img.wallTorch.naturalHeight;
+    g.drawImage(img.wallTorch,-TORCH_MOUNT_OFFSET,-3,width,TORCH_DRAW_HEIGHT);
   }else{
     g.drawImage(art,65,472,438,300,-70,0,92,63);
   }
@@ -1287,7 +1292,9 @@ function wallTorch(x,y,side,frameOffset){
 }
 function torch(x,y){let glow=g.createRadialGradient(x,y-20,0,x,y-20,95);glow.addColorStop(0,'#ffb44966');glow.addColorStop(1,'#ffb44900');rect(x-95,y-115,190,190,glow);rect(x-4,y-12,8,34,'#ad7950');ellipse(x,y-13,11,5,'#e1b66d');g.beginPath();g.moveTo(x-8,y-14);g.quadraticCurveTo(x-14,y-29,x+Math.sin(t*.2)*6,y-48);g.quadraticCurveTo(x+16,y-24,x+7,y-14);g.fillStyle='#ff9d36';g.fill();ellipse(x,y-21,4,11,'#fff2a0')}
 function drawGroundFire(left,right){
-  stone(left,FIRE_PIT_CONTACT_Y,right-left,H-FIRE_PIT_CONTACT_Y,true);
+  stone(left,floor,right-left,H-floor,true);
+  // The basin is recessed by the same original difference between floor and contact line.
+  rect(left,floor,right-left,FIRE_PIT_CONTACT_Y-floor,'#24160e5e');
   const sheet=img.groundFire;
   if(!assetReady(sheet)){
     for(let x=left+12;x<right;x+=28)torch(x,494);
@@ -1323,7 +1330,7 @@ function mysteryBalloon(x,y){
   line(x,y+18,x-3,y+50,'#d5c6a7',1.3);
   sprite('mysteryBalloon',x,y+22,47);
 }
-function tank(x,y,type,face){if(assetReady(img['tank_'+type])){sprite('tank_'+type,x,y,59,face);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
+function tank(x,y,type,face){if(assetReady(img['tank_'+type])){const anchor=type==='H'?282/287:241/243;sprite('tank_'+type,x,y+59*(1-anchor),59,face);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
 function drawInflationBalloon(x,y,type,scale){
   sprite('ball_'+type,x,y,50*scale);
 }
@@ -1380,7 +1387,7 @@ function drawWellTorches(center,offset=0){
   for(const {level,side} of WELL_HEAT){
     // The flame center aligns with the bottom of the bundle at its heat crossing.
     const y=level-82+offset;
-    wallTorch(center+side*(WELL_COLUMN_WIDTH/2-10),y,-side,side<0?1:4);
+    wallTorch(center+side*WELL_TORCH_INSET,y,-side,side<0?1:4);
   }
 }
 function drawUndergroundProps(){
@@ -1412,11 +1419,11 @@ else{
       const leftEdge=FIRE_PITS.some(pit=>pit.right===a.x);
       const rightEdge=FIRE_PITS.some(pit=>pit.left===a.x+a.w)||a.x+a.w>=5400;
       drawTerrainStrip(a.x,a.y,a.w,leftEdge,rightEdge);
-    }else if(a.w>=100&&assetReady(img.sandstone_platform)){
+    }else if(!WALLS.some(wall=>wall.x===a.x)&&assetReady(img.sandstone_platform)){
       const platform=img.sandstone_platform;
       const height=a.w*platform.height/platform.width;
-      g.drawImage(platform,a.x,a.y-5,a.w,height);
-    }else stone(a.x,a.y,a.w,Math.min(100,540-a.y),true);
+      g.drawImage(platform,a.x,a.y,a.w,height);
+    }else if(!WALLS.some(wall=>wall.x===a.x))stone(a.x,a.y,a.w,H-a.y,true);
   }
   drawUndergroundProps();stall(SHOP,floor);
 for(const a of items){
@@ -1439,8 +1446,7 @@ for(const a of items){
 drawAdventureItemIcon('goalFlag',END+ADVENTURE_ITEM_ICON.goalFlagOffsetX,470+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,1);if(qaDebug){txt('安全落腳點',3720,449,13);txt('火把區重試點',FIRE_RETRY,443,14);}
 for(const {x,height} of WALLS){
   stone(x,floor-height,WALL_WIDTH,height,true);
-  rect(x+WALL_WIDTH-6,floor-height+5,6,height-5,"#59391f55");
-  stone(x-3,floor-height,WALL_WIDTH+6,7,true);
+  rect(x+WALL_WIDTH-6,floor-height+5,6,height-5,'#59391f55');
   if(!qaDebug)continue;
   const helium=Math.ceil((height-55)/42);
   const hydrogen=Math.ceil((height-70)/57);
@@ -1449,10 +1455,12 @@ for(const {x,height} of WALLS){
   txt('氦 '+helium+' 顆 ・ 氫 '+hydrogen+' 顆',signX+71,signY+25,15);
 }
 for(const {left,right} of FIRE_PITS)drawGroundFire(left,right);
-stone(FIRE_TORCH.x-112,128,74,157,true);
-rect(FIRE_TORCH.x-112,128,74,157,'#42291838');
-wallTorch(FIRE_TORCH.x,FIRE_TORCH.y,1,FIRE_TORCH.phase);
-for(const flame of flames)wallTorch(flame.x,flame.y,1,flame.phase);
+for(const flame of [FIRE_TORCH,...flames]){
+  const wallEdge=flame.x-TORCH_MOUNT_OFFSET+5;
+  stone(wallEdge-TORCH_SUPPORT_WIDTH,0,TORCH_SUPPORT_WIDTH,flame.y+45,true);
+  rect(wallEdge-TORCH_SUPPORT_WIDTH,0,TORCH_SUPPORT_WIDTH,flame.y+45,'#42291838');
+  wallTorch(flame.x,flame.y,1,flame.phase);
+}
 if(qaDebug){
   for(const flame of [FIRE_TORCH,...flames]){
     const {left,right,top,bottom}=torchFlameBounds(flame);
@@ -1474,7 +1482,8 @@ if(isDogArtReady()){
   try{withNativePose(()=>drawCompanionDog(0))}finally{dogArtModeLock=priorMode}
 }else{
   // Direct QA entry can start before the shared dog group is loaded.
-  sprite(p.run&&p.ground?'dog_run_0'+(1+Math.floor(t/9)%4):'dog_idle',dog.x,dog.y,54,dog.face);
+  const running=p.run&&p.ground;
+  sprite(running?'dog_run_0'+(1+Math.floor(t/9)%4):'dog_idle',dog.x,dog.y+(running?0:DOG_IDLE_FOOT_PAD),54,dog.face);
 }
 g.filter='none';
 if(!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
