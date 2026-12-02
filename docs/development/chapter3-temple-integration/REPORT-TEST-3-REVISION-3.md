@@ -65,3 +65,29 @@
 另跑的 3-4 新舊畫面比對在接手及本輪都偵測到合法的神殿入口圖預載，因此舊測試的零請求斷言仍失敗。保留該測試結果。另在新定向測試中找到手機卡片蓋住切換鍵及觸控手勢可能帶出額外點擊的問題，已修正並對 3-5、1-3 雙入口分別重跑。
 
 ART-A17 原始 SHA-256 `f489d7c6dd63c1ae43316f59eb7a47a00cb915afd840825528111469e104c7d2`。
+
+## 試玩與驗收證據
+
+工程提交 `40ae94cb547bd9f9ce3e59a8f0000919dde5141f`。已從公開 HTTPS 入口按「開始冒險」並確認啟用 3-5。若首頁顯示來源提示，先按「Open the page」。
+
+- [3-5 固定提交試玩](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/40ae94cb547bd9f9ce3e59a8f0000919dde5141f/rpg-dual-continent-test/index.html?guest=1&sandbox=1&devtools=1&ch3test=3-5) · [3-4 固定提交試玩](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/40ae94cb547bd9f9ce3e59a8f0000919dde5141f/rpg-dual-continent-test/index.html?guest=1&sandbox=1&devtools=1&ch3test=3-4)
+- [地下左側地面前後](evidence-test-3-revision-3/left-ground-comparison.webp) · [井內火把前後](evidence-test-3-revision-3/well-torches-comparison.webp) · [地火坑前後](evidence-test-3-revision-3/stone-fire-pits-comparison.webp)。左為接手基準，右為修正版。
+- [入口跑入與右柱遮擋](evidence-test-3-revision-3/desktop-portal-running.webp) · [首次井底 RPG](evidence-test-3-revision-3/desktop-well-landing.webp) · [送醫後的偽裝攤販](evidence-test-3-revision-3/mobile-disguised-vendor.webp) · [金星氣球浮空](evidence-test-3-revision-3/04-mystery-balloon-flight.webp)
+- 裝備選單三類輸入均在 Chromium 實際長按、選取、關閉。[手機 844×390](evidence-test-3-revision-3/phone-equipment.webp) · [平板 1024×768](evidence-test-3-revision-3/tablet-equipment.webp) · [電腦 1280×720](evidence-test-3-revision-3/desktop-equipment.webp)。前兩項為觸控模擬。
+
+| 驗證 | 結果 |
+| --- | --- |
+| 最終神殿、裝備、入口及新素材定向 | **18/18**，含原 17 項和正式素材、音效與七塊拼接測試 |
+| 單元與資料規則 | 42/42 |
+| 活躍跨大陸同步 | 65/65，含 Revision 3 的快取版本 |
+| 17 項回歸原因 | 上節逐項比對；同一組八檔在 Revision 3 補地磚前為 20/32，接手輪 27/32。另在獨立 Revision 2 checkout 重跑三份雨傘／風刃套件為 14/18，再次發現風刃尾端取樣及舊雨傘恢復失敗。 |
+| 正式資料隔離 | 以 guest 但未開 sandbox 的瀏覽器頁面驗證，入口與 QA 函式不存在，3-5 執行程式和素材沒有請求。測試皆使用沙盒或隔離存檔。 |
+| GitHub Actions | 截至交接，工程提交的 GitHub 查詢未回傳 Actions 或 checks 結果。[Draft PR #52 Checks](https://github.com/vashyang1120/balloon-v-rush/pull/52/checks) |
+
+## 尚待交付及實機驗收
+
+- ART-A16 與 PR #50 共用筆記接入。未啟用拾取、閱讀或收藏。
+- 瀑布距離水聲、氫氣爆炸送醫的救護車音效、抓球及充氣正式動作。六個既有音效和四首 BGM 已通過載入或播放流程檢查。最終音量聽感等候小V在手機、平板及耳機重聽。
+- 地下短平台、支撐面使用既有石材裁切。用手機與平板確認邊沿、地火與牆面是否符合美術標準。
+- 待小V比對中央地面、井口銜接、跑入遮擋、重落古井、氫氣送醫後再開攤販、長按裝備切換及浮空。回歸仍有待查案例，交付狀態為待驗收。
+- 本批推送限 `test/ch3-5-integration`。main、正式遊戲、正式資料、Boss、3-6 及 Universe Admin 均未變更。
