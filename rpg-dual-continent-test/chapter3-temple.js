@@ -1431,6 +1431,7 @@ native('draw',base=>function(){
   try{
     player.hp=hp;player.coinsCollected=score;player.balloonsCollected=0;currentRunStats.roundBalloon=0;
     withNativePose(()=>drawHUD());
+    drawVersionInfo();
     drawTreasurePickupEffects();
   }finally{
     player.hp=previousHp;player.coinsCollected=previousCoins;player.balloonsCollected=previousBalloons;currentRunStats.roundBalloon=previousRounds;

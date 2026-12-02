@@ -15148,7 +15148,6 @@ function drawOverlay(text, color) {
 // v0.3.17-test-3：手機版短版版本標籤，避免和右上暫停/離開全螢幕按鈕重疊
 // 例：adventure-v0.3.17-scorpion-defeat-feedback-test-3 → v0.3.17 test-3
 function getShortVersionLabel() {
-  if (advDevMode()) return 'v0.4.13 · 神殿 Test 2 Rev 1';
   if (!GAME_VERSION) return '';
   const vMatch = GAME_VERSION.match(/v(\d+\.\d+\.\d+)/);
   const vPart  = vMatch ? 'v' + vMatch[1] : '';
