@@ -223,7 +223,8 @@
     pointerLessonRelease = undefined;
     stage?.cancel();
     cancelPointer();
-    closeCards();
+    // The lesson still requires a card pick after the window regains focus.
+    if (lessonStep()?.event !== 'pick') closeCards();
   }
 
   function tabContext() {

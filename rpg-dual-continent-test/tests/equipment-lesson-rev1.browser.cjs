@@ -87,6 +87,9 @@ for (const scenario of [
       await page.waitForFunction(() => adventureEquipmentKeyboard.lessonStep()?.event === 'pick');
       await snap('pick');
       const cards = page.locator('#adventure-equipment-cards');
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      assert.equal(await cards.isVisible(), true);
+      assert.equal(await current(), 'pick');
       assert.deepEqual(await cards.locator('[data-gear]').evaluateAll(els => els.map(el => el.dataset.gear)), ['sword', 'hammer']);
       async function pick(id) {
         const target = cards.locator('[data-gear="' + id + '"] button');
