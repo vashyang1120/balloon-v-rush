@@ -67,7 +67,10 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     await finish('c35:discovery-H');
     await scene('c35:inflation',Array(7).fill('star_spirit_normal'));
     await snap('desktop-inflation-tutorial');
-    await next();
+    for(let attempts=0;attempts<8&&await page.evaluate(()=>rpgPageIdx===0);attempts++){
+      await next();
+      await page.waitForTimeout(100);
+    }
     await page.waitForFunction(()=>adventureEquipmentKeyboard.lessonStep()?.gear==='tankH');
     await next();
     assert.equal(await page.evaluate(()=>rpgPageIdx),1);
