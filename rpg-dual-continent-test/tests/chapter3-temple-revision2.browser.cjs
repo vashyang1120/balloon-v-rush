@@ -64,6 +64,14 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     for(let i=0;i<20&&!(await page.getByRole('button',{name:'開始練習'}).isVisible());i++)await next();
     await page.getByRole('button',{name:'開始練習'}).click({force:true});
     await page.keyboard.press('Digit4');
+    await page.keyboard.down('z');
+    await page.waitForFunction(()=>{
+      const meter=document.getElementById('c35-chargeMeter');
+      return !meter.classList.contains('hidden') && parseFloat(meter.querySelector('.chargeMark').style.bottom)>47;
+    });
+    await snap('desktop-gas-hud');
+    await page.keyboard.up('z');
+    await page.waitForFunction(()=>c2EventSeen('c35-charge-tutorial'),undefined,{timeout:3500});
     await page.keyboard.down('ArrowRight');
     await scene('c35:vendor-first',[
       'c35Merchant','c35Merchant','balloonv_confused','c35Merchant','c35Merchant','balloonv_happy','c35Merchant','c35Merchant'
