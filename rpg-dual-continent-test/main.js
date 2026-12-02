@@ -44,7 +44,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 // ── 版本資訊 ──────────────────────────────────
 const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
-const GAME_BUILD_REVISION = 'Temple Integration Test 2 · Revision 1';
+const GAME_BUILD_REVISION = 'Temple Integration Test 3';
 const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 
@@ -20547,7 +20547,7 @@ function rpgShowPage(i) {
   cancelAnimationFrame(rpgRaf);
   const segs = rpgParseMarkup(rpgPageText(p));
   rpgSetButtonFocus(rpgIsTouchControlsShown() ? (p.focusSwitchBtn ? 'btn-switch-weapon' : p.focusUseBtn ? 'btn-attack' : null) : null); // v0.3.62：只在這一頁圈出換武器鍵
-  try { rpgSetHudFocus(!!p.focusHud && !scene.ui); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
+  try { rpgSetHudFocus(!scene.ui && (typeof p.focusHud === 'function' ? p.focusHud() : p.focusHud)); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
   const total = segs.reduce((a, sg) => a + sg.chars.length, 0);
   const tick = () => {
     if (!rpgActive) return;
@@ -22314,16 +22314,19 @@ function h2ResTiles() {
   if (keys.length) list.push({ key: 'keyItems', name: '重要物品', label: '重要物品', icon: keys[0].type === 'bossNote' ? 'bossNote' : 'bossNote', count: keys.length, tab: 'key' });
   return list;
 }
+function h2HeartPatchSupply(hp, maxHp, coins) {
+  const full = hp >= maxHp;
+  return { key: 'heartPatch', name: '愛心貼布', icon: 'heartPatch', price: BANDAGE_PRICE, heal: BANDAGE_HEAL, buyNow: true,
+    desc: '價格 $' + BANDAGE_PRICE + '（冒險金幣）：買了立即使用，恢復 ' + BANDAGE_HEAL + ' HP（不放進背包）',
+    act: full ? '生命已滿' : coins < BANDAGE_PRICE ? '金幣不足' : '購買並使用', off: full || coins < BANDAGE_PRICE };
+}
 function h2SupplyItems() {
   ensureInventoryItems();
   const maxHp = player.maxHp || CONFIG.PLAYER_MAX_HP || 3;
   const full = (Number(player.hp) || 0) >= maxHp;
   const coins = playerInventory.coins || 0;
   const it = playerInventory.items || {};
-  const list = [];
-  list.push({ key: 'heartPatch', name: '愛心貼布', icon: 'heartPatch', price: BANDAGE_PRICE, buyNow: true,
-    desc: '價格 $' + BANDAGE_PRICE + '（冒險金幣）：買了立即使用，恢復 ' + BANDAGE_HEAL + ' HP（不放進背包）',
-    act: full ? '生命已滿' : coins < BANDAGE_PRICE ? '金幣不足' : '購買並使用', off: full || coins < BANDAGE_PRICE });
+  const list = [h2HeartPatchSupply(Number(player.hp) || 0, maxHp, coins)];
   ['bandage', 'firstAidKit'].forEach(id => {
     const item = SHOP_ITEMS[id]; if (!item) return;
     const n = it[id] || 0;
@@ -23971,7 +23974,8 @@ function rpgSetHudFocus(on) {
   ov.classList.toggle('rpg--hudfocus', !!on);
   if (!on) { if (el) el.style.display = 'none'; return; }
   if (!el) { el = document.createElement('div'); el.className = 'rpg-hudfocus'; el.innerHTML = '<div class="rpg-hudfocus-ring"></div><div class="rpg-hudfocus-arrow">➜</div>'; ov.appendChild(el); }
-  const r = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const hud = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const r = on === 'durability' ? {x:hud.x+82,y:hud.y+4,w:hud.w-88,h:hud.h-8} : hud;
   el.style.setProperty('--hx', r.x); el.style.setProperty('--hy', r.y); el.style.setProperty('--hw', r.w); el.style.setProperty('--hh', r.h);
   el.style.display = 'block';
   ov.dataset.hudfocus = Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.w) + ',' + Math.round(r.h);

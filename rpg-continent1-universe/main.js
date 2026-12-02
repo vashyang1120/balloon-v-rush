@@ -20506,7 +20506,7 @@ function rpgShowPage(i) {
   cancelAnimationFrame(rpgRaf);
   const segs = rpgParseMarkup(rpgPageText(p));
   rpgSetButtonFocus(p.focusSwitchBtn && rpgIsTouchControlsShown() ? 'btn-switch-weapon' : null); // v0.3.62：只在這一頁圈出換武器鍵
-  try { rpgSetHudFocus(!!p.focusHud && !scene.ui); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
+  try { rpgSetHudFocus(!scene.ui && (typeof p.focusHud === 'function' ? p.focusHud() : p.focusHud)); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
   const total = segs.reduce((a, sg) => a + sg.chars.length, 0);
   const tick = () => {
     if (!rpgActive) return;
@@ -23888,7 +23888,8 @@ function rpgSetHudFocus(on) {
   ov.classList.toggle('rpg--hudfocus', !!on);
   if (!on) { if (el) el.style.display = 'none'; return; }
   if (!el) { el = document.createElement('div'); el.className = 'rpg-hudfocus'; el.innerHTML = '<div class="rpg-hudfocus-ring"></div><div class="rpg-hudfocus-arrow">➜</div>'; ov.appendChild(el); }
-  const r = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const hud = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const r = on === 'durability' ? {x:hud.x+82,y:hud.y+4,w:hud.w-88,h:hud.h-8} : hud;
   el.style.setProperty('--hx', r.x); el.style.setProperty('--hy', r.y); el.style.setProperty('--hw', r.w); el.style.setProperty('--hh', r.h);
   el.style.display = 'block';
   ov.dataset.hudfocus = Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.w) + ',' + Math.round(r.h);

@@ -70,14 +70,30 @@ for (const scenario of [
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       };
 
-      assert.equal(await current(), legacy ? 'open' : 'cycle');
+      function waitStep(event) {
+        return page.waitForFunction(event => adventureEquipmentKeyboard.lessonStep()?.event === event,event);
+      }
+      const advanceRpg = async () => {
+        const next = page.locator('#rpg-overlay .rpg-box > .rpg-next');
+        await next.waitFor();
+        for(let i=0;i<2;i++) {
+          if(!await next.isVisible())break;
+          if(mobile)await next.tap({force:true});
+          else await page.keyboard.press('Enter');
+        }
+      };
+      assert.equal(await current(), legacy ? 'open' : undefined);
       if (!legacy) {
-        await page.keyboard.press('Digit1');
-        await page.keyboard.press('Enter');
-        assert.equal(await current(), 'cycle');
+        await page.keyboard.press('Tab');
+        assert.equal(await current(), undefined);
+        await advanceRpg();
+        await waitStep('cycle');
         await snap('cycle');
+        if (!mobile) assert.equal(await page.locator('#rpg-overlay .rpg-hudfocus').isVisible(),true);
         await switchPress();
-        await page.waitForFunction(() => activeSlot === 'hammer' && adventureEquipmentKeyboard.lessonStep()?.event === 'open');
+        await page.waitForFunction(() => activeSlot === 'hammer' && rpgPageIdx === 2);
+        await advanceRpg();
+        await waitStep('open');
       }
       await switchPress();
       await switchPress(160);
@@ -97,6 +113,13 @@ for (const scenario of [
       }
       await pick('sword');
       assert.equal(await current(), 'pick');
+      if(mobile)await cards.getByRole('button',{name:'關閉裝備'}).tap();
+      else await page.keyboard.press('Escape');
+      assert.equal(await cards.isVisible(),false);
+      assert.equal(await current(),'pick');
+      await switchPress(540);
+      assert.equal(await cards.isVisible(),true);
+      assert.equal(await current(),'pick');
       await pick('hammer');
       assert.equal(await page.evaluate(() => activeSlot), 'hammer');
       if (!legacy) {

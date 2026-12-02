@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { readFile, mkdir } = require('node:fs/promises');
+const { readFile, mkdir, writeFile } = require('node:fs/promises');
 const { test } = require('node:test');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { serveCheckout } = require('./chapter3-static-fixture.cjs');
@@ -89,9 +89,22 @@ test('renders three shower poses, umbrella impact, vent poses and the canyon por
 });
 
 const fixture = `
+const flightFrames = [];
+const drawBalloonFrame = drawInflationBalloon;
+drawInflationBalloon = function(x,y,...args) {
+  drawBalloonFrame(x,y,...args);
+  if (!finishedBalloon || inflating) return;
+  const age=finishedBalloon.age;
+  if ((age >= 1 && flightFrames.length===0) || (age>=14&&flightFrames.length===1)){
+    const frame={x,y};
+    flightFrames.push(frame);
+    if (revisionRender.recording) queueMicrotask(()=>{frame.png=g.canvas.toDataURL('image/png');});
+  }
+};
 window.revisionRender = {
+  flightFrames,
   at(x){ scene='under';landed=true; moveToSafe(x); p.vx=p.vy=0; p.ground=true; cam=Math.max(0,x-420); },
-  state(){ return {gear,charge,finished:finishedBalloon?.age,burst,stock:{...stock}}; },
+  state(){ return {gear,charge,finished:finishedBalloon?.age,position:finishedBalloon&&{x:finishedBalloon.x,y:finishedBalloon.y-finishedBalloon.age*2.1},burst,stock:{...stock}}; },
   seed(type){
     unlocked[type]=true;tankGas[type]=TANK_MAX;
     items.find(item=>item.type===type).found=true;
@@ -138,6 +151,15 @@ for(const mobile of [false,true]){
         revisionRender.seedVendor();
       });
       await snap(page,'well-bottom-'+device);
+      if(!mobile){
+        await page.evaluate(()=>revisionRender.at(550));
+        await page.waitForTimeout(80);
+        await snap(page,'sandstone-platform');
+        await page.evaluate(()=>revisionRender.at(1950));
+        await page.waitForTimeout(80);
+        await snap(page,'merchant-stall');
+        await page.evaluate(()=>revisionRender.at(1050));
+      }
       await page.evaluate(()=>Object.assign(equippedHammer,{id:'basicHammer',currentDur:10,maxDur:10}));
       for(const [slot,name] of [[1,'sword'],[2,'hammer'],[3,'umbrella'],[4,'tank-H'],[5,'tank-He'],[6,'ball-H'],[7,'ball-He'],[8,'ball-vendor']]){
         await page.keyboard.press(String(slot));
@@ -161,11 +183,16 @@ for(const mobile of [false,true]){
       const bounds=await page.locator('#c35-cards').boundingBox();
       const last=await cards.last().boundingBox();
       assert.ok(last.y+last.height<=bounds.y+bounds.height+1);
+      assert.ok(Math.abs(last.width-last.height)<=2);
+      if(mobile){
+        const controls=await page.locator('#btn-switch-weapon').boundingBox();
+        assert.ok(bounds.y+bounds.height<controls.y, 'equipment cards leave the switch control uncovered');
+      }
       await snap(page,'equipment-cards-'+device);
       await page.keyboard.press('Escape');
 
       if(!mobile){
-        await page.evaluate(()=>revisionRender.at(1580));
+        await page.evaluate(recording=>{revisionRender.recording=recording;revisionRender.at(1580);},Boolean(process.env.TEMPLE_EVIDENCE));
         await page.keyboard.press('4');
         await page.keyboard.down('z');
         await page.waitForFunction(()=>revisionRender.state().charge>4);
@@ -175,11 +202,16 @@ for(const mobile of [false,true]){
         await page.evaluate(()=>revisionRender.fixFacing(-1));
         await page.keyboard.down('z');
         await page.waitForFunction(()=>revisionRender.state().charge>26);
-        await snap(page,'inflation-hose-left');
         await page.keyboard.up('z');
-        await page.waitForFunction(()=>revisionRender.state().finished>=0);
-        await snap(page,'inflation-success');
-        assert.equal(await page.evaluate(()=>revisionRender.state().stock.H),12);
+        await page.waitForFunction(()=>revisionRender.flightFrames.length===2,null,{timeout:4000});
+        const [release,flight]=await page.evaluate(()=>revisionRender.flightFrames);
+        assert.equal(flight.x,release.x);
+        assert.ok(flight.y<release.y-16);
+        if(process.env.TEMPLE_EVIDENCE){
+          for(const [frame,name] of [[release,'inflation-success'],[flight,'inflation-success-vertical']]){
+            await writeFile(process.env.TEMPLE_EVIDENCE+'/revision1-'+name+'.png',Buffer.from(frame.png.split(',')[1],'base64'));
+          }
+        }
         await page.waitForFunction(()=>revisionRender.state().stock.H===13);
         await page.keyboard.down('z');
         await page.waitForFunction(()=>revisionRender.state().burst>15);

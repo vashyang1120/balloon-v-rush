@@ -31,6 +31,8 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
           stock(type, values) { sizes[type]=values;stock[type]=values.length; },
           get() { return { hp, gear, mode, rounds, tankGas:{...tankGas}, count:{...stock}, state:structuredClone(templeState()) }; },
           holdHeat(type) { gear='ball'+type; flightGas=type; flightCount=stock[type]; attached=true; fireSeen=new Set(); keys.float=true; heatCheck(p.y,p.x); },
+          vitals(health,money) {hp=health;coins=money;playerInventory.coins=money;},
+          music() {const a=templeMusic.get(currentTempleTrack);return {track:currentTempleTrack,playing:!!a&&!a.paused,ready:a?.readyState||0};},
           supply(amount) { rounds=amount; playerInventory.roundBalloon=amount; },
           tank(type, value) { unlocked[type]=true; tankGas[type]=value; },
           chargeAt(amount) {
@@ -73,8 +75,11 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
       const next = page.locator('#rpg-overlay .rpg-box > .rpg-next:not([hidden])');
       if (await next.isVisible()) { await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); }
     };
+    const playingTrack=track=>page.waitForFunction(track=>templeQA.music().track===track&&templeQA.music().playing&&templeQA.music().ready>=2,track,{timeout:12000});
     await boot();
+    await playingTrack('hall');
     await page.evaluate(() => { templeQA.supply(15); templeQA.location(1190); });
+    await playingTrack('under');
     await page.waitForFunction(() => rpgActive?.id?.includes('dog') || isDiscoveryItemModalOpen() || rpgActive?.id === 'c35:discovery-H');
     let teaching = false;
     for (let i = 0; i < 28 && !teaching; i++) {
@@ -105,12 +110,20 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     await page.waitForFunction(() => rpgActive?.id === 'c35:vendor-first');
     await page.evaluate(() => rpgClose('finished'));
     await page.locator('#c35-shop').waitFor();
+    await playingTrack('merchant');
+    const merchantPatch=page.locator('#c35-shop .h2-row').filter({hasText:'愛心貼布'});
+    assert.match(await merchantPatch.innerText(), /價格 \$20.*恢復 1 HP/);
+    assert.equal(await merchantPatch.getByRole('button',{name:'生命已滿'}).isDisabled(),true);
     await page.getByRole('button',{name:/返回探索/}).tap();
     const interact=page.locator('#c35-interact');
     await interact.tap();
     await page.waitForFunction(() => rpgActive?.id === 'c35:vendor-return');
     assert.ok(!(await page.locator('#c35-hint').innerText()).includes('（E）'));
-    await page.evaluate(() => rpgClose('finished'));
+    await page.evaluate(() => {templeQA.vitals(player.maxHp-1,20);rpgClose('finished');});
+    await merchantPatch.getByRole('button',{name:'購買並使用'}).tap();
+    assert.equal((await state()).hp,await page.evaluate(()=>player.maxHp));
+    assert.equal(await page.evaluate(()=>playerInventory.coins),0);
+    await snap(page,'mobile-heart-patch');
     await page.getByRole('button',{name:/返回探索/}).tap();
     const control = await page.locator('#btn-switch-weapon').boundingBox();
     await cdp.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:control.x+control.width/2, y:control.y+control.height/2 }] });
@@ -153,6 +166,7 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
       templeQA.holdHeat('H');
     });
     await page.waitForFunction(() => document.getElementById('c35-medical').dataset.phase === 'room');
+    await playingTrack('recovery');
     await snap(page, 'mobile-medical-room');
     assert.equal((await state()).count.H, 0);
     assert.equal((await state()).state.accidents.H, 1);

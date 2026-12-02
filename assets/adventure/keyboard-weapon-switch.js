@@ -7,6 +7,7 @@
   let pendingRelease;
   let pointer;
   let pointerTimer;
+  let lessonTransition;
   const wrapper = document.getElementById('game-wrapper');
   const switchButton = document.getElementById('btn-switch-weapon');
   const action = document.getElementById('btn-attack');
@@ -17,15 +18,18 @@
   cards.className = 'adv-gear-grid adv-gear-panel';
   const style = document.createElement('style');
   style.textContent = `
-    .adv-gear-panel{position:absolute;right:2%;top:16%;z-index:9501;padding:6px;border:1px solid #b7dafa;border-radius:12px;background:#172439c9;color:#fff}
-    .adv-gear-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-    .adv-gear-panel.adv-gear-grid{width:min(40%,320px)}
+    #game-wrapper{container-type:inline-size}
+    .adv-gear-panel,.adv-gear-grid{--gear-size:clamp(60px,11.8cqw,116px);--gear-gap:5px}
+    .adv-gear-panel{position:absolute;right:2%;top:16%;z-index:9501;padding:6px;border:1px solid #b7dafa;border-radius:12px;background:#172439ed;color:#fff}
+    .adv-gear-grid{display:grid;grid-template-columns:repeat(var(--gear-columns,2),var(--gear-size));gap:var(--gear-gap);width:max-content}
     .adv-gear-panel[hidden]{display:none}
-    .adv-gear-card{min-width:0;min-height:0;background:#233a55dc;border:1px solid #688fb5;border-radius:8px;display:grid;grid-template-rows:minmax(0,1fr) auto}
-    .adv-gear-card.active{border-color:#ffdd83;background:#51476ad9}
-    .adv-gear-card .adv-gear-pick{border:0;background:none;color:#fff;width:100%;min-height:34px;padding:2px 3px;display:flex;align-items:center;justify-content:center;gap:3px;font:bold clamp(9px,1.6vw,15px) system-ui;cursor:pointer}
-    .adv-gear-icon{display:block;width:clamp(26px,6.4vh,58px);height:clamp(26px,6.4vh,58px);object-fit:contain;flex:none}
-    .adv-gear-pick kbd{font-size:.72em;color:#d7ebff}
+    .adv-gear-slot{grid-column:1/-1;display:flex;justify-content:flex-end}
+    .adv-gear-close{border:0;border-radius:5px;padding:2px 8px;background:#4b6686;color:#fff;cursor:pointer}
+    .adv-gear-card{aspect-ratio:1;position:relative;min-width:0;min-height:0;background:#233a55dc;border:1px solid #688fb5;border-radius:8px;display:grid;grid-template-rows:minmax(0,1fr) auto}
+    .adv-gear-card.active{border-color:#ffdd83;box-shadow:inset 0 0 0 1px #ffdd83;background:#51476ad9}
+    .adv-gear-card .adv-gear-pick{border:0;background:none;color:#fff;width:100%;min-height:0;padding:2px 2px 1px;display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;gap:1px;font:bold clamp(9px,1.5cqw,15px)/1.08 system-ui;cursor:pointer}
+    .adv-gear-icon{display:block;width:80%;height:100%;min-height:0;object-fit:contain}
+    .adv-gear-pick kbd{position:absolute;top:3px;right:4px;font-size:.72em;color:#d7ebff}
     .adv-gear-card.lesson-target{position:relative;border-color:#ffe494;box-shadow:0 0 10px #ffdc55}
     .adv-gear-card.lesson-target::before{content:"▼";position:absolute;top:-1em;left:46%;color:#fff185;pointer-events:none;text-shadow:0 0 7px #db8b12}
     .adv-gear-panel.lesson-select{top:10%;z-index:9610}
@@ -67,7 +71,7 @@
   function advance() {
     const usable = options().filter(item => item[3]);
     const step = lessonStep();
-    if (!usable.length) return;
+    if (!usable.length || lessonTransition) return;
     const slot = usable[(usable.findIndex(item => item[0] === activeSlot) + 1) % usable.length][0];
     equip(slot);
     if (step?.event === 'cycle') lessonEvent('cycle', slot);
@@ -80,21 +84,44 @@
   function lessonEvent(event, id) {
     const step = lessonStep();
     if (step?.event !== event || (step.gear && step.gear !== id)) return false;
-    rpgShowPage(rpgPageIdx + 1);
+    if (lessonTransition) return false;
+    const scene = rpgActive;
+    const page = rpgPageIdx;
+    const proceed = () => {
+      lessonTransition = null;
+      if (rpgActive === scene && rpgPageIdx === page) rpgShowPage(page + 1);
+    };
+    if (event === 'cycle') {
+      // Give the canvas one render between equipping and resuming the dialogue.
+      lessonTransition = requestAnimationFrame(() => requestAnimationFrame(proceed));
+    } else proceed();
     return true;
+  }
+
+  function switchLesson(desktop, touch, equipmentStep) {
+    return {text: () => rpgIsTouchControlsShown() ? touch : desktop,
+      focusSwitchBtn:true, focusHud:() => !rpgIsTouchControlsShown(), equipmentStep};
   }
 
   function hammerLesson(legacy, durabilityLines) {
     const line = (text, extra = {}) => ({sp:'spirit',face:'star_spirit_normal',text,...extra});
+    const actionLine = (desktop, touch, equipmentStep) => line(null, switchLesson(desktop, touch, equipmentStep));
     return [
-      ...(!legacy ? [line('成功做出氣球槌了呢！試試看切換武器吧！',
-        {focusSwitchBtn:true,equipmentStep:{event:'cycle',gear:'hammer'}})] : []),
-      line('如果想直接選擇武器，只要按住切換鍵，就能打開武器選單喔！',
-        {focusSwitchBtn:true,equipmentStep:{event:'open'}}),
-      line('試著從選單裡選擇氣球槌吧！',{equipmentStep:{event:'pick',gear:'hammer'}}),
-      ...(!legacy ? durabilityLines.map(text => line(text,{focusHud:true})) :
+      ...(!legacy ? [
+        line('成功做出氣球槌了呢！'),
+        actionLine('按下 Tab 試著切換武器吧！','按下切換鍵試著切換武器吧！',{event:'cycle',gear:'hammer'}),
+        line('沒錯！這樣就能切換武器囉！')
+      ] : []),
+      actionLine('如果想直接選擇武器，只要按住 Tab，就能打開武器選單喔！',
+        '如果想直接選擇武器，只要按住切換鍵，就能打開武器選單喔！',{event:'open'}),
+      line('試著從選單裡選擇氣球槌吧！',{focusSwitchBtn:true,equipmentStep:{event:'pick',gear:'hammer'}}),
+      ...(!legacy ? durabilityLines.map(text => line(text,{focusHud:'durability'})) :
         [line('太好了！以後也可以長按切換鍵，直接選擇想用的武器。')])
     ];
+  }
+
+  function layoutCards(grid, count) {
+    grid.style.setProperty('--gear-columns', count <= 4 ? Math.max(1, count) : Math.ceil(count / 2));
   }
 
   function iconSource(id) {
@@ -136,10 +163,17 @@
 
   function showCards() {
     const step = lessonStep();
-    if (stage?.active() || (step ? step.event !== 'open' : !tabContext()?.press)) return;
+    if (stage?.active() || (step ? !['open','pick'].includes(step.event) : !tabContext()?.press)) return;
     cards.replaceChildren();
-    for (const [slot, label, art, usable] of options()) {
-      if (!usable) continue;
+    const enabled=options().filter(([slot,,,usable])=>usable&&(!step||slot!=='umbrella'));
+    if (!enabled.length) return;
+    layoutCards(cards,enabled.length);
+    const header=document.createElement('div');
+    header.className='adv-gear-slot';
+    const dismiss=document.createElement('button');
+    dismiss.type='button';dismiss.className='adv-gear-close';dismiss.textContent='關閉裝備';
+    dismiss.onclick=closeCards;header.append(dismiss);cards.append(header);
+    for (const [slot, label, art] of enabled) {
       const card = buildCard({id:slot,label,src:iconSource(art),
         slot:options().findIndex(option=>option[0]===slot)+1,selected:activeSlot===slot,onPick:()=>{
           const currentStep = lessonStep();
@@ -159,7 +193,7 @@
     if (!cards.children.length) return;
     cards.classList.toggle('lesson-select', !!step);
     cards.hidden = false;
-    if (step) lessonEvent('open');
+    if (step?.event === 'open') lessonEvent('open');
   }
 
   function pressNative() {
@@ -214,7 +248,7 @@
 
   window.adventureEquipmentKeyboard = {
     registerStage(handler) { stage = handler; },
-    hammerLesson, lessonStep, lessonEvent, buildCard, iconSource
+    hammerLesson, switchLesson, lessonStep, lessonEvent, buildCard, layoutCards, iconSource
   };
 
   function cancelHeldTab() {
@@ -236,7 +270,7 @@
       const step = lessonStep();
       if (step) {
         if (stage?.active()) return stage.context();
-        if (step.event === 'pick') return {focus:'#adventure-equipment-cards button'};
+        if (step.event === 'pick' && !cards.hidden) return {focus:'#adventure-equipment-cards button'};
         return {press:pressNative,release:releaseNative};
       }
       // Dice uses the same RPG overlay but owns its own input behavior.
@@ -280,7 +314,7 @@
       event.stopImmediatePropagation();
       return;
     }
-    if (!stage?.active() && !cards.hidden && gameState !== 'playing') closeCards();
+    if (!stage?.active() && !cards.hidden && gameState !== 'playing' && lessonStep()?.event !== 'pick') closeCards();
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code);
     if (digit && !stage?.active() && gameState === 'playing' && !rpgIsActive() &&
       !isGameStartGateActive() && !h2IsOpen() && !isDiscoveryItemModalOpen()) {
@@ -341,19 +375,12 @@
   wrapper.addEventListener('lostpointercapture', event => {
     if (pointerLessonRelease && pointer === event.pointerId) cancelHeldTab();
   });
-  const keyGuide = document.createElement('kbd');
-  keyGuide.style.cssText = 'position:absolute;right:8%;top:24%;z-index:5;border:2px solid #ffe289;border-radius:9px;background:#233653;color:#fff8cf;padding:.4em .7em;box-shadow:0 0 16px #ffe282;font-size:clamp(13px,2.3vw,26px);pointer-events:none';
-  keyGuide.textContent = '▼ Tab';
-  keyGuide.hidden = true;
   const setFocus = window.rpgSetButtonFocus;
   window.rpgSetButtonFocus = function (button) {
     const result = setFocus.apply(this,arguments);
     document.querySelector('.rpg-btnfocus')?.classList.toggle('equipment-lesson-focus',
       button === 'btn-switch-weapon' && !!lessonStep());
-    const step = lessonStep();
-    if (step && !keyGuide.isConnected) document.getElementById('rpg-overlay')?.append(keyGuide);
-    keyGuide.hidden = !step || step.event === 'pick' || rpgIsTouchControlsShown();
-    if (!button && !rpgIsActive()) closeCards();
+    if (!button && (!rpgIsActive() || lessonStep()?.event !== 'pick')) closeCards();
     return result;
   };
   window.addEventListener('blur', cancelHeldTab);

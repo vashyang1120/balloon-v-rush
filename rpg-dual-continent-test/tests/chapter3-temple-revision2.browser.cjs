@@ -24,7 +24,7 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     async function scene(id,faces){
       await page.waitForFunction(id=>rpgActive?.id===id,id,{timeout:18000});
       assert.deepEqual(await page.evaluate(()=>rpgActive.pages.map(p=>p.face)),faces);
-      assert.equal(await page.evaluate(()=>rpgActive.pages.every(p=>Boolean(p.text?.trim()))),true);
+      assert.equal(await page.evaluate(()=>rpgActive.pages.every(p=>Boolean(rpgPageText(p)?.trim()))),true);
     }
     async function next(){
       // A single press reveals the current typed line, then another advances.
@@ -38,13 +38,19 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
       assert.notEqual(await page.evaluate(()=>rpgActive?.id),id);
     }
     await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(1250);
+    await page.keyboard.up('ArrowRight');
+    await snap('desktop-sandstone-walk');
+    await page.keyboard.down('ArrowRight');
     await scene('c35:trap',['balloonv_shocked']);
     await page.keyboard.up('ArrowRight');
     await snap('desktop-well-mouth');
     await finish('c35:trap');
     await page.waitForTimeout(700);
     await snap('desktop-well-descent');
-    await scene('c35:landing',['balloonv_happy','balloonv_confused','balloonv_thinking']);
+    await scene('c35:landing',['balloonv_panic','balloonv_happy','balloonv_confused','balloonv_thinking']);
+    await next();
+    await snap('desktop-well-landing');
     await finish('c35:landing');
     for(let i=0;i<12;i++){
       await page.keyboard.down('ArrowRight');
@@ -66,8 +72,11 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     await next();
     assert.equal(await page.evaluate(()=>rpgPageIdx),1);
     await snap('desktop-tutorial-waiting-tank');
-    await page.keyboard.press('Digit4');
-    await page.waitForFunction(()=>rpgActive?.pages[rpgPageIdx]?.focusHud);
+    for(let attempts=0;attempts<8&&await page.evaluate(()=>adventureEquipmentKeyboard.lessonStep());attempts++){
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(100);
+    }
+    await page.waitForFunction(()=>rpgActive?.pages[rpgPageIdx]?.focusHud===true);
     await snap('desktop-tutorial-gas-gauge');
     for(let i=0;i<20&&!(await page.getByRole('button',{name:'開始練習'}).isVisible());i++)await next();
     await page.getByRole('button',{name:'開始練習'}).click({force:true});

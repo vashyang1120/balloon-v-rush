@@ -1,9 +1,9 @@
 #c35-ui #c35-hint{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);background:#222938ed;border:1px solid #c8a36d;border-radius:12px;padding:8px 14px;font-size:clamp(11px,1.6vw,17px);white-space:nowrap;pointer-events:none}
 #c35-ui #c35-hint{bottom:13%;max-width:56%;white-space:normal;text-align:center;padding:4px 8px}
-#c35-ui #c35-equipment{position:absolute;z-index:4;right:2%;top:9%;bottom:9%;width:min(42%,365px);background:#16233bd9;border:1px solid #a6c8f6;border-radius:12px;padding:5px;display:flex;flex-direction:column;color:#fff}
+#c35-ui #c35-equipment{position:absolute;z-index:4;right:2%;top:9%;width:max-content;background:#16233bd9;border:1px solid #a6c8f6;border-radius:12px;padding:5px;display:flex;flex-direction:column;color:#fff}
 #c35-ui #c35-equipment header{display:flex;justify-content:space-between;align-items:center;padding:0 4px;font-size:clamp(11px,2vw,17px)}
 #c35-ui #c35-equipment header button{padding:0 8px;font-size:18px}
-#c35-ui #c35-cards{min-height:0;flex:1;grid-auto-rows:minmax(0,1fr)}
+#c35-ui #c35-cards{min-height:0;flex:1}
 #c35-ui .count{display:grid;grid-template-columns:22% 56% 22%;text-align:center;line-height:1.2;background:#10172966;font-size:clamp(8px,1.3vw,13px);align-items:center}
 #c35-ui .count button{font-size:clamp(13px,2vw,19px);line-height:1.1;background:#87afdf38}
 #c35-ui .count output{white-space:nowrap}
@@ -14,8 +14,8 @@
 #c35-ui .chargeLabels span{position:absolute;left:0;white-space:nowrap;transform:translateY(50%);line-height:1}
 #c35-ui .chargeLabels [data-band="good"]{color:#9af3ad;font-weight:bold}
 #c35-ui .chargeLabels [data-band="burst"]{top:0;bottom:auto;transform:translateY(-20%);color:#ff9d91}
-#c35-ui .gasGauge{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-#c35-ui .gasDial{width:22px;height:22px;flex:none}
+#c35-ui .gasGauge{display:inline-flex;align-items:center;justify-content:center;gap:2px;white-space:normal}
+#c35-ui .gasDial{width:clamp(12px,2cqw,21px);height:clamp(12px,2cqw,21px);flex:none}
 #c35-ui[hidden],#c35-ui [hidden],#c35-ui .hidden{display:none!important}
 #c35-ui{position:absolute;inset:0;pointer-events:none;z-index:101}
 #c35-ui #c35-equipment,#c35-ui #c35-interact{pointer-events:auto}
