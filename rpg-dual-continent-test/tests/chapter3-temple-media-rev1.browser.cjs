@@ -17,7 +17,35 @@ window.templeMediaTest = {
   preloadTest(){
     return [img.mysteryBalloon?.naturalWidth,img.wallTorch?.naturalWidth,
       img.torchFlame?.naturalWidth,img.torchFlame?.naturalHeight,
-      img.groundFire?.naturalWidth,img.groundFire?.naturalHeight];
+      img.groundFire?.naturalWidth,img.groundFire?.naturalHeight,
+      img.groundCenter?.naturalWidth,img.groundCenter?.naturalHeight];
+  },
+  terrainAudit(capture){
+    const calls=[];
+    const before={scene,cam,p,dog};
+    const drawImage=g.drawImage;
+    const screens=[];
+    g.drawImage=function(image,...args){
+      if(image===img.groundCenter)calls.push({args,scale:this.getTransform().a});
+      return drawImage.call(this,image,...args);
+    };
+    try{
+      scene='under';cam=0;
+      window.draw();
+      g.drawImage=drawImage;
+      if(capture){
+        for(const offset of [0,960,1920]){
+          cam=offset;
+          window.draw();
+          screens.push(g.canvas.toDataURL('image/png'));
+        }
+      }
+    }finally{
+      g.drawImage=drawImage;
+      ({scene,cam,p,dog}=before);
+    }
+    const first=calls.filter(({args})=>args[4]<2840).slice(0,7);
+    return {first,screens};
   },
   flamePhase(){
     const visible=[FIRE_TORCH,...flames];
@@ -120,8 +148,18 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     await page.waitForFunction(() => document.querySelector('.c35-active') && SFX.ctx?.state === 'running');
     const sounds = ['c35Inflation','c35Explosion','c35TrapBreak','c35HayLanding','c35Torch','c35FallScream'];
     assert.deepEqual([flameRequests,groundRequests], [2,2]);
-    assert.deepEqual(await page.evaluate(() => templeMediaTest.preloadTest()), [240,288,1536,1024,2172,724]);
+    assert.deepEqual(await page.evaluate(() => templeMediaTest.preloadTest()), [240,288,1536,1024,2172,724,1448,520]);
     assert.ok(await page.evaluate(keys => keys.every(key => SFX.status[key] === 'loaded' && SFX.buffers[key].length > 0), sounds));
+    const {first,screens} = await page.evaluate(capture=>templeMediaTest.terrainAudit(capture),!!process.env.TEMPLE_EVIDENCE);
+    assert.ok(first.length>=5);
+    const tileWidth=1448*110/422;
+    for(const [index,{args,scale}] of first.entries()){
+      assert.equal(scale,1);
+      assert.deepEqual(args.slice(0,4),[0,44,1448,422]);
+      assert.ok(Math.abs(args[4]-index*tileWidth)<.001);
+      assert.deepEqual(args.slice(5),[470,tileWidth,110]);
+    }
+    await Promise.all(screens.map((screen,index)=>canvasEvidence('a17-scroll-'+index,screen)));
     const fireDuration = await page.evaluate(() => SFX.buffers.c35Torch.duration);
     assert.ok(fireDuration >= 10 && fireDuration <= 15);
     await page.evaluate(() => { SFX.logOn = true; });
@@ -131,6 +169,7 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     await page.keyboard.press('Space');
     assert.deepEqual(await eventsFor('c35FallScream'), []);
     await page.evaluate(() => c35LaunchQa('well-first'));
+    await screenshot(page,'a17-well-ground');
     await page.keyboard.down('ArrowRight');
     await page.waitForFunction(() => rpgActive?.id === 'c35:trap');
     await page.keyboard.up('ArrowRight');

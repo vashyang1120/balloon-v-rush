@@ -218,12 +218,13 @@ const officialArt={
   mysteryBalloon:'item_mystery_floating_balloon.png',
   wallTorch:'temple_wall_torch.png',
   torchFlame:'temple_torch_flame_sheet.png',
-  groundFire:'temple_ground_fire_sheet.png'
+  groundFire:'temple_ground_fire_sheet.png',
+  groundCenter:'temple_ground_center_seamless_v2.png'
 };
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev1');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev3');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,key==='mysteryBalloon')).then(({value})=>{
     img[key]=value;
@@ -571,7 +572,7 @@ const WELL_COLUMN_WIDTH=190;
 const WELL_TORCH_INSET=WELL_COLUMN_WIDTH/2-TORCH_MOUNT_OFFSET;
 const WELL_TRANSIT_SPEED=12;
 const WELL_CAP_WIDTH=WELL_COLUMN_WIDTH*1672/548;
-const WELL_CAP_LIP=11;
+const WELL_CAP_LIP=18*WELL_CAP_WIDTH/1000;
 const WELL_TRANSIT_MOUTH=100;
 function startWellTravel(direction){
   wellTravel={direction,position:direction>0?0:WELL_DEPTH};
@@ -1198,37 +1199,41 @@ const DOG_IDLE_FOOT_PAD=54*(278-256)/278;
 function sprite(k,x,y,h,face=1){let i=img[k];if(!i||!i.complete||!i.naturalWidth)return;let w=h*i.width/i.height;g.save();g.translate(x,y);g.scale(face,1);g.drawImage(i,-w/2,-h,w,h);g.restore()}
 function layer(k,s){let i=img[k];if(!i||!i.complete||!i.naturalWidth)return;let w=960,h=540,x=-(cam*s)%w;g.drawImage(i,x,0,w,h);g.drawImage(i,x+w,0,w,h)}
 function assetReady(image){return image?.complete&&image.naturalWidth>0}
-// Sandstone faces share the collision baseline. Central tiles meet at the
-// same source edge on alternating repeats, which also avoids resampling gaps.
-function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false,lift=0){
-  const middle=img.sandstone_middle, cliff=img.sandstone_cliff;
-  if(!assetReady(middle)){stone(x,y,w,100,false);return;}
-  const top=y-lift, height=110;
-  const step=Math.round(height*middle.naturalWidth/middle.naturalHeight);
+// ART-A17 extends in one direction. Crop only the transparent vertical margin.
+const GROUND_ART_TOP=44;
+const GROUND_ART_HEIGHT=422;
+function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false){
+  if(w<=0)return;
+  const seamless=img.groundCenter;
+  const hasSeamless=assetReady(seamless);
+  const middle=hasSeamless?seamless:img.sandstone_middle;
+  const cliff=img.sandstone_cliff;
+  if(!assetReady(middle)){stone(x,y,w,100,true);return;}
+  const height=110;
+  const sourceTop=hasSeamless?GROUND_ART_TOP:0;
+  const sourceHeight=hasSeamless?GROUND_ART_HEIGHT:middle.naturalHeight;
+  const width=middle.naturalWidth*height/sourceHeight;
   const edge=assetReady(cliff)?Math.min(Math.floor(w/3),80):0;
   const from=x+(leftEdge?edge:0), to=x+w-(rightEdge?edge:0);
-  g.save();g.beginPath();g.rect(from,top,to-from,height);g.clip();
-  for(let n=0,at=from;at<to;at+=step,n++){
-    g.save();
-    g.translate(at+(n%2?step:0),top);
-    if(n%2)g.scale(-1,1);
-    g.drawImage(middle,0,0,step+1,height);
-    g.restore();
+  g.save();
+  g.beginPath();g.rect(from,y,to-from,height);g.clip();
+  for(let at=from;at<to;at+=width){
+    g.drawImage(middle,0,sourceTop,middle.naturalWidth,sourceHeight,at,y,width,height);
   }
   g.restore();
   if(leftEdge&&edge){
-    g.save();g.translate(from,top);g.scale(-1,1);
-    g.drawImage(cliff,0,0,edge+1,height);g.restore();
+    g.save();g.translate(from,y);g.scale(-1,1);
+    g.drawImage(cliff,0,0,edge,height);g.restore();
   }
-  if(rightEdge&&edge)g.drawImage(cliff,to-1,top,edge+1,height);
+  if(rightEdge&&edge)g.drawImage(cliff,to,y,edge,height);
 }
 function drawHallGround(center,y,left,right,isCovered){
   const cap=img.well_cap;
   const x=center-WELL_CAP_WIDTH/2;
   const end=x+WELL_CAP_WIDTH;
   const overlap=18;
-  drawTerrainStrip(left,y,x-left+overlap,false,false,2);
-  drawTerrainStrip(end-overlap,y,right-end+overlap,false,right===HALL_END,2);
+  drawTerrainStrip(left,y,x-left+overlap);
+  drawTerrainStrip(end-overlap,y,right-end+overlap,false,right===HALL_END);
   if(assetReady(cap)){
     g.drawImage(cap,x,y-WELL_CAP_LIP,WELL_CAP_WIDTH,WELL_CAP_WIDTH*cap.height/cap.width);
     if(isCovered&&assetReady(img.well_hay_cover)){
