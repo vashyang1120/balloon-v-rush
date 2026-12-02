@@ -152,6 +152,24 @@
         after: () => { playerInventory.unlockedRecipes.balloonDice = true; playerInventory.craftedItems.balloonDice = Math.max(1, v395Count('balloonDice')); } }) }) },
   ];
 
+  if (window.c35LaunchQa) {
+    SHORTCUTS.push(
+      { key:'temple-door',name:'3-4 終點神殿入口',go:()=>startAt('3-4',{dog:true,name:'神殿入口前',
+        place:()=>({x:FINISH_X-220,y:L().y(L().bank.h)})}) },
+      { key:'umbrella-vent',name:'3-4 持傘風口與風刃',go:()=>startAt('3-4',{dog:true,name:'烘乾風口前',
+        place:()=>({x:L().dryingVent.x-110,y:L().y(L().ct.h),after:()=>c2EquipTool('umbrella',true)})}) }
+    );
+    for (const [key,name] of [
+      ['well-first','首次落井（帶狗）'],['hydrogen','先找氫氣瓶'],['helium','先找氦氣瓶'],
+      ['teach','星靈充氣教學'],['empty','空瓶與補充'],['vendor-first','首次見攤販'],
+      ['vendor-return','再次見攤販'],['fireH','氫氣球事故'],['fireU','攤販氣球事故'],
+      ['fireMixed','兩種事故'],['portal','療養後返回 3-4 入口'],['well-open','已開放的井口'],
+      ['surface','飛回地面'],['mobile','手機切換及互動']
+    ]) {
+      SHORTCUTS.push({key,name,go:()=>window.c35LaunchQa(key).catch(error=>toast(error.message))});
+    }
+  }
+
   // ── UI ──────────────────────────────────────────────────────────────────────────
   const css = document.createElement('style');
   css.textContent = `

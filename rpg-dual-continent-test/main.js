@@ -15538,8 +15538,8 @@ function drawVersionInfo() {
   const tw  = ctx.measureText(vText).width;
 
   // 手機版：避開右側按鈕（約佔 120px），改放左側上方
-  const px = compactUi ? 8 : CANVAS_W - tw - 10;
-  const py = compactUi ? 4 : 4;
+  const px = 8;
+  const py = 56;
 
   ctx.fillStyle = 'rgba(0,0,0,0.65)';
   ctx.fillRect(px - 4, py, tw + 8, 18);
@@ -26261,10 +26261,14 @@ function c2UmbArtEntries() {
 }
 function c2UmbArtReady(k) { const im = umbImgs[k]; return !!(im && im.naturalWidth > 0); }
 var c2Umb = { runStep: 0, lastKey: null };
+function c2UmbInVerticalVent() {
+  return !player.onGround && !(typeof wd !== 'undefined' && wdActive() && (wd.inFlow > 0 || (wd.attempt && Math.abs(wd.wdVx) > 0.02))) &&
+    windVents.some(vent => vent.enabled && vent.dir === 'up' && c2UmbWindLiftAt(vent, player) > 0);
+}
 function c2UmbArtKey() {
   if (player.popScare > 0 || player.invincible > 0) return 'hurt';
   if (player.c2Block) return 'block';
-  if (!player.onGround) return (player.vy < -0.5 && !player.c2Hover) ? 'jump' : 'fall';
+  if (!player.onGround) return (player.vy < -0.5 && !c2UmbInVerticalVent() && !player.c2Hover) ? 'jump' : 'fall';
   if (Math.abs(player.vx) > 0.5) return 'run' + (1 + (Math.floor(c2Umb.runStep / UMBRELLA_ART.runStepsPerFrame) % 5));   // 01→02→03→04→05→01…
   return 'idle';
 }
@@ -26644,7 +26648,7 @@ function c2CompleteField() {
   wrapFn('update', o => function () {
     if (gameState === 'playing') {
       const was = !!player.c2Block;
-      player.c2Block = umbEquipped() && rawAttack() && player.onGround && !(c2Lock.input && c2Is31());
+      player.c2Block = umbEquipped() && rawAttack() && (player.onGround || c2UmbInVerticalVent()) && !(c2Lock.input && c2Is31());
       if (player.c2Block) { player.vx = 0; if (!was) console.log('[Umbrella] 開始格擋（面向' + (player.facingRight ? '右' : '左') + '）'); }
     }
     const r = o.apply(this, arguments);
@@ -33956,6 +33960,15 @@ function c34Start(sid, mode, section) {
   const idx = getLevelIndexByStageId(sid); if (idx < 0) return;
   if (dev) c34DevBegin(sid);
   if (!dev && sid === '3-4') {
+    const dog = playerInventory.balloonDog;
+    const flow = c2Flow();
+    const shortfall = CONFIG.DOG_LEASH_COST_BALLOON260 - (playerInventory.balloon260 || 0);
+    if (dog?.present && dog.turnsLeft > 0 && !nextBringDog && shortfall > 0 && !flow.c34DogLeashHelp) {
+      playerInventory.balloon260 += shortfall;
+      flow.c34DogLeashHelp = true;
+      saveInventory();
+      h2RenderAll();
+    }
     const gate = c34DogDeparture();
     if (gate.kind === 'blocked') { h2Toast(gate.msg); h2ShowFix(gate.fix); return; }
   }

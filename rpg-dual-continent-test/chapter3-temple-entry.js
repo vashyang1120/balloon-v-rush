@@ -22,10 +22,10 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it1-qa2'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it2'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it1-qa2'
+          src: 'chapter3-temple.js?v=chapter3-temple-it2'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
@@ -40,9 +40,45 @@
     }
     return loading;
   }
+  if (direct || query.get('devtools') === '1') {
+    window.c35LaunchQa = async function (scenario) {
+      if (isGameStartGateActive()) { showHint('請先按開始冒險', 180); return; }
+      c34DevBegin('3-4');
+      await loadTemple();
+      window.c35ApplyQa(scenario);
+    };
+  }
   let crossing = false;
-  const portalArt = window.c35TempleMedia?.portal ? new Image() : null;
-  if (portalArt) portalArt.src = window.c35TempleMedia.portal;
+  let returningFromTreatment = false;
+  window.c35RestorePortal = function (ready) {
+    const index = getLevelIndexByStageId('3-4');
+    runWithAssetGate(getAssetGroupsForLevel(index), '返回神殿入口…', () => {
+      currentLevelIndex = index;
+      loadLevel(index);
+      // The canyon has already been settled. Its endpoint is a retry corridor.
+      coins.length = balloons260.length = roundBalloons.length = enemies.length = 0;
+      currentHiddenTreasure = null;
+      rpgOnAttemptStart();
+      player.hp = player.maxHp;
+      player.x = FINISH_X - 220;
+      player.y = C34_LAY.y(C34_LAY.bank.h) - player.h;
+      player.vx = player.vy = 0;
+      player.onGround = true;
+      cameraX = Math.max(0, Math.min(LEVEL_LENGTH-CANVAS_W, player.x-380));
+      c34.camY = c34CamTarget(true);
+      bringBalloonDog = true;
+      levelStartBringDog = true;
+      gameState = 'playing';
+      returningFromTreatment = true;
+      c2Proto.done = true;
+      lastTime = 0;
+      fixedStepAccumulator = 0;
+      window.showPauseBtn?.();
+      ready?.();
+    });
+  };
+  const portalArt = new Image();
+  portalArt.src = window.c35TempleMedia?.portal || 'chapter3-temple-assets/temple-portal.webp';
   const transition = document.createElement('div');
   transition.id = 'c35-portal-fade';
   transition.setAttribute('aria-hidden', 'true');
@@ -53,16 +89,19 @@
   window.drawFinishFlag = function (cx) {
     if (!c34Is()) return flag.apply(this, arguments);
     const x = FINISH_X - cx;
+    const ground = C34_LAY.y(C34_LAY.bank.h);
     if (portalArt?.complete && portalArt.naturalWidth) {
-      ctx.drawImage(portalArt, x - 57, GROUND_Y - 116, 114, 116);
+      const height = 170;
+      const width = height * portalArt.naturalWidth / portalArt.naturalHeight;
+      ctx.drawImage(portalArt, x - 34, ground - height, width, height);
       return;
     }
     ctx.save();
     ctx.strokeStyle = '#bd955a'; ctx.fillStyle = '#221e2e'; ctx.lineWidth = 12;
-    ctx.beginPath(); ctx.moveTo(x - 34, GROUND_Y);
-    ctx.lineTo(x - 34, GROUND_Y - 59);
-    ctx.bezierCurveTo(x - 34, GROUND_Y - 110, x + 34, GROUND_Y - 110, x + 34, GROUND_Y - 59);
-    ctx.lineTo(x + 34, GROUND_Y); ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.beginPath(); ctx.moveTo(x - 34, ground);
+    ctx.lineTo(x - 34, ground - 59);
+    ctx.bezierCurveTo(x - 34, ground - 110, x + 34, ground - 110, x + 34, ground - 59);
+    ctx.lineTo(x + 34, ground); ctx.fill(); ctx.stroke(); ctx.restore();
   };
 
   const showResult = window.showResultButtons;
@@ -74,7 +113,8 @@
     crossing = true;
     transition.style.opacity = '1';
     const carriedDog = bringBalloonDog || c34.dev;
-    c34Complete('3-4');
+    if (!returningFromTreatment) c34Complete('3-4');
+    returningFromTreatment = false;
     H2.enterPending = false;
     hideResultButtons();
     const result = document.getElementById('result-overlay');

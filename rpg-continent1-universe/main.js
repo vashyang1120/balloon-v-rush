@@ -15513,8 +15513,8 @@ function drawVersionInfo() {
   const tw  = ctx.measureText(vText).width;
 
   // 手機版：避開右側按鈕（約佔 120px），改放左側上方
-  const px = compactUi ? 8 : CANVAS_W - tw - 10;
-  const py = compactUi ? 4 : 4;
+  const px = 8;
+  const py = 56;
 
   ctx.fillStyle = 'rgba(0,0,0,0.65)';
   ctx.fillRect(px - 4, py, tw + 8, 18);

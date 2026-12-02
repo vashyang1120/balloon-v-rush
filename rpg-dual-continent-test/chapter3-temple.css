@@ -51,3 +51,13 @@
 #c35-medical button{padding:.6em 1em;color:white;background:#32466e;border-radius:10px;border:1px solid #99c0e7}
 
 .c35-recovering #mobile-controls,.c35-recovering #btn-pause-ingame,.c35-recovering #c35-ui{visibility:hidden!important}
+
+#c35-shop:not([hidden]){position:absolute;inset:13% 6% 8%;z-index:9500;display:block;overflow:auto;padding:clamp(8px,2vw,20px);background:#171d36f7;color:#fff;border:2px solid #bdd7fb;border-radius:14px}
+#c35-shop header{display:flex;align-items:center;justify-content:space-between}
+#c35-shop .h2-row-side{display:flex;gap:6px;align-items:center}
+#c35-shop .h2-row-slot img{width:28px;height:28px;object-fit:contain}
+#c35-shop input{width:4em;color:#fff;background:#263453;border:1px solid #8da4cb;border-radius:6px}
+#c35-shop .c35-shop-feedback:empty{display:none}
+#c35-ui #c35-gearStatus:not([hidden]){display:flex;align-items:center;gap:7px;background:linear-gradient(120deg,#312653,#161c36);border:2px solid #88b7ed;box-shadow:0 0 8px #6ab5f86b;font-weight:700}
+#c35-ui .c35-hud-tank{width:32px;height:37px;object-fit:contain}
+#game-wrapper.c35-active #rpg-overlay .rpg-options button{min-height:40px;min-width:9em}

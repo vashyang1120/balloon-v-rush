@@ -21,7 +21,7 @@ async function withAdventure(entry, exercise) {
       const fixture = `
         window.seedTempleTabTest = item => {
           scene='under';landed=true;
-          p={x:SHOP,y:470,vx:0,vy:0,ground:true,face:1,run:false};
+          p={x:SHOP-200,y:470,vx:0,vy:0,ground:true,face:1,run:false};
           rounds=20;unlocked.He=true;tankGas.He=100;stock.He=8;sizes.He=Array(8).fill(1);
           selectGear(item);
         };

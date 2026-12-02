@@ -71,11 +71,11 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
       const close = page.locator('#btn-discovery-item-close');
       if (await close.isVisible()) { await close.tap(); return; }
       const next = page.locator('#rpg-overlay .rpg-box > .rpg-next:not([hidden])');
-      if (await next.isVisible()) await page.keyboard.press('Enter');
+      if (await next.isVisible()) { await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); }
     };
     await boot();
     await page.evaluate(() => { templeQA.supply(15); templeQA.location(1190); });
-    await page.waitForFunction(() => rpgActive?.id?.includes('dog') || isDiscoveryItemModalOpen() || rpgActive?.id === 'c35:dialog');
+    await page.waitForFunction(() => rpgActive?.id?.includes('dog') || isDiscoveryItemModalOpen() || rpgActive?.id === 'c35:discovery-H');
     let teaching = false;
     for (let i = 0; i < 28 && !teaching; i++) {
       teaching = await page.locator('#rpg-overlay .rpg-name').innerText().then(name => name.includes('星靈'));
@@ -85,18 +85,23 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     }
     assert.equal(teaching, true);
     await snap(page, 'mobile-gas-tutorial');
-    for (let i = 0; i < 14 && (await state()).mode !== 'play'; i++) {
+    for (let i = 0; i < 25 && (await state()).mode !== 'play'; i++) {
       await dismiss();
       await page.waitForTimeout(60);
     }
     assert.equal((await state()).tankGas.H > 0, true);
     await page.evaluate(() => { rpgClose('reset'); if (isDiscoveryItemModalOpen()) closeDiscoveryItemModal(); });
     await page.evaluate(() => templeQA.location(2080));
-    const interact = page.locator('#c35-interact');
+    await page.waitForFunction(() => rpgActive?.id === 'c35:vendor-first');
+    await page.evaluate(() => rpgClose('finished'));
+    await page.locator('#c35-shop').waitFor();
+    await page.getByRole('button',{name:'返回探索'}).tap();
+    const interact=page.locator('#c35-interact');
     await interact.tap();
-    await page.waitForFunction(() => rpgActive?.id === 'c35:shop');
+    await page.waitForFunction(() => rpgActive?.id === 'c35:vendor-return');
     assert.ok(!(await page.locator('#c35-hint').innerText()).includes('（E）'));
     await page.evaluate(() => rpgClose('finished'));
+    await page.getByRole('button',{name:'返回探索'}).tap();
     const control = await page.locator('#btn-switch-weapon').boundingBox();
     const cdp = await context.newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:control.x+control.width/2, y:control.y+control.height/2 }] });
@@ -148,15 +153,18 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     assert.equal(await page.evaluate(() => templeQA.stageCoinAfterReset()), 22);
     await page.locator('#c35-medical[data-phase="dark"]').waitFor();
     await snap(page, 'mobile-medical-dark');
-    assert.equal(await page.getByRole('button', { name: '再進神殿' }).isVisible(), false);
+    assert.equal(await page.getByRole('button', { name: '回到神殿入口' }).isVisible(), false);
     await page.locator('#c35-medical[data-phase="portal"]').waitFor();
     await snap(page, 'mobile-recovery-portal');
-    await page.getByRole('button', { name: '再進神殿' }).tap();
-    assert.equal((await state()).hp, 3);
+    await page.getByRole('button', { name: '回到神殿入口' }).tap();
     await page.waitForFunction(() => rpgActive?.pages[0]?.text?.includes('用了氫氣球'));
-    await page.evaluate(() => {
-      rpgClose('reset');playTempleTestHeat('U');
-    });
+    assert.equal(await page.evaluate(()=>c34Is('3-4')&&player.hp===player.maxHp),true);
+    await snap(page,'mobile-retry-rpg');
+    await page.evaluate(()=>rpgClose('finished'));
+    await page.keyboard.down('ArrowRight');
+    await page.waitForFunction(()=>document.querySelector('.c35-active'));
+    await page.keyboard.up('ArrowRight');
+    await page.evaluate(() => { playTempleTestHeat('U'); });
     await page.waitForFunction(() => templeQA.get().state.recovery?.reason === 'U');
     const mixed = (await state()).state;
     assert.equal(mixed.accidents.U, 1);

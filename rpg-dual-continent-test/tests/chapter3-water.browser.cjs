@@ -76,7 +76,7 @@ test('Chapter 3 terrain and water through the dual-continent entry', { timeout: 
     assert.equal(report.stage, '3-4');
     assert.equal(report.section, 'start');
     assert.equal(report.dev, true);
-    assert.match(report.version, /v0\.4\.13-(balloon-dice-v2|gameplay-polish-qa-rev5|dual-baseline-release-1)/);
+    assert.match(report.version, /v0\.4\.13-(balloon-dice-v2|gameplay-polish-qa-rev5|dual-baseline-release-1|asset-loading-stability-release-1)/);
     assert.ok(report.x < 620);
     assert.deepEqual(report.art, { loaded: 82, failed: [] });
     assert.equal(report.frames, 64);
@@ -295,8 +295,8 @@ test('Chapter 3 terrain and water through the dual-continent entry', { timeout: 
       const art = c4TreeArt(tree);
       return {
         cliff: art.cliff,
-        tree: art.tree && new URL(art.tree.src).pathname,
-        root: art.root && new URL(art.root.src).pathname,
+        tree: art.tree && (art.tree.src.startsWith('blob:') && ASSET_REGISTRY[C4_TREE_CLIFF.treePath]?.img === art.tree ? C4_TREE_CLIFF.treePath : new URL(art.tree.src).pathname),
+        root: art.root && (art.root.src.startsWith('blob:') && ASSET_REGISTRY[C4_TREE_CLIFF.rootPath]?.img === art.root ? C4_TREE_CLIFF.rootPath : new URL(art.root.src).pathname),
         pillar: [pillar.x, pillar.w, pillar.y],
         slopeTarget: tree.c41SlopeTo,
       };
