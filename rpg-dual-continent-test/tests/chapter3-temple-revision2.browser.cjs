@@ -48,7 +48,7 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     await finish('c35:trap');
     await page.waitForTimeout(700);
     await snap('desktop-well-descent');
-    await scene('c35:landing',['balloonv_panic','balloonv_happy','balloonv_confused','balloonv_thinking']);
+    await scene('c35:landing',['balloonv_temple_hurt','balloonv_happy','balloonv_confused','balloonv_thinking']);
     await next();
     await snap('desktop-well-landing');
     await finish('c35:landing');

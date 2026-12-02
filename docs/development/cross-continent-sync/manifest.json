@@ -736,7 +736,6 @@
         "continent1"
       ],
       "patterns": [
-        "chapter3-temple-entry.js",
         "chapter3-temple.js"
       ],
       "reason": "神殿、氣瓶及事故僅由第二大陸測試入口載入"
@@ -813,12 +812,17 @@
       "scripts": [
         "main.js",
         "qa-test-tool.js",
-        "chapter3-temple-entry.js",
         "chapter3-hero-water.js",
         "chapter3-water-runtime.js",
         "../assets/adventure/keyboard-weapon-switch.js"
       ],
       "expected": "chapter3-temple-it3-rev1"
+    },
+    {
+      "build": "dualSource",
+      "file": "index.html",
+      "scripts": ["chapter3-temple-entry.js"],
+      "expected": "chapter3-temple-it3-rev3"
     },
     {
       "build": "continent1",

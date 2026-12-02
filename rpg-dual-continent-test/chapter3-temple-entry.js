@@ -22,10 +22,10 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev2'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev3'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it3-rev2'
+          src: 'chapter3-temple.js?v=chapter3-temple-it3-rev3'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
@@ -49,6 +49,7 @@
     };
   }
   let crossing = false;
+  let entranceRun;
   let returningFromTreatment = false;
   window.c35RestorePortal = function (ready) {
     const index = getLevelIndexByStageId('3-4');
@@ -85,21 +86,26 @@
   transition.style.cssText = 'position:absolute;inset:0;background:#080818;z-index:100;pointer-events:none;opacity:0;transition:opacity .32s';
   document.getElementById('game-wrapper').append(transition);
 
+  function portalFrame(cx) {
+    const artReady = portalArt.complete && portalArt.naturalWidth > 0;
+    const custom = Boolean(window.c35TempleMedia?.portal);
+    const top = custom ? 0 : 33;
+    const bottom = custom ? portalArt.naturalHeight : 557;
+    const height = 342;
+    const width = artReady ? height * portalArt.naturalWidth / (bottom - top) : height;
+    const ground = C34_LAY.y(C34_LAY.bank.h);
+    return { top, bottom, height, width, ground,
+      x: FINISH_X - cx - width * .42, y: ground - height + 2 };
+  }
+
   const flag = window.drawFinishFlag;
   window.drawFinishFlag = function (cx) {
     if (!c34Is()) return flag.apply(this, arguments);
     const x = FINISH_X - cx;
     const ground = C34_LAY.y(C34_LAY.bank.h);
     if (portalArt?.complete && portalArt.naturalWidth) {
-      // The approved arch has transparent rows above the roof and beneath the plinth.
-      const custom = Boolean(window.c35TempleMedia?.portal);
-      const top = custom ? 0 : 33;
-      const bottom = custom ? portalArt.naturalHeight : 557;
-      const height = 342;
-      const width = height * portalArt.naturalWidth / (bottom-top);
-      const doorAnchor = width * .42;
-      ctx.drawImage(portalArt,0,top,portalArt.naturalWidth,bottom-top,
-        x-doorAnchor,ground-height+2,width,height);
+      const {top,bottom,width,height,x,y} = portalFrame(cx);
+      ctx.drawImage(portalArt,0,top,portalArt.naturalWidth,bottom-top,x,y,width,height);
       return;
     }
     ctx.save();
@@ -110,6 +116,48 @@
     ctx.lineTo(x + 34, ground); ctx.fill(); ctx.stroke(); ctx.restore();
   };
 
+  // Redraw the door jamb over the running hero, using the same asset transform.
+  const drawCompanion = window.drawCompanionDog;
+  window.drawCompanionDog = function (cx) {
+    if (!entranceRun) return drawCompanion.apply(this, arguments);
+    drawCompanion.apply(this, arguments);
+    if (!portalArt.complete || !portalArt.naturalWidth) return;
+    const {top,bottom,width,height,x,y} = portalFrame(cx);
+    ctx.save();
+    ctx.beginPath();
+    const edge = [[.53,.33],[.86,.33],[.98,.96],[.98,1],[.45,1],[.47,.87]];
+    edge.forEach(([u,v],index) => ctx[index ? 'lineTo' : 'moveTo'](x+u*width,y+v*height));
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(portalArt,0,top,portalArt.naturalWidth,bottom-top,x,y,width,height);
+    ctx.restore();
+  };
+  const update = window.update;
+  window.update = function (dt,dtMs) {
+    if (!entranceRun) return update.apply(this, arguments);
+    if (document.hidden) return;
+    const run = entranceRun;
+    if (run.complete) return;
+    const distance = run.to-run.from;
+    run.progress = Math.min(1,run.progress+(dtMs || 1000/60)/580);
+    player.x = run.from+distance*run.progress;
+    const climb = Math.max(0,Math.min(1,(run.progress-.16)/.32));
+    player.y = run.floor-player.h-17*climb;
+    player.vx = run.progress<1 ? 3.8 : 0;
+    player.vy = 0;
+    player.facingRight = true;
+    player.onGround = true;
+    frameCount++;
+    if (run.progress===1) {
+      run.complete = true;
+      run.resolve();
+    }
+  };
+
+  const levelClearSound = window.sfxOnLevelClear;
+  window.sfxOnLevelClear = function () {
+    if (!crossing) return levelClearSound.apply(this, arguments);
+  };
   const showResult = window.showResultButtons;
   window.showResultButtons = function () {
     if (!crossing) return showResult.apply(this, arguments);
@@ -117,18 +165,30 @@
   window.templePortal = function () {
     if (crossing || (!bringBalloonDog && !c34.dev)) return;
     crossing = true;
-    transition.style.opacity = '1';
     const carriedDog = bringBalloonDog || c34.dev;
+    const load = loadTemple().then(() => true, () => false);
+    const run = new Promise(resolve => {
+      entranceRun = { from:player.x, to:Math.max(player.x+55, FINISH_X+94),
+        floor:C34_LAY.y(C34_LAY.bank.h), progress:0, resolve };
+    });
+    advClearHeldInput();
     if (!returningFromTreatment) c34Complete('3-4');
+    gameState = 'temple-entry';
     returningFromTreatment = false;
     H2.enterPending = false;
     hideResultButtons();
     const result = document.getElementById('result-overlay');
     if (result) result.style.display = 'none';
-    Promise.all([loadTemple(), new Promise(resolve => setTimeout(resolve, 340))]).then(() => {
+    run.then(() => {
+      transition.style.opacity = '1';
+      return Promise.all([load,new Promise(resolve => setTimeout(resolve,340))]);
+    }).then(([ready]) => {
+      entranceRun = null;
+      if (!ready) throw new Error('Temple media could not load');
       bringBalloonDog = carriedDog;
       window.startTempleIntegration();
     }).catch(() => {
+      entranceRun = null;
       openHomeScreen('normal');
       h2Toast('神殿素材載入失敗，可從小V之家重試。');
     }).finally(() => {

@@ -705,8 +705,8 @@ function landingTalk(){
   templeState().firstLandingSeen=true;
   persistTemple();
   dialog('小V',[
-    rpgLine('panic','哎唷……我的屁股好痛！'),
-    rpgLine('happy','還好下面有一堆乾草，不然就慘了！'),
+    rpgLine('temple_hurt','哎唷……我的屁股好痛！'),
+    rpgLine('happy','還好下面有乾草堆接住我……'),
     rpgLine('confused','奇怪……神殿下面竟然還有這麼大的空間？'),
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
@@ -1516,6 +1516,8 @@ $('hint').textContent=t<toastEnd?toast:context?(touch?'點按互動':'互動（E
 RPG_SPEAKERS.c35Merchant={name:'神祕攤販',side:'right'};
 RPG_SPEAKERS.c35Narrator={name:'',side:'left'};
 rpgImgs.c35Merchant=img.merchant;
+rpgImgs.balloonv_temple_hurt=img.hero_hurt;
+rpgImgs.balloonv_sad=img.hero_hurt;
 const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devPrototype:true};
 const native=(name,make)=>{window[name]=make(window[name])};
 
