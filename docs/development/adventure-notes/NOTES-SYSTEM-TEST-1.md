@@ -117,3 +117,11 @@
 - `docs/development/CROSS-CONTINENT-SYNC-REGISTER.md`：新增第 6 節。
 - 測試：`tests/continent1-adventure-notes-test1.browser.cjs`（第一大陸正式入口，訪客沙盒）、
   `rpg-dual-continent-test/tests/adventure-notes-test1.browser.cjs`（雙大陸，鍵盤＋觸控）。
+
+## 素材載入穩定性 Release 1 交接
+
+- 此整合保留筆記工程原提交 `d0114a40d64efdfdb4582e19d15779535f4479f9`，同步素材載入基準 `ea040b5dc3908482ef5eaa6376d3de57561292ee`。
+- 2-3、3-4 進關時在背景預載適用筆記圖。燈泡圖走場景優先順序，打開閱讀器或首次拾取時，將同一筆圖片請求提升至介面優先。打開未成功載入的筆記可重試個別圖檔。
+- 判定是否收藏及舊存檔轉入的規則維持既有行為。第一大陸只註冊橘子王觀察筆記，雙大陸註冊兩份筆記。獨立試玩包使用原有沙盒及存檔命名空間。
+- 固定試玩以 PR #50 最新提交的完整 SHA 取代下列路徑中的 `<commit>`。
+  `https://rawcdn.githack.com/vashyang1120/balloon-v-rush/<commit>/playtest-adventure-notes-system-test-1/index.html`

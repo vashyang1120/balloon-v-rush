@@ -6,6 +6,9 @@ on:
       - 'rpg-continent1-universe/**'
       - 'rpg-dual-continent-test/**'
       - 'assets/adventure/entry-reliability.js'
+      - 'assets/adventure/asset-loader.js'
+      - 'tests/asset-stability*'
+      - 'tools/asset-stability/**'
       - 'assets/adventure/adventure-notes.js'
       - 'tests/continent1-adventure-notes-test1.browser.cjs'
       - 'tests/entry-reliability*'
@@ -29,7 +32,7 @@ jobs:
           node --check rpg-dual-continent-test/main.js
           node --check assets/adventure/entry-reliability.js
           node --check assets/adventure/adventure-notes.js
-          node --test tests/entry-reliability.test.cjs
+          node --test tests/entry-reliability.test.cjs tests/asset-stability.test.cjs
           node minigames/whack-a-mole/tests/rules.test.js
       - name: Prepare isolated Chromium
         run: |
@@ -38,7 +41,7 @@ jobs:
       - name: Test both entries with actual repository assets
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/entry/node_modules/playwright
-        run: node --test tests/entry-reliability.browser.cjs tests/continent1-rc.browser.cjs
+        run: node --test tests/entry-reliability.browser.cjs tests/continent1-rc.browser.cjs tests/asset-stability.browser.cjs
       - name: Adventure notes (Continent 1 official entry + dual baseline)
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/entry/node_modules/playwright

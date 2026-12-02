@@ -1,6 +1,7 @@
 {
   "version": "adventure-v0.4.13-notes-system-test-1",
   "baseline": "93e3c2dee32c3a94f0d2eef917d15f99c6ce8805",
+  "branchBase": "ea040b5dc3908482ef5eaa6376d3de57561292ee",
   "sources": {
     "dualSource": "rpg-dual-continent-test",
     "continent1": "rpg-continent1-universe",

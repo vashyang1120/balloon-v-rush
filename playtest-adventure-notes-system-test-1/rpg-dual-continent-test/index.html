@@ -6,7 +6,7 @@
   <script src="../playtest-guard.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>氣球小V：派對島大作戰</title>
-  <link rel="stylesheet" href="style.css?v=adventure-v0.4.13-dual-baseline-release-1" />
+  <link rel="stylesheet" href="style.css?v=adventure-v0.4.13-asset-loading-stability-release-1" />
   <!-- Firebase SDK（與其他品牌遊戲共用同一 project）-->
   <!-- v0.4.0：不載入舊 Firebase（遊戲宇宙版不讀寫 vparty-rhythm-game 的任何資料）；玩家身份改用遊戲宇宙共用 SDK（同網域、唯讀 API） -->
 </head>
@@ -508,21 +508,25 @@
     </div>
   </div><!-- /#game-wrapper -->
 
+  <div id="adventure-asset-status" role="status" data-state="loading">
+    <span>素材載入中</span> <button type="button" hidden>重試缺少的素材</button>
+  </div>
   <script src="../assets/adventure/entry-reliability.js?v=adventure-v0.4.12-entry-reliability-test-1"></script>
   <script src="chapter3-art-catalog.js?v=adventure-v0.4.13-ch3-water-terrain-integration-test-3"></script>
   <script src="chapter3-water-art.js?v=batch-d-rev4"></script>
   <script src="chapter3-hero-water-data.js?v=batch-c3"></script>
   <script src="chapter3-hero-water.js?v=batch-d-rev4"></script>
-  <script src="chapter3-umbrella-diversion.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
-  <script src="chapter3-water-runtime.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
-  <script src="chapter3-treasure-dice.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
-  <script src="chapter3-treasure-interaction.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
-  <script src="main.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
-  <script src="chapter3-dog-water.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
-  <script src="../assets/adventure/adventure-notes.js?v=adventure-v0.4.13-notes-system-test-1" data-continents="1,2"></script>
-  <script src="balloon-dice-audio.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
-  <script src="umbrella-purchase-guide.js?v=adventure-v0.4.13-dual-baseline-release-1"></script>
+  <script src="chapter3-umbrella-diversion.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="chapter3-water-runtime.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="chapter3-treasure-dice.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="chapter3-treasure-interaction.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="main.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="chapter3-dog-water.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="balloon-dice-audio.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="umbrella-purchase-guide.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
   <script src="qa-test-tool.js?v=adventure-v0.4.13-notes-system-test-1"></script>
+  <script src="../assets/adventure/adventure-notes.js?v=adventure-v0.4.13-notes-system-test-1" data-continents="1,2"></script>
   <script>
   // ─────────────────────────────────────────────
   //  所有 UI 邏輯在 main.js 載入後執行（DOM 已存在）

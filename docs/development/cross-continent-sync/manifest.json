@@ -136,6 +136,13 @@
   ],
   "contains": [
     {
+      "feature": "shared-adventure-asset-loader",
+      "builds": ["continent1", "dualSource"],
+      "file": "index.html",
+      "patterns": ["../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-1"],
+      "source": "Asset Loading Stability Integration Test 1"
+    },
+    {
       "feature": "fresh-start",
       "builds": [
         "continent1",
@@ -241,7 +248,6 @@
     {
       "feature": "canvas-cors-load",
       "builds": [
-        "dualSource",
         "rev5"
       ],
       "file": "main.js",
@@ -838,7 +844,7 @@
       "styles": [
         "style.css"
       ],
-      "expected": "adventure-v0.4.13-baseline-release-1"
+      "expected": "adventure-v0.4.13-asset-loading-stability-release-1"
     },
     {
       "build": "dualSource",
@@ -856,7 +862,7 @@
       "styles": [
         "style.css"
       ],
-      "expected": "adventure-v0.4.13-dual-baseline-release-1"
+      "expected": "adventure-v0.4.13-asset-loading-stability-release-1"
     },
     {
       "build": "dualSource",

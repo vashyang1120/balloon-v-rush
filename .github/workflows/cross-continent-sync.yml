@@ -6,6 +6,7 @@ on:
       - 'rpg-dual-continent-test/**'
       - 'minigames/**'
       - 'playtest-adventure-gameplay-polish-qa-rev5/**'
+      - 'assets/adventure/asset-loader.js'
       - 'assets/adventure/ui/items/item_treasure_chest_*.png'
       - 'assets/audio/sfx/item/balloon_dice_roll.mp3'
       - 'docs/development/cross-continent-sync/**'

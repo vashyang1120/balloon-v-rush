@@ -101,19 +101,48 @@
   function list(category) { return NOTES.filter(n => available(n) && (!category || n.category === category)); }
 
   // ── D. 閱讀器（沿用既有中央展示）────────────────────────────────────────────────
-  const imgState = {};   // imageKey → 'loading' | 'loaded' | 'failed'
-  function ensureImage(n) {
-    try {
-      if (typeof RPG_ASSETS !== 'undefined' && !RPG_ASSETS[n.imageKey]) RPG_ASSETS[n.imageKey] = n.image;
-      if (typeof rpgAssetState === 'function' && rpgAssetState(n.imageKey) === 'loaded') { imgState[n.imageKey] = 'loaded'; return 'loaded'; }
-    } catch (e) {}
-    if (imgState[n.imageKey] === 'loading' || imgState[n.imageKey] === 'failed') return imgState[n.imageKey];
-    imgState[n.imageKey] = 'loading';
-    const img = new Image();
-    img.onload = () => { imgState[n.imageKey] = 'loaded'; try { rpgImgs[n.imageKey] = img; } catch (e) {} };
-    img.onerror = () => { imgState[n.imageKey] = 'failed'; console.warn('[AdvNotes] 筆記圖片載入失敗', n.image); };
-    img.src = (typeof resolveAdventureAssetSrc === 'function') ? resolveAdventureAssetSrc(n.image) : n.image;
-    return 'loading';
+  const imageEntries = new Map();
+  const iconEntries = new Map();
+  function queueImage(entry, priority, retry = false) {
+    const record = getAssetRecord(entry);
+    if (retry) resetFailedAsset(record);
+    const previousPriority = record.priority ?? AdventureAssetLoader.Priority.BACKGROUND;
+    record.priority = Math.min(previousPriority, priority);
+    if (record.priority < previousPriority) AdventureAssetLoader.transport.reprioritize();
+    loadImageRecord(record);
+    return record;
+  }
+
+  function ensureImage(n, retry = false) {
+    return queueImage(imageEntries.get(n.id), AdventureAssetLoader.Priority.INTERFACE, retry).status;
+  }
+
+  function registerImages() {
+    const manifest = getAssetManifest();
+    manifest.adventureNotes = list().flatMap(n => {
+      RPG_ASSETS[n.imageKey] ||= n.image;
+      const entry = {
+        path: n.image, type: 'image', label: 'rpg:' + n.imageKey,
+        apply: image => { rpgImgs[n.imageKey] = image; rpgImgStatus[n.imageKey] = 'ok'; },
+        fail: () => { rpgImgStatus[n.imageKey] = 'error'; },
+      };
+      imageEntries.set(n.id, entry);
+      const icon = PICKUP_ICONS[n.pickupIcon];
+      if (!icon) return [entry];
+      const iconEntry = { path: icon.path, type: 'image', label: 'note-icon:' + n.pickupIcon };
+      iconEntries.set(n.pickupIcon, iconEntry);
+      return [entry, iconEntry];
+    });
+    wrap('loadLevel', original => function () {
+      const result = original.apply(this, arguments);
+      const { SCENE, BACKGROUND } = AdventureAssetLoader.Priority;
+      for (const n of list().filter(note => note.stageId === stageId())) {
+        queueImage(imageEntries.get(n.id), BACKGROUND, true);
+        const icon = iconEntries.get(n.pickupIcon);
+        if (icon) queueImage(icon, SCENE, true);
+      }
+      return result;
+    });
   }
   function sceneFor(n) {
     return {
@@ -157,19 +186,20 @@
     const n = byId(id), o = opts || {};
     if (!available(n) || !(o.force || has(id))) return false;   // 未取得的筆記不能打開
     if (typeof rpgOpen !== 'function' || (typeof rpgIsActive === 'function' && rpgIsActive())) return false;
-    ensureImage(n);
+    ensureImage(n, !o.assetRequested);
     const ok = rpgOpen(sceneFor(n), { ui: !!o.ui });
     if (ok) { reading = n.id; decorate(); }
     return ok;
   }
   // 圖片還在載入時，等一下再開（最多 3 秒；之後照既有規則顯示文字版）
   function readWhenReady(id, opts, done) {
-    const n = byId(id); if (!n) return;
+    const n = byId(id); if (!available(n) || !(opts?.force || has(id))) return;
+    ensureImage(n, true);
     const started = Date.now();
     const tick = () => {
       const st = ensureImage(n);
       if (st === 'loading' && Date.now() - started < 3000) { setTimeout(tick, 120); return; }
-      const ok = read(id, opts);
+      const ok = read(id, { ...opts, assetRequested: true });
       if (done) done(ok);
     };
     tick();
@@ -260,12 +290,9 @@
   }
 
   // ── E. 關卡拾取（金色燈泡）──────────────────────────────────────────────────────
-  const pickupImgs = {};
   function pickupImg(key) {
-    const d = PICKUP_ICONS[key]; if (!d) return null;
-    if (!pickupImgs[key]) { const im = new Image(); im.src = (typeof resolveAdventureAssetSrc === 'function') ? resolveAdventureAssetSrc(d.path) : d.path; pickupImgs[key] = im; }
-    const im = pickupImgs[key];
-    return im.complete && im.naturalWidth ? im : null;
+    const entry = iconEntries.get(key);
+    return entry ? getAssetRecord(entry).img : null;
   }
   let run = { stage: null, told: {}, pending: null, pendingAt: 0 };
   function stageId() { try { return advCurrentStageId(); } catch (e) { return null; } }
@@ -290,7 +317,7 @@
       }
       if (!collect(n.id, 'pickup')) return;
       run.told[n.id] = true;
-      ensureImage(n);
+      ensureImage(n, true);
       try { sfxPlay('secretDiscovered'); } catch (e) {}
       try { showHint('💡 獲得冒險知識筆記：' + n.name + '！已收進小V之家的「冒險筆記」', 260); } catch (e) {}
       run.pending = n.id; run.pendingAt = Date.now();
@@ -301,7 +328,7 @@
       const n = byId(run.pending);
       const st = ensureImage(n);
       if (st !== 'loading' || Date.now() - run.pendingAt > 3000) {
-        if (read(n.id, { ui: false })) run.pending = null;
+        if (read(n.id, { ui: false, assetRequested: true })) run.pending = null;
       }
     }
   }
@@ -344,8 +371,7 @@
     }
     injectEntry(); bindHome();
     syncFromInventory();
-    // 筆記圖片提早預載（只載入本大陸可用的筆記）
-    NOTES.filter(available).forEach(n => { if (n.pickup) { ensureImage(n); pickupImg(n.pickupIcon); } });
+    registerImages();
   }
 
   const api = {

@@ -31,7 +31,8 @@ async function boot(browser) {
   await page.goto(origin + '/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=start');
   await page.waitForFunction(() => assetBootReady, undefined, { timeout: 90000 });
   await page.locator('#btn-start-gate-go').click();   // a real click: unlocks audio like a player tap
-  await page.waitForFunction(() => gameState === 'playing' && debugC34().ready, undefined, { timeout: 90000 });
+  await page.waitForFunction(() => !assetGateActive && c34Is('3-4') && gameState === 'playing' && debugC34().ready,
+    undefined, { timeout: 90000 });
   await page.evaluate(() => { if (rpgActive) rpgClose('skipped'); window.__wrapSfx(); });
   await page.waitForTimeout(1500);
   return { page, context, errors };

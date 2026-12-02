@@ -99,3 +99,9 @@
 - 共用方式是「同一個實體檔案」，不是複本；manifest `adventure-notes-single-source` 禁止任何一邊改用自己的複本。
 - 兩個 `main.js` 都沒有修改；模組只包裝既有全域函式（與 `chapter3-dog-water.js` 相同的做法）。F-03（大規模共用模組重構）仍未批准，本功能不擴大範圍。
 - 新增筆記：只改 `NOTES` 資料＋美術＋拾取位置（見 `docs/development/adventure-notes/KNOWLEDGE-NOTE-ART-SPEC.md`）。
+
+## 素材載入穩定性 Release 1
+
+第一大陸正式入口與雙大陸開發入口均先載入 `assets/adventure/asset-loader.js`，再載入各自的 `main.js`。共用下載併發、傳輸停滯計時、逐檔重試、429 退避與版本快取。導風四圖齊備才判定正式美術完整。版本及靜態快取鍵為 `adventure-v0.4.13-asset-loading-stability-release-1`。
+
+PM 驗收基準為 PR #51 的 `1d77224e937fab6601c8ceac95a72060489d6aea`。第一大陸正式入口維持既有身份與存檔命名空間，雙大陸仍為開發入口。3-5 與冒險筆記各由其工程分支接收此基準。
