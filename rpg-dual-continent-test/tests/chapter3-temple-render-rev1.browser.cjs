@@ -141,7 +141,7 @@ for(const mobile of [false,true]){
       await page.goto(root+'3-5');
       const go=page.locator('#btn-start-gate-go');
       if(mobile)await go.tap();else await go.click();
-      await page.waitForFunction(()=>window.revisionRender);
+      await page.waitForFunction(()=>window.revisionRender&&document.querySelector('.c35-active'));
       const device=mobile?'touch':'keyboard';
       await page.evaluate(()=>{
         rpgSetMode('off');

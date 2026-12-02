@@ -25,14 +25,14 @@
           rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it3'
+          src: 'chapter3-temple.js?v=chapter3-temple-it3-rev1'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
         el.onload = resolve;
         el.onerror = reject;
         document.head.append(el);
-      }))).catch(error => {
+      }))).then(() => window.c35TempleMediaReady).catch(error => {
         files.forEach(el => el.remove());
         loading = null;
         throw error;
