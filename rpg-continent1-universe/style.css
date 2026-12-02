@@ -4084,3 +4084,18 @@ img.wpn-icon { width: 1.15em; height: 1.15em; object-fit: contain; vertical-alig
 }
 
 .adv-currency-icon { width: 1.15em; height: 1.15em; object-fit: contain; vertical-align: -0.2em; }
+
+#adventure-asset-status {
+  position: fixed;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 110;
+  background: #241938ec;
+  color: #fff;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: 12px/1.4 system-ui, sans-serif;
+}
+#adventure-asset-status[data-state="complete"] { display: none; }
+#adventure-asset-status button { color: #251937; background: #ffe69d; border-radius: 4px; }
