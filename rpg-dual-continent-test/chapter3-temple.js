@@ -1267,9 +1267,24 @@ function syncTorchAudio(playing){
     }
   }
   const strength=Math.min(1,Math.max(0,(360-distance)/270));
-  sfxLoop('c35Torch',strength>0);
-  const loop=SFX.loops.c35Torch;
-  if(loop)loop.g.gain.setTargetAtTime(sfxVol('c35Torch')*strength*strength,SFX.ctx.currentTime,.075);
+  const key='c35Torch';
+  let loop=SFX.loops[key];
+  if(!playing||(!strength&&(!loop||loop.g.gain.value<.002))){
+    sfxLoop(key,false);
+    return;
+  }
+  if(!loop){
+    const scales=SFX.loopGainMul??={};
+    scales[key]=.001; // start near silence to avoid a loud first frame at the edge
+    sfxLoop(key,true);
+    delete scales[key];
+    loop=SFX.loops[key];
+  }
+  if(loop){
+    const gain=loop.g.gain;
+    const target=sfxVol(key)*strength*strength;
+    gain.setTargetAtTime(target,SFX.ctx.currentTime,.075);
+  }
 }
 function wallTorch(x,y,side,frameOffset){
   const art=img.temple_torch;
