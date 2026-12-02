@@ -1,6 +1,7 @@
 #c35-ui #c35-hint{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);background:#222938ed;border:1px solid #c8a36d;border-radius:12px;padding:8px 14px;font-size:clamp(11px,1.6vw,17px);white-space:nowrap;pointer-events:none}
 #c35-ui #c35-hint{bottom:13%;max-width:56%;white-space:normal;text-align:center;padding:4px 8px}
 #c35-ui #c35-equipment{position:absolute;z-index:4;right:2%;bottom:20%;width:max-content;max-width:96%;max-height:76%;overflow:auto;background:#16233be8;border:1px solid #a6c8f6;border-radius:12px;padding:5px;display:flex;flex-direction:column;color:#fff}
+#c35-ui #c35-equipment.c35-equipment-touch{right:16%;max-width:82%}
 #c35-ui #c35-equipment header{display:flex;justify-content:space-between;align-items:center;padding:0 4px;font-size:clamp(11px,2vw,17px)}
 #c35-ui #c35-equipment header button{padding:0 8px;font-size:18px}
 #c35-ui #c35-cards{min-height:0;flex:1;--gear-size:clamp(52px,10.8cqw,122px);--gear-gap:6px}

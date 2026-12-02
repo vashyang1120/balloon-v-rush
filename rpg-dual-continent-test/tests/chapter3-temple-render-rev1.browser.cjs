@@ -186,7 +186,8 @@ for(const mobile of [false,true]){
       assert.ok(Math.abs(last.width-last.height)<=2);
       if(mobile){
         const controls=await page.locator('#btn-switch-weapon').boundingBox();
-        assert.ok(bounds.y+bounds.height<controls.y, 'equipment cards leave the switch control uncovered');
+        assert.ok(bounds.y+bounds.height<controls.y || bounds.x+bounds.width<controls.x,
+          'equipment cards leave the switch control uncovered');
       }
       await snap(page,'equipment-cards-'+device);
       await page.keyboard.press('Escape');

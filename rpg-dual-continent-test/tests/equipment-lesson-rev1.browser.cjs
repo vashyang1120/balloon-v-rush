@@ -63,8 +63,16 @@ for (const scenario of [
           await page.keyboard.up('Tab');
           return;
         }
-        const control = await page.locator('#rpg-overlay .rpg-btnfocus').boundingBox();
-        assert.ok(control && control.width > 0);
+        const focus = page.locator('#rpg-overlay .rpg-btnfocus.equipment-lesson-focus');
+        await focus.waitFor({state:'visible'});
+        await page.waitForFunction(() => {
+          const target = document.querySelector('#rpg-overlay .rpg-btnfocus.equipment-lesson-focus');
+          if (!target) return false;
+          const {x,y,width,height}=target.getBoundingClientRect();
+          return target.contains(document.elementFromPoint(x+width/2,y+height/2));
+        });
+        const control=await focus.boundingBox();
+        assert.ok(control && control.width>0);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: control.x + control.width / 2, y: control.y + control.height / 2 }] });
         if (delay) await page.waitForTimeout(delay);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -100,7 +108,7 @@ for (const scenario of [
       assert.equal(await current(), 'open');
       await snap('hold');
       await switchPress(540);
-      await page.waitForFunction(() => adventureEquipmentKeyboard.lessonStep()?.event === 'pick');
+      await waitStep('pick');
       await snap('pick');
       const cards = page.locator('#adventure-equipment-cards');
       await page.evaluate(() => window.dispatchEvent(new Event('blur')));

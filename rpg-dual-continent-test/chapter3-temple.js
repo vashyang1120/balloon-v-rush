@@ -445,6 +445,7 @@ function openEquipment(fromKeyboard=false){
     }
     cards.append(card);
   }
+  $('equipment').classList.toggle('c35-equipment-touch',isTouchPlayDevice()||lastInputTouch);
   $('equipment').classList.remove('hidden');
   if(fromKeyboard)(cards.querySelector('.adv-gear-card.active .adv-gear-pick')||cards.querySelector('.adv-gear-pick'))?.focus();
 }

@@ -89,8 +89,8 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
       const meter=document.getElementById('c35-chargeMeter');
       return !meter.classList.contains('hidden') && parseFloat(meter.querySelector('.chargeMark').style.bottom)>47;
     });
-    await snap('desktop-gas-hud');
     await page.keyboard.up('z');
+    await snap('desktop-gas-hud');
     await page.waitForFunction(()=>c2EventSeen('c35-charge-tutorial'),undefined,{timeout:3500});
     await page.keyboard.down('ArrowRight');
     await scene('c35:vendor-first',[

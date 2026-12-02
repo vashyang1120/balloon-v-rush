@@ -32,8 +32,10 @@
     .adv-gear-pick kbd{position:absolute;top:3px;right:4px;font-size:.72em;color:#d7ebff}
     .adv-gear-card.lesson-target{position:relative;border-color:#ffe494;box-shadow:0 0 10px #ffdc55}
     .adv-gear-card.lesson-target::before{content:"▼";position:absolute;top:-1em;left:46%;color:#fff185;pointer-events:none;text-shadow:0 0 7px #db8b12}
+    .adv-gear-panel.touch-layout{right:16%}
     .adv-gear-panel.lesson-select{z-index:9610}
     .adv-gear-panel.lesson-select .adv-gear-card:not(.lesson-target){opacity:.62}
+    #btn-switch-weapon,#rpg-overlay .rpg-btnfocus.equipment-lesson-focus{touch-action:none}
     #rpg-overlay .rpg-btnfocus.equipment-lesson-focus{pointer-events:auto;cursor:pointer}
   `;
   document.head.append(style);
@@ -192,6 +194,7 @@
     }
     if (!cards.children.length) return;
     cards.classList.toggle('lesson-select', !!step);
+    cards.classList.toggle('touch-layout',rpgIsTouchControlsShown());
     cards.hidden = false;
     if (step?.event === 'open') lessonEvent('open');
   }
@@ -365,6 +368,16 @@
     pointerLessonRelease = context.release;
   }, true);
   let pointerLessonRelease;
+  for (const type of ['touchstart','touchend','click']) {
+    wrapper.addEventListener(type, event => {
+      if (!event.target.closest?.('.rpg-btnfocus.equipment-lesson-focus')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, {capture:true,passive:false});
+  }
+  wrapper.addEventListener('contextmenu', event => {
+    if (event.target.closest?.('#btn-switch-weapon, .rpg-btnfocus.equipment-lesson-focus')) event.preventDefault();
+  });
   wrapper.addEventListener('pointerup', event => {
     if (!pointerLessonRelease || pointer !== event.pointerId) return;
     const release = pointerLessonRelease;

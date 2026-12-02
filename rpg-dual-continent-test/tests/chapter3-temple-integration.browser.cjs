@@ -104,8 +104,8 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     const attack = await page.locator('#btn-attack').boundingBox();
     await cdp.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:attack.x+attack.width/2, y:attack.y+attack.height/2 }] });
     await page.waitForFunction(() => parseFloat(document.querySelector('#c35-chargeMeter .chargeMark').style.bottom)>47);
-    await snap(page,'mobile-practice-inflation');
     await cdp.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+    await snap(page,'mobile-practice-inflation');
     await page.waitForFunction(()=>c2EventSeen('c35-charge-tutorial'));
     await page.evaluate(() => { rpgClose('reset'); if (isDiscoveryItemModalOpen()) closeDiscoveryItemModal(); });
     await page.evaluate(() => templeQA.location(2080));
@@ -237,6 +237,7 @@ test('3-4 requires a planned dog and settles exactly once at the temple portal',
       SFX.log.length = 0;
       player.x = FINISH_X - player.w + 1;
       player.y = C34_LAY.y(C34_LAY.bank.h) - player.h;
+      player.invincible = 0;
       cameraX = Math.min(LEVEL_LENGTH-CANVAS_W,FINISH_X-590);
       c34.camY = c34CamTarget(true);
       state.atEntrance = player.x;
