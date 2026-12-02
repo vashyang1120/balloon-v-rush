@@ -61,6 +61,14 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     await finish('c35:discovery-H');
     await scene('c35:inflation',Array(7).fill('star_spirit_normal'));
     await snap('desktop-inflation-tutorial');
+    await next();
+    await page.waitForFunction(()=>adventureEquipmentKeyboard.lessonStep()?.gear==='tankH');
+    await next();
+    assert.equal(await page.evaluate(()=>rpgPageIdx),1);
+    await snap('desktop-tutorial-waiting-tank');
+    await page.keyboard.press('Digit4');
+    await page.waitForFunction(()=>rpgActive?.pages[rpgPageIdx]?.focusHud);
+    await snap('desktop-tutorial-gas-gauge');
     for(let i=0;i<20&&!(await page.getByRole('button',{name:'開始練習'}).isVisible());i++)await next();
     await page.getByRole('button',{name:'開始練習'}).click({force:true});
     await page.keyboard.press('Digit4');
@@ -81,7 +89,7 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     await page.locator('#c35-shop').waitFor();
     await snap('desktop-vendor');
     assert.equal(await page.locator('#c35-shop button').filter({hasText:'已滿'}).count()>=1,true);
-    await page.getByRole('button',{name:'返回探索'}).click();
+    await page.getByRole('button',{name:/返回探索/}).click();
     await page.keyboard.press('e');
     await scene('c35:vendor-return',['c35Merchant']);
     assert.deepEqual(errors,[]);
@@ -146,6 +154,7 @@ test('vertical vent lifts an umbrella user with Z held and restores Fall after r
     await page.keyboard.down('z');
     await page.waitForFunction(()=>c2UmbInVerticalVent()&&player.c2Block&&c2UmbArtKey()==='block',undefined,{timeout:5000});
     const first=await page.evaluate(()=>player.y);
+    await page.waitForFunction(()=>Math.abs(c2HoverBobY())>.1);
     await page.waitForFunction(y=>player.y<y-2,first,{timeout:5000});
     await page.keyboard.up('z');
     await page.waitForFunction(()=>c2UmbInVerticalVent()&&!player.c2Block&&c2UmbArtKey()==='fall',undefined,{timeout:5000});

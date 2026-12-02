@@ -607,6 +607,19 @@
       "assets": [
         "assets/adventure/keyboard-weapon-switch.js"
       ]
+    },
+    {
+      "feature": "adventure-equipment-lesson",
+      "file": "main.js",
+      "builds": [
+        "continent1",
+        "dualSource"
+      ],
+      "patterns": [
+        "rpg011_equipment_controls",
+        "adventureEquipmentKeyboard.hammerLesson",
+        "if (page.equipmentStep) return"
+      ]
     }
   ],
   "forbidden": [
@@ -736,7 +749,6 @@
       "scripts": [
         "main.js",
         "chapter3-umbrella-diversion.js",
-        "chapter3-water-runtime.js",
         "chapter3-treasure-dice.js",
         "chapter3-treasure-interaction.js",
         "umbrella-purchase-guide.js",
@@ -785,7 +797,6 @@
       "scripts": [
         "chapter3-dog-water.js",
         "chapter3-umbrella-diversion.js",
-        "chapter3-water-runtime.js",
         "chapter3-treasure-dice.js",
         "chapter3-treasure-interaction.js",
         "umbrella-purchase-guide.js",
@@ -802,17 +813,21 @@
       "scripts": [
         "main.js",
         "qa-test-tool.js",
-        "chapter3-temple-entry.js"
+        "chapter3-temple-entry.js",
+        "chapter3-hero-water.js",
+        "chapter3-water-runtime.js",
+        "../assets/adventure/keyboard-weapon-switch.js"
       ],
-      "expected": "chapter3-temple-it2"
+      "expected": "chapter3-temple-it2-rev1"
     },
     {
       "build": "continent1",
       "file": "index.html",
       "scripts": [
-        "main.js"
+        "main.js",
+        "../assets/adventure/keyboard-weapon-switch.js"
       ],
-      "expected": "chapter3-temple-it2"
+      "expected": "chapter3-temple-it2-rev1"
     }
   ],
   "secondContinentActive": "dualSource"

@@ -225,6 +225,9 @@ function c34DrawFall(f, cx) {
   const { canopy, streams } = c34.falls?.get(f.id) ?? c34ResolveFall(f);
   const top = c34FallTop(), end = c34FallBase(f);
   const splashScale = 0.047 * f.w / 36;
+  const wetPose = c34HeroWater.shower();
+  ctx.save();
+  if (wetPose?.fall === f.id || wetPose?.fall === f) ctx.globalAlpha *= .42;
   const columnLeft = x - f.w / 2, columnRight = x + f.w / 2;
   const openColumn = (left, right) => {
     if (right <= left) return;
@@ -248,13 +251,14 @@ function c34DrawFall(f, cx) {
         }));
       c34Art.guide(profile, cx, time);
     }
-    c34Art.at('03_waterfall_splash', time, x, canopy.outY, splashScale);
+    c34Art.at('03_waterfall_splash', time, canopy.x - cx, canopy.y, splashScale);
     for (const stream of streams) {
       if (!stream.fills) {
         c34Art.at('03_waterfall_splash', time, stream.x - cx, stream.y, splashScale * stream.width / (f.w * 1.05));
       }
     }
   } else openColumn(columnLeft, columnRight);
+  ctx.restore();
   if ((!canopy || (!canopy.overhead && canopy.width < f.w))) {
     c34Art.at('03_waterfall_splash', time, x, end, splashScale * (1 - (canopy?.width || 0) / f.w));
   }

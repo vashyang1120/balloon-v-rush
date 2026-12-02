@@ -44,7 +44,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 // ── 版本資訊 ──────────────────────────────────
 const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
-const GAME_BUILD_REVISION = 'Asset Loading Stability Release 1｜第二大陸開發基準';
+const GAME_BUILD_REVISION = 'Temple Integration Test 2 · Revision 1';
 const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 
@@ -15148,6 +15148,7 @@ function drawOverlay(text, color) {
 // v0.3.17-test-3：手機版短版版本標籤，避免和右上暫停/離開全螢幕按鈕重疊
 // 例：adventure-v0.3.17-scorpion-defeat-feedback-test-3 → v0.3.17 test-3
 function getShortVersionLabel() {
+  if (advDevMode()) return 'v0.4.13 · 神殿 Test 2 Rev 1';
   if (!GAME_VERSION) return '';
   const vMatch = GAME_VERSION.match(/v(\d+\.\d+\.\d+)/);
   const vPart  = vMatch ? 'v' + vMatch[1] : '';
@@ -19888,6 +19889,9 @@ function rpgBuildScene(id, extra) {
     // 狗狗陪伴次數用完、消氣 → 星靈一生只提醒一次（顯示模式「全部關閉」也會提醒）（事件 ID 沿用，保護舊觀看紀錄）
     'rpg010_dog_left': { title: '氣球小狗消氣了', policy: 'oncePerPlayer', saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.dogLeft.map(t => ({ sp: 'spirit', face: 'star_spirit_normal', text: t })) },
     // 1-2：真的做出氣球槌（一般教學，三段模式）
+    'rpg011_equipment_controls': { title: '做出氣球槌', modeControlled: true, requirePages: true, saveHistory: true,
+      left: null, right: 'star_spirit_normal',
+      pages: window.adventureEquipmentKeyboard.hammerLesson(rpgIsSeen('rpg011_hammer_crafted'), RPG_TEXT.hammerCrafted.slice(1)) },
     'rpg011_hammer_crafted': { title: '做出氣球槌', modeControlled: true, saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.hammerCrafted.map((t, i, a) => ({ sp: 'spirit', face: 'star_spirit_normal', text: t, focusHud: i === a.length - 1 })) },
     // 2-4：撿到金色油管環、變成王權劍之後（一般教學，三段模式）
     'rpg013_golden_ring': { title: '金色油管環', modeControlled: true, saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.goldenRing.map(t => ({ sp: 'spirit', face: 'star_spirit_normal', text: t })) },
@@ -19960,7 +19964,7 @@ const RPG_NOTE_DEFS = {
   dogTurns:      { title: '氣球小狗會消氣', summary: '氣球小狗會隨著冒險逐漸耗損、消氣。要留意陪伴次數，好好珍惜牠！', from: ['rpg010_dog_left'] },
   dogStart:      { title: '氣球小狗', summary: '你一開始就有一隻氣球小狗，可以帶牠一起冒險；有牠陪伴，每次通關都能恢復 0.5 點 HP，還能幫你發現隱藏的寶物。', from: ['rpg001_stage11_intro'] },
   hammerSwitch:  { title: '使用氣球槌', summary: '找到氣球槌秘笈、做出氣球槌後：電腦按 2，手機按換武器鍵（🔁），就能切換成槌子。', from: ['rpg007_recipe:basicHammer'] },
-  hammer:        { title: '氣球槌', summary: '氣球槌不只能攻擊，還可以把氣球蠍子打飛。', from: ['rpg011_hammer_crafted'] },
+  hammer:        { title: '氣球槌', summary: '氣球槌不只能攻擊，還可以把氣球蠍子打飛。', from: ['rpg011_hammer_crafted', 'rpg011_equipment_controls'] },
   royalSword:    { title: '王權劍', summary: '金色油管環的力量能讓氣球劍變成王權劍；其他氣球武器（例如氣球槌）沒有這種保護。', from: ['rpg013_golden_ring'] },
   popOrangeOil:  { title: '武器碰到橘子怪', summary: '橘子怪的橘子皮油會把氣球武器弄爆。', from: ['rpg003_weapon_pop:orangeOil'] },
   popSpike:      { title: '武器碰到尖刺', summary: '尖刺會把氣球武器刺破，武器一碰到就會爆掉。', from: ['rpg003_weapon_pop:spike'] }, // v0.3.70
@@ -20522,7 +20526,7 @@ function rpgShowPage(i) {
   nm.dataset.sp = p.sp;
   const next = ov.querySelector('.rpg-next');
   const options = ov.querySelector('.rpg-options');
-  next.hidden = !!p.options;
+  next.hidden = !!p.options || !!p.equipmentStep;
   next.textContent = (i >= scene.pages.length - 1) ? '結束 ▼' : '繼續 ▼';
   options.hidden = !p.options?.length;
   options.classList.toggle('rpg-options--choice', p.options?.length === 2);
@@ -20581,6 +20585,7 @@ function rpgHandleAction(act) {
     ov.querySelector('.rpg-box').classList.add('rpg-box--done');
     return;
   }
+  if (page.equipmentStep) return;
   if (rpgPageIdx < rpgActive.pages.length - 1) rpgShowPage(rpgPageIdx + 1);
   else rpgClose('finished');
 }
@@ -22875,8 +22880,8 @@ function h2RowHtml(o) {
     + (o.desc ? '<div class="h2-row-desc">' + o.desc + '</div>' : '') + (o.extra || '') + '</div>'
     + '<div class="h2-row-side">' + (o.side || '') + '</div></div>';
 }
-function h2CoinBar(withV) {
-  let html = '<div class="h2-coinbar"><span>' + h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (playerInventory.coins || 0) + '</span>';
+function h2CoinBar(withV, coins = playerInventory.coins) {
+  let html = '<div class="h2-coinbar"><span>' + h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (coins || 0) + '</span>';
   if (withV) { const w = ensurePlayerWallet(); html += '<span>' + h2Icon('vCoins', 'adv-currency-icon') + ' V 幣 ' + ((w && w.vCoins) || 0) + '</span>'; }
   return html + '</div>';
 }
@@ -22890,6 +22895,18 @@ function h2SupplyRowsHtml() {
     })).join('') + '</div>'
     + '<div class="h2-sub" style="margin-top:0.7em">補血不會超過生命上限；生命已滿時不會消耗道具。</div>';
 }
+function h2ShopRow({id,name,price,have,room,q,maxQty,poor,desc,iconHtml,fullLabel='已達攜帶上限'}) {
+  const total = price * q;
+  const qtyHtml = '<span class="h2-qty"><button type="button" data-h2-act="qty" data-key="' + id + '" data-d="1" aria-label="增加數量"' + (room <= 0 || q >= maxQty ? ' disabled' : '') + '>▲</button>'
+    + '<b>' + (room <= 0 ? 0 : q) + '</b><button type="button" data-h2-act="qty" data-key="' + id + '" data-d="-1" aria-label="減少數量"' + (room <= 0 || q <= 1 ? ' disabled' : '') + '>▼</button></span>';
+  const btn = room <= 0 ? '<button type="button" class="h2-pill h2-pill--green" disabled>' + h2Esc(fullLabel) + '</button>'
+    : '<button type="button" class="h2-pill h2-pill--green" data-h2-act="buy" data-key="' + id + '"' + (poor ? ' disabled' : '') + '>' + (poor ? '金幣不足' : '購買') + '</button>';
+  return h2RowHtml({iconHtml, badge:'<span class="h2-count' + (have <= 0 ? ' is-zero' : '') + '">' + have + '</span>',
+    name, price, full:room <= 0, attr:' data-shop-row="' + id + '"',
+    state:room <= 0 ? fullLabel : poor ? '金幣不足' : '', desc,
+    side:qtyHtml + '<span class="h2-price">合計 $' + (room <= 0 ? 0 : total) + '</span>' + btn});
+}
+
 function h2PanelBody(kind, tab) {
   const inv = playerInventory;
   if (kind === 'recipes') {
@@ -22952,14 +22969,8 @@ function h2PanelBody(kind, tab) {
     return h2CoinBar() + '<div class="h2-list">' + Object.values(SHOP_ITEMS).map(item => {
       const have = inv.items[item.id] || 0, room = Math.max(0, item.maxCarry - have);
       const q = h2ShopQty(item.id), total = item.priceCoins * q, poor = (inv.coins || 0) < total;
-      const qtyHtml = '<span class="h2-qty"><button type="button" data-h2-act="qty" data-key="' + item.id + '" data-d="1" aria-label="增加數量"' + (room <= 0 || q >= h2ShopRoom(item.id) ? ' disabled' : '') + '>▲</button>'
-        + '<b>' + (room <= 0 ? 0 : q) + '</b><button type="button" data-h2-act="qty" data-key="' + item.id + '" data-d="-1" aria-label="減少數量"' + (room <= 0 || q <= 1 ? ' disabled' : '') + '>▼</button></span>';
-      const btn = room <= 0 ? '<button type="button" class="h2-pill h2-pill--green" disabled>已達攜帶上限</button>'
-        : '<button type="button" class="h2-pill h2-pill--green" data-h2-act="buy" data-key="' + item.id + '"' + (poor ? ' disabled' : '') + '>' + (poor ? '金幣不足' : '購買') + '</button>';
-      return h2RowHtml({ iconHtml: h2Icon(item.id), badge: '<span class="h2-count' + (have <= 0 ? ' is-zero' : '') + '">' + have + '</span>', name: item.name, full: room <= 0, attr: ' data-shop-row="' + item.id + '"',
-        price: item.priceCoins, state: room <= 0 ? '已達攜帶上限' : poor ? '金幣不足' : '',
-        desc: h2Esc(item.description) + '<br>持有 ' + have + ' / 攜帶上限 ' + item.maxCarry,
-        side: qtyHtml + '<span class="h2-price">合計 $' + (room <= 0 ? 0 : total) + '</span>' + btn });
+      return h2ShopRow({id:item.id,name:item.name,price:item.priceCoins,have,room,q,maxQty:h2ShopRoom(item.id),poor,
+        desc:h2Esc(item.description) + '<br>持有 ' + have + ' / 攜帶上限 ' + item.maxCarry,iconHtml:h2Icon(item.id)});
     }).join('') + ((typeof v395ShopRowsHtml === 'function') ? v395ShopRowsHtml() : '') + '</div><div class="h2-sub" style="margin-top:0.7em">最多只能買到攜帶上限；冒險金幣只能用冒險中撿到的金幣，沒有儲值。</div>';
   }
   if (kind === 'challenge') {
@@ -23950,7 +23961,7 @@ function rpgBuildPopScene(id, extra) {
 function rpgHammerTutorialDue() {
   if (typeof adventureTestLoadoutActive !== 'undefined' && adventureTestLoadoutActive) return false;
   if (!(((playerInventory.craftedItems || {}).basicHammer || 0) > 0 || (equippedHammer && equippedHammer.id))) return false;
-  if (rpgIsSeen('rpg011_hammer_crafted')) return false;                    // 只在第一次做出氣球槌時教一次（之後再做不重播）
+  if (advCurrentStageId() !== '1-3' || rpgIsSeen('rpg011_equipment_controls')) return false;                    // 只在第一次做出氣球槌時教一次（之後再做不重播）
   if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive()) return false;
   return elapsedSec >= 0.8;
 }
@@ -23973,9 +23984,9 @@ function rpgSetHudFocus(on) {
 const HUD_WPN_SCALE = 1.4;
 const HUD_WPN_W = Math.round(206 * HUD_WPN_SCALE), HUD_WPN_H = Math.round(50 * HUD_WPN_SCALE), HUD_WPN_Y = 46, HUD_DOG_H = Math.round(32 * HUD_WPN_SCALE);
 const hudFx = { slot: null, id: null, dur: null, dog: null, t: 0, kind: '' };
-function drawWeaponDogHud(pad) {
-  const slot = activeSlot === 'hammer' ? 'hammer' : 'sword';
-  const it = slot === 'hammer' ? equippedHammer : equippedSword;
+function drawWeaponDogHud(pad, equipment) {
+  const slot = equipment?.id ?? (activeSlot === 'hammer' ? 'hammer' : 'sword');
+  const it = equipment ?? (slot === 'hammer' ? equippedHammer : equippedSword);
   const has = !!(it && it.id);
   const royal = has && slot === 'sword' && (typeof isRoyalSwordActive === 'function') && isRoyalSwordActive();
   const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
@@ -24011,23 +24022,33 @@ function drawWeaponDogHud(pad) {
     ctx.fillStyle = royal ? 'rgba(255,214,90,0.28)' : 'rgba(255,255,255,0.16)';
     ctx.beginPath(); ctx.arc(icX, icy, icR, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = royal ? 'rgba(255,224,120,0.9)' : 'rgba(255,255,255,0.35)'; ctx.stroke();
-    const img = (typeof weaponHudImg === 'function') ? weaponHudImg(royal ? 'royalSword' : it.id) : null;
+    const img = equipment?.image ?? weaponHudImg(royal ? 'royalSword' : it.id);
     const isz = icR * 2 - 2;
-    if (img) { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, icX - isz / 2, icy - isz / 2, isz, isz); ctx.restore(); }
+    if (img) { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; const fit = equipment ? Math.min(isz / img.naturalWidth, isz / img.naturalHeight) : 0; const iw = fit ? img.naturalWidth * fit : isz, ih = fit ? img.naturalHeight * fit : isz; ctx.drawImage(img, icX - iw / 2, icy - ih / 2, iw, ih); ctx.restore(); }
     else { ctx.font = Math.round(30 * K) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(slot === 'hammer' ? '🔨' : royal ? '👑' : '⚔️', icX, icy + 1); }
     const stock = ((playerInventory.craftedItems || {})[it.id]) || 0;
-    const name = royal ? '橙煌王權劍' : (slot === 'hammer' ? '氣球槌' : '氣球劍') + (stock > 1 && !weaponIsTestLoadout(slot) ? ' ×' + stock : '');
+    const name = equipment?.name ?? (royal ? '橙煌王權劍' : (slot === 'hammer' ? '氣球槌' : '氣球劍') + (stock > 1 && !weaponIsTestLoadout(slot) ? ' ×' + stock : ''));
     const tx = icX + icR + 10, ty = y + H * 0.33;
     ctx.textAlign = 'left'; ctx.font = '900 ' + Math.round(17 * K) + 'px sans-serif';
     ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.fillStyle = royal ? '#fff2b8' : '#ffffff';
-    ctx.strokeText(name, tx, ty); ctx.fillText(name, tx, ty);
+    const nameWidth = equipment ? W * 0.48 : W;
+    ctx.strokeText(name, tx, ty, nameWidth); ctx.fillText(name, tx, ty, nameWidth);
     const frac = royal ? 1 : (it.maxDur > 0 ? Math.max(0, Math.min(1, it.currentDur / it.maxDur)) : 0);
     const dcol = royal ? '#ffd23f' : frac > 0.5 ? '#6ff0b0' : frac > 0.25 ? '#ffd166' : '#ff7b7b';
-    const durTxt = royal ? '∞' : it.currentDur + '/' + it.maxDur;
+    const durTxt = equipment?.quantity ?? (royal ? '∞' : it.currentDur + '/' + it.maxDur);
     ctx.textAlign = 'right'; ctx.font = (royal ? '900 ' + Math.round(26 * K) + 'px sans-serif' : 'bold ' + Math.round(18 * K) + 'px monospace');
     ctx.strokeText(durTxt, x + W - 12, ty + (royal ? 1 : 0)); ctx.fillStyle = dcol; ctx.fillText(durTxt, x + W - 12, ty + (royal ? 1 : 0));
     // 耐用度條（王權劍：金色滿條＋流動光澤＝無限耐用）
-    const bx = tx, bw = x + W - 12 - tx, bh = Math.round(9 * K), by = y + H * 0.66 - bh / 2;
+    let bx = tx;
+    if (equipment?.gauge) {
+      const gy = y + H * 0.69, r = 7;
+      ctx.fillStyle = '#f2ead3'; ctx.beginPath(); ctx.arc(bx + r, gy, r, 0, Math.PI * 2); ctx.fill();
+      const angle = (frac * 1.5 + .75) * Math.PI;
+      ctx.strokeStyle = '#263451'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(bx+r, gy); ctx.lineTo(bx+r+Math.cos(angle)*5, gy+Math.sin(angle)*5); ctx.stroke();
+      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#e7dbff'; ctx.fillText(equipment.gauge, x + W - 12, gy);
+      bx += 19;
+    }
+    const bw = x + W - 12 - bx - (equipment?.gauge ? 57 : 0), bh = Math.round(9 * K), by = y + H * 0.66 - bh / 2;
     ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
     if (frac > 0) {
       if (royal) { const gg = ctx.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, '#ffb300'); gg.addColorStop(0.5, '#ffe680'); gg.addColorStop(1, '#ffb300'); ctx.fillStyle = gg; }
@@ -24247,8 +24268,8 @@ function advIntroPlay(done) {
       try { if (!rpgActive && advIntroShouldPlay()) { advIntroRunInLevel(); return; } } catch (e) {}
     }
     try {
-      if (gameState === 'playing' && !rpgActive && !rpgWasShownThisAttempt('rpg011_hammer_crafted') && rpgHammerTutorialDue())
-        rpgRequest('rpg011_hammer_crafted', () => gameState === 'playing' || gameState === 'paused');
+      if (gameState === 'playing' && !rpgActive && !rpgWasShownThisAttempt('rpg011_equipment_controls') && rpgHammerTutorialDue())
+        rpgRequest('rpg011_equipment_controls', () => gameState === 'playing' || gameState === 'paused');
     } catch (e) {}
     return o.apply(this, arguments);
   });
@@ -25493,14 +25514,13 @@ function c2DemoStep() {
 // ── ⑪ 風口浮空的小幅上下飄（只影響畫面；碰撞、地面判定、平台、鏡頭都用真正的位置）──
 const C2_HOVER = { ampPx: 3, periodSteps: 96, blend: 0.08 };   // 上下約 ±3px（共 6px 以內）、一次約 1.6 秒
 function c2HoverStep() {
-  const w = player.windInfo;
-  const hovering = !!w && !player.onGround && Math.abs(player.vy) < 2.5 && w.h <= WIND_TUNING.hoverJumpBand;
+  const hovering = c2UmbInVerticalVent();
   player.c2Hover = hovering;
   c2Run.hoverK += ((hovering ? 1 : 0) - c2Run.hoverK) * C2_HOVER.blend;     // 進出風口時漸入漸出，不會突然跳一下
   if (c2Run.hoverK < 0.002) c2Run.hoverK = 0;
 }
 function c2HoverBobY() {
-  if (!c2Run || !c2IsWindStage() || c2Run.hoverK <= 0) return 0;
+  if (!c2Run || (!c2IsWindStage() && !c34Is()) || c2Run.hoverK <= 0) return 0;
   return Math.sin((frameCount || 0) * Math.PI * 2 / C2_HOVER.periodSteps) * C2_HOVER.ampPx * c2Run.hoverK;
 }
 
@@ -25793,10 +25813,10 @@ function c2ResetEvents31() {
   // 每一步更新的最後：尖刺坑 → 浮空 → 示範 → 倒樹 → 秘笈前進限制
   wrapFn('update', o => function () {
     const r = o.apply(this, arguments);
+    if (c2Run && gameState === 'playing' && (c2IsWindStage() || c34Is())) c2HoverStep();
     if (c2Run && gameState === 'playing' && c2IsWindStage()) {
       try { c2PitHazardStep(); } catch (e) { console.warn('[3-1] pit', e); }
       if (gameState === 'playing') {
-        try { c2HoverStep(); } catch (e) {}
         try { c2DemoStep(); } catch (e) { console.warn('[3-1] demo', e); }
         try { c2TreeStep(); } catch (e) { console.warn('[3-1] tree', e); }
         try { c2GateStep(); } catch (e) {}
@@ -26263,7 +26283,7 @@ function c2UmbArtReady(k) { const im = umbImgs[k]; return !!(im && im.naturalWid
 var c2Umb = { runStep: 0, lastKey: null };
 function c2UmbInVerticalVent() {
   return !player.onGround && !(typeof wd !== 'undefined' && wdActive() && (wd.inFlow > 0 || (wd.attempt && Math.abs(wd.wdVx) > 0.02))) &&
-    windVents.some(vent => vent.enabled && vent.dir === 'up' && c2UmbWindLiftAt(vent, player) > 0);
+    windVents.some(vent => vent.enabled && vent.dir === 'up' && (umbEquipped() ? c2UmbWindLiftAt(vent, player) : windLiftAt(vent, player)) > 0);
 }
 function c2UmbArtKey() {
   if (player.popScare > 0 || player.invincible > 0) return 'hurt';
@@ -26682,7 +26702,7 @@ function c2CompleteField() {
   // HUD：拿雨傘時顯示雨傘
   wrapFn('drawWeaponDogHud', o => function () {
     try { c2RefreshToolButton(); } catch (e) {}
-    if (activeSlot === 'umbrella' && equippedUmbrella.id) return drawUmbrellaHud(o, arguments);
+    if (!arguments[1] && activeSlot === 'umbrella' && equippedUmbrella.id) return drawUmbrellaHud(o, arguments);
     return o.apply(this, arguments);
   });
   // 雨傘時，武器 HUD 圖示查詢（balloonUmbrella → 正式道具圖）

@@ -5,12 +5,15 @@ if(typeof ADV_WORKSPACE==='undefined'||!ADV_WORKSPACE)return;
 const wrapper=document.getElementById('game-wrapper');
 const ui=document.createElement('section');
 ui.id='c35-ui';ui.hidden=true;
-ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack"><i class="chargeMark"></i></div><div class="chargeLabels"><span data-band="burst">爆裂線</span><span data-band="over">過量</span><span data-band="good">大小剛好</span><span data-band="small">太小</span></div></div><div id="c35-gearStatus"></div><div id="c35-hint"></div><aside id="c35-equipment" class="hidden" aria-label="選擇裝備"><header>裝備 <button id="c35-closeEquip" aria-label="關閉裝備">×</button></header><div id="c35-cards"></div></aside><button id="c35-interact" class="ctrl-btn switch-btn" type="button" hidden>互動</button>';
+ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack"><i class="chargeMark"></i></div><div class="chargeLabels"><span data-band="burst">爆裂線</span><span data-band="over">過量</span><span data-band="good">大小剛好</span><span data-band="small">太小</span></div></div><output id="c35-gearStatus" class="c35-visually-hidden"></output><div id="c35-hint"></div><aside id="c35-equipment" class="hidden" aria-label="選擇裝備"><header>裝備 <button id="c35-closeEquip" aria-label="關閉裝備">×</button></header><div id="c35-cards" class="adv-gear-grid"></div></aside><button id="c35-interact" class="ctrl-btn switch-btn" type="button" hidden>互動</button>';
 wrapper.append(ui);
 let active=false;
 let chargePractice=false;
 let wellTravel;
 let tutorialTank, tutorialShown;
+let finishedBalloon;
+const controls=window.adventureEquipmentKeyboard;
+const qaDebug=new URLSearchParams(location.search).get('templedebug')==='1'&&advDevMode();
 const templeState = () => c2Flow().temple ??= {};
 const RECOVERY_MS=13500;
 const media=window.c35TempleMedia||{};
@@ -146,7 +149,11 @@ const ASSETS={
   "dungeon_bg": "chapter3-temple-assets/dungeon_bg.webp",
   "chapter3_temple_bg_near": "chapter3-temple-assets/chapter3_temple_bg_near.webp",
   "hero_float": "chapter3-temple-assets/hero_float.webp",
-  "hero_jump": "chapter3-temple-assets/hero_jump.webp",
+  "hero_fall": getAssetSourceCandidates('assets/adventure/hero/hero_fall.png')[0].url,
+  "ball_H": "chapter3-temple-assets/balloon-H.webp",
+  "ball_He": "chapter3-temple-assets/balloon-He.webp",
+  "ball_U": "chapter3-temple-assets/balloon-U.webp",
+  "sandstone": "chapter3-temple-assets/sandstone-floor.webp",
   "chapter3_temple_bg_mid": "chapter3-temple-assets/chapter3_temple_bg_mid.webp"
 }; 
 Object.assign(ASSETS,{
@@ -159,7 +166,7 @@ Object.assign(ASSETS,{
 });
 const img={};
 for(const [key,src] of Object.entries(ASSETS)){
-  if(!src.startsWith('data:image')&&!/\.(png|webp|jpe?g)$/i.test(src))continue;
+  if(!src.startsWith('data:image')&&!/\.(png|webp|jpe?g)(?:[?#]|$)/i.test(src))continue;
   const image=new Image();
   img[key]=image;
   image.src=src;
@@ -231,22 +238,44 @@ function beginInflate(){
   sfxLoop(inflationSound,true);
 }
 function finishInflate(outOfGas=false){
+  if(!inflating)return;
   inflating=false;
   sfxLoop(inflationSound,false);
   if(!chargePractice)persistTemple();
   if(chargePractice&&charge>=GOOD_MIN&&charge<=GOOD_MAX){
     chargePractice=false;
     tutorialTank=null;
+    delete templeState().tutorialTank;
+    finishedBalloon={...inflateOutlet(),type:inflateGas,age:0,size:charge/FULL_CHARGE};
     c2EventMark('c35-charge-tutorial');notify('練習成功！下一顆會使用背包的圓氣球和氣量');return;
   }
-  if(charge>=BURST_CHARGE){sound('pop');notify('氣球爆掉了，已用的氣無法回收');return}
+  if(charge>=BURST_CHARGE){inflatePop();notify('氣球爆掉了，已用的氣無法回收');return}
   if(charge<GOOD_MIN){notify(outOfGas?'氣瓶已空，這顆氣球太小，無法浮空':'氣球太小，無法浮空');return}
-  if(charge>GOOD_MAX){sound('pop');notify('過量，氣球破裂');return}
-  stock[inflateGas]++;
-  sizes[inflateGas].push(charge/FULL_CHARGE);
+  if(charge>GOOD_MAX){inflatePop();notify('過量，氣球破裂');return}
+  const size=charge/FULL_CHARGE;
+  finishedBalloon={...inflateOutlet(),type:inflateGas,age:0,size};
+  templeState().pendingBalloon={type:inflateGas,size};
   persistTemple();
-  sound('golden_pipe_ring_get');
-  notify('大小剛好！獲得一顆氣球');
+}
+function collectInflatedBalloon(announce=false){
+  const saved=templeState(),balloon=saved.pendingBalloon;
+  if(!balloon)return;
+  delete saved.pendingBalloon;
+  sizes[balloon.type].push(balloon.size);
+  stock[balloon.type]=sizes[balloon.type].length;
+  persistTemple();
+  if(announce){
+    sound('golden_pipe_ring_get');
+    notify('大小剛好！獲得一顆氣球');
+  }
+}
+function inflateOutlet(){
+  return {x:p.x+p.face*38,y:p.y-55};
+}
+function inflatePop(){
+  const outlet=inflateOutlet();
+  burstX=outlet.x;burstY=outlet.y-20;burstType='';burst=26;
+  sound('pop');
 }
 function cancelInflation(){
   if(!inflating)return;
@@ -271,9 +300,9 @@ function gaugeMarkup(k){
 }
 let gear='sword', selectedCount={}, flightCount=0, fireSeen, actionFlash=0, vendorConfronted=false, gearHold, actionKey;
 const EQUIPMENT=[
-  ['sword','氣球劍','🗡️','砍'],['hammer','氣球槌','🔨','敲'],['umbrella','雨傘','☂️','撐'],
-  ['tankH','氫氣瓶','▣','充氣','H'],['tankHe','氦氣瓶','▣','充氣','He'],
-  ['ballH','氫氣球','🔴','浮','H'],['ballHe','氦氣球','🔵','浮','He'],['ballU','攤販空飄氣球','🎈','浮','U']
+  ['sword','氣球劍','basicSword','砍'],['hammer','氣球槌','basicHammer','敲'],['umbrella','氣球雨傘','balloonUmbrella','撐'],
+  ['tankH','氫氣瓶','tank_H','充氣','H'],['tankHe','氦氣瓶','tank_He','充氣','He'],
+  ['ballH','氫氣球 H₂','ball_H','浮','H'],['ballHe','氦氣球 He','ball_He','浮','He'],['ballU','攤販空飄氣球','ball_U','浮','U']
 ];
 function gearList(){
   return EQUIPMENT.filter(([id,,,,k])=>{
@@ -287,14 +316,19 @@ function gearList(){
 function currentGear(){return gearList().find(item=>item[0]===gear)||gearList()[0]||['none','未裝備','','使用']}
 function countFor(k){return Math.min(stock[k],selectedCount[k]??stock[k])}
 function capacity(k,n){return sizes[k].slice(0,n).reduce((total,size)=>total+size,0)}
+function waitingForTank(){
+  return tutorialTank&&rpgActive?.id==='c35:inflation'&&controls.lessonStep()?.event==='cycle';
+}
+function gearSource(art){return ASSETS[art]||controls.iconSource(art)}
 function selectGear(id){
   gear=id;
   chargePractice=Boolean(tutorialTank&&id==='tank'+tutorialTank);
   gas=currentGear()[4]||'';
+  if(waitingForTank())controls.lessonEvent('cycle',id);
 }
 function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&hp>0&&!flash&&!attached&&!inflating&&!actionKey}
 function nextGear(){
-  if(!canSwitch())return;
+  if(!canSwitch()&&!waitingForTank())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
   if(list.length)selectGear(list[(index+1)%list.length][0]);
 }
@@ -308,20 +342,9 @@ function openEquipment(fromKeyboard=false){
   mode='equipment';keys={};pressed={};
   const cards=$('cards');cards.replaceChildren();
   for(const [id,name,icon,,k] of gearList()){
-    const card=document.createElement('div');
-    card.className='gearCard'+(currentGear()[0]===id?' active':'');
-    const pick=document.createElement('button');pick.className='pickGear';
-    if(id.startsWith('tank')&&ASSETS['tank_'+k]){
-      const art=document.createElement('img');art.className='gearIcon';art.alt='';art.src=ASSETS['tank_'+k];pick.append(art);
-    }else{const art=document.createElement('span');art.textContent=icon;art.setAttribute('aria-hidden','true');pick.append(art)}
-    const label=document.createElement('span');label.textContent=name;pick.append(label);
     const slot=EQUIPMENT.findIndex(item=>item[0]===id)+1;
-    const shortcut=document.createElement('kbd');
-    shortcut.className='gearShortcut';shortcut.textContent=slot;
-    shortcut.setAttribute('aria-hidden','true');pick.append(shortcut);
-    pick.setAttribute('aria-keyshortcuts',String(slot));
-    pick.onclick=()=>{selectGear(id);closeEquipment()};
-    card.append(pick);
+    const card=controls.buildCard({id,label:name,src:gearSource(icon),slot,selected:currentGear()[0]===id,
+      onPick:()=>{selectGear(id);closeEquipment()}});
     if(id.startsWith('ball')){
       const count=document.createElement('div');count.className='count';
       const output=document.createElement('output');
@@ -340,9 +363,10 @@ function openEquipment(fromKeyboard=false){
     cards.append(card);
   }
   $('equipment').classList.remove('hidden');
-  if(fromKeyboard)(cards.querySelector('.gearCard.active .pickGear')||cards.querySelector('.pickGear'))?.focus();
+  if(fromKeyboard)(cards.querySelector('.adv-gear-card.active .adv-gear-pick')||cards.querySelector('.adv-gear-pick'))?.focus();
 }
 function pressEquip(fromKeyboard=false){
+  if(waitingForTank()){gearHold=setTimeout(()=>{gearHold=null},420);return}
   if(!canSwitch()||gearHold)return;
   gearHold=setTimeout(()=>{gearHold=null;openEquipment(fromKeyboard===true)},420);
 }
@@ -374,6 +398,7 @@ function pressAction(){
   pressed[actionKey]=true;keys[actionKey]=true;
 }
 function releaseAction(){
+  if(inflating&&actionKey==='inflate')finishInflate();
   sfxLoop(inflationSound,false);
   if(actionKey)keys[actionKey]=false;
   actionKey=null;
@@ -485,29 +510,26 @@ function drawWellTravel(){
   const y=wellTravel.position;
   const center=W/2;
   rect(0,0,W,H,'#231513');
-  const tile=img.well_wall;
-  const tileHeight=assetReady(tile)?Math.round(WELL_COLUMN_WIDTH*tile.height/tile.width):260;
   const cap=img.well_cap;
   if(assetReady(cap)){
     const width=WELL_COLUMN_WIDTH*1672/548;
     g.drawImage(cap,center-width/2,90-y,width,width*cap.height/cap.width);
   }
-  const capHeight=90+WELL_COLUMN_WIDTH*811/548;
-  for(let top=capHeight;top<WELL_DEPTH+H;top+=tileHeight){
-    if(top-y>H||top+tileHeight-y<0)continue;
-    if(assetReady(tile))g.drawImage(tile,center-WELL_COLUMN_WIDTH/2,top-y,WELL_COLUMN_WIDTH,tileHeight+1);
-  }
+  drawWellShaft(center,y,460+WELL_DEPTH-y);
+  drawWellTorches(center,WELL_DEPTH-y);
   const shade=g.createLinearGradient(0,0,0,H);
   shade.addColorStop(0,'rgba(18,11,20,'+Math.min(.56,y/WELL_DEPTH*.47)+')');
   shade.addColorStop(1,'rgba(18,11,20,'+Math.min(.65,.12+y/WELL_DEPTH*.48)+')');
   rect(0,0,W,H,shade);
   if(y>WELL_DEPTH-300){
-    const ground=460+WELL_DEPTH-y;
+    const ground=floor+WELL_DEPTH-y;
     stone(center-360,ground,720,80,true);
     for(let i=0;i<17;i++)ellipse(center-135+i*16,ground-8+(i%3)*4,24,12,i%2?'#bc8a3a':'#dfac55');
   }
-  sprite(wellTravel.direction>0?'hero_jump':'hero_float',center,300,109,1);
-  sprite('dog_idle',center-54,319,54,1);
+  const ending=Math.max(0,1-(WELL_DEPTH-y)/175);
+  const feet=300+(floor-300)*ending;
+  sprite(wellTravel.direction>0?'hero_fall':'hero_float',center,feet,109,1);
+  sprite('dog_idle',center-46,feet+19*(1-ending),54,1);
 }
 function injury(k){
   sizes[k].splice(0,flightCount);
@@ -628,10 +650,15 @@ addEventListener('keydown',e=>{
     return;
   }
   if(e.altKey||e.ctrlKey||e.metaKey)return;
+  if(waitingForTank()&&/^(Digit|Numpad)[1-8]$/.test(code)){
+    e.preventDefault();e.stopImmediatePropagation();
+    const item=EQUIPMENT[Number(code.at(-1))-1];
+    if(!e.repeat&&gearList().includes(item))selectGear(item[0]);
+    return;
+  }
   if(code==='Escape'&&!e.repeat){
     if(mode==='shop'){e.preventDefault();closeShop();e.stopImmediatePropagation()}
     else if(mode==='equipment'){e.preventDefault();closeEquipment();e.stopImmediatePropagation()}
-    else if(chargePractice&&mode==='play'){chargePractice=false;inflating=false;notify('已離開充氣練習');e.preventDefault();e.stopImmediatePropagation()}
     else return;
     return;
   }
@@ -673,8 +700,9 @@ addEventListener('pagehide',cancelTempleInput);
 window.adventureEquipmentKeyboard.registerStage({
   active:()=>active,
   context(){
+    if(waitingForTank())return {press:pressEquip,release:()=>releaseEquip(true)};
     if(wellTravel)return {};
-    if(mode==='shop')return {focus:'#c35-shop button,#c35-shop input'};
+    if(mode==='shop')return null;
     if(mode==='equipment')return {focus:'#c35-equipment button'};
     if(mode!=='play')return {};
     return canSwitch()?{press:()=>pressEquip(true),release:()=>releaseEquip(true)}:{};
@@ -706,21 +734,31 @@ function purchase(cost,apply){
   play();
   if(result)notify(result);
 }
-const shop=document.createElement('section');
+const shop=document.getElementById('h2-panel-wrap').cloneNode(true);
 shop.id='c35-shop';
-shop.className='h2-skin';
+shop.classList.add('h2-skin');
+for(const el of shop.querySelectorAll('[id]'))el.removeAttribute('id');
+shop.querySelector('.h2-panel').setAttribute('aria-label','神祕攤販');
+shop.querySelector('.h2-plank').textContent='神祕攤販';
+shop.querySelector('.h2-close').textContent='✕ 返回探索';
+shop.querySelector('.h2-tabs').remove();
 shop.hidden=true;
-shop.setAttribute('aria-label','神祕攤販');
 wrapper.append(shop);
+const shopBody=shop.querySelector('.h2-panel-body');
+const shopQuantity={};
+shop.addEventListener('click',event=>{
+  if(event.target===shop||event.target.closest('.h2-close'))closeShop();
+});
 function closeShop(){
   shop.hidden=true;
+  shop.classList.remove('is-open');
   if(mode==='shop')play();
 }
 function openShop(message=''){
   mode='shop';
   keys={};pressed={};
   const entries=[];
-  if(!vendorIncident)entries.push({name:'空飄氣球',price:5,pack:ESTIMATED_PACK,held:stock.U,room:Infinity,icon:h2Icon('roundBalloon'),
+  if(!vendorIncident)entries.push({name:'空飄氣球',price:5,pack:ESTIMATED_PACK,held:stock.U,room:Infinity,icon:'<img class="h2-ico" alt="" src="'+ASSETS.ball_U+'">',
     apply: n=>{sizes.U.push(...Array(n*ESTIMATED_PACK).fill(1));stock.U=sizes.U.length;}});
   entries.push({name:'圓氣球',price:2,pack:3,held:rounds,room:Math.max(0,Math.floor((v395Cap('roundBalloon')-playerInventory.roundBalloon)/3)),icon:h2Icon('roundBalloon'),
     apply:n=>{rounds+=n*3;playerInventory.roundBalloon+=n*3;}});
@@ -730,24 +768,33 @@ function openShop(message=''){
     if(!unlocked[kind])continue;
     entries.push({name:'補充 '+GAS_NAMES[kind],price,pack:3,held:Math.floor(tankGas[kind]/FULL_CHARGE),
       room:Math.ceil((TANK_MAX-tankGas[kind])/(FULL_CHARGE*3)),
-      icon:'<img alt="" src="'+ASSETS['tank_'+kind]+'">',apply:n=>{tankGas[kind]=Math.min(TANK_MAX,tankGas[kind]+FULL_CHARGE*3*n);}});
+      icon:'<img class="h2-ico" alt="" src="'+ASSETS['tank_'+kind]+'">',apply:n=>{tankGas[kind]=Math.min(TANK_MAX,tankGas[kind]+FULL_CHARGE*3*n);}});
   }
   const free=unlocked.He&&stock.He<13&&(rounds<13||tankGas.He<FULL_CHARGE*13);
-  shop.innerHTML='<header><strong>神祕攤販</strong><button class="h2-pill" type="button" data-close>返回探索</button></header>'+
-    '<div class="h2-coinbar"><span>'+h2Icon('coins','h2-coin-ico')+' 冒險金幣 '+coins+'</span></div>'+
-    '<p class="c35-shop-feedback" role="status">'+h2Esc(message)+'</p><div class="h2-list">'+entries.map((item,index)=>{
+  const scroll=shopBody.scrollTop;
+  shopBody.innerHTML=h2CoinBar(false,coins)+(message?'<p class="h2-sub" role="status">'+h2Esc(message)+'</p>':'')+
+    '<div class="h2-list">'+entries.map((item,index)=>{
       const max=Math.min(item.room,Math.floor(coins/item.price));
-      return h2RowHtml({name:item.name,desc:'每份 '+item.pack+' · 持有 '+item.held,price:item.price,iconHtml:item.icon,
-        side:'<input type="number" min="1" max="'+max+'" value="1" aria-label="'+h2Esc(item.name)+'購買份數" '+(max?'':'disabled')+'><button type="button" class="h2-pill h2-pill--green" data-buy="'+index+'" '+(max?'':'disabled')+'>'+(!item.room?'已滿':!max?'金幣不足':'購買')+'</button>'});
+      const q=Math.max(1,Math.min(max,shopQuantity[index]||1));
+      shopQuantity[index]=q;
+      return h2ShopRow({id:index,name:item.name,price:item.price,have:item.held,room:item.room,q,
+        maxQty:max,poor:max<q,iconHtml:item.icon,fullLabel:item.name==='回復體力'?'生命已滿':'已滿',
+        desc:'每份 '+item.pack+' · 持有 '+item.held});
     }).join('')+'</div>'+(free?'<button class="h2-pill" type="button" data-resupply>領取本關練習補給</button>':'');
-  shop.querySelector('[data-close]').onclick=closeShop;
-  for(const button of shop.querySelectorAll('[data-buy]')){
+  shopBody.scrollTop=scroll;
+  for(const button of shopBody.querySelectorAll('[data-h2-act]')){
     button.onclick=()=>{
-      const item=entries[Number(button.dataset.buy)];
-      const count=button.previousElementSibling;
-      const n=Math.max(1,Math.min(Number(count.max),Math.floor(Number(count.value)||1)));
+      const index=Number(button.dataset.key),item=entries[index];
+      if(button.dataset.h2Act==='qty'){
+        shopQuantity[index]+=Number(button.dataset.d);
+        openShop();
+        shopBody.querySelector('[data-key="'+index+'"][data-h2-act="qty"]:not(:disabled)')?.focus();
+        return;
+      }
+      const n=shopQuantity[index];
       if(n>item.room||n*item.price>coins)return;
       purchase(n*item.price,()=>{item.apply(n);return '購買成功'});
+      shopQuantity[index]=1;
       openShop('購買成功');
     };
   }
@@ -759,6 +806,7 @@ function openShop(message=''){
     openShop('已補充本關練習材料');
   };
   shop.hidden=false;
+  shop.classList.add('is-open');
 }
 const vendor=text=>({sp:'c35Merchant',face:'c35Merchant',text});
 function merchant(){
@@ -800,16 +848,18 @@ window.c35GasNoteDefinition=Object.freeze({...note});
 function cylinder(type){
   const first=!unlocked.H&&!unlocked.He;
   const owned=unlocked[type];
+  if(first&&!c2EventSeen('c35-charge-tutorial'))templeState().tutorialTank=type;
   unlocked[type]=true;
   tankGas[type]=TANK_MAX;
   persistTemple();
   if(owned){notify(GAS_NAMES[type]+' 已補滿');return}
   const pages=[rpgLine('surprised',type==='H'?'咦！找到了一個標著 H₂ 的氫氣瓶！':'咦！這次找到的是標著 He 的氦氣瓶！')];
-  if(first)pages.push(rpgLine('confused','可是..氣瓶可以怎麼用呢？'));
+  pages.push(first?rpgLine('confused','可是..氣瓶可以怎麼用呢？'):
+    rpgLine('confused','二種氣體有什麼不一樣呢...'));
   dialog('小V',pages,[],'discovery-'+type,()=>{
     play();
     if(!c2EventSeen('c35-charge-tutorial')&&rpgGetMode()!=='off'){
-      tutorialTank=type;tutorialShown=false;
+      tutorialTank=templeState().tutorialTank||type;tutorialShown=false;
     }
   });
 }
@@ -818,14 +868,14 @@ function teachInflation(){
   const spirit=(text,focus={})=>({sp:'spirit',face:'star_spirit_normal',text,...focus});
   dialog('星靈',[
     spirit('小V！有了氣瓶，你就可以製作會飄起來的氣球囉！'),
-    spirit('先用裝備切換鍵，切換到剛剛找到的氣瓶吧！',{focusSwitchBtn:true}),
+    spirit('先用裝備切換鍵，切換到剛剛找到的氣瓶吧！',{focusSwitchBtn:true,equipmentStep:{event:'cycle',gear:'tank'+type}}),
     spirit('右上角的氣壓計，可以讓你知道氣瓶裡還剩下多少氣體。',{focusHud:true}),
     spirit('顯示的氣球數量只是估計值喔！實際能充幾顆，還要看你充的氣球有多大。'),
     spirit('氣球充得太小，就飛不起來，會直接作廢'),
     spirit('充得太大，氣球可是會爆掉的！'),
     spirit('按住充氣鍵，等指針進入綠色區域時再放開。我們一起來試試看吧！',{focusUseBtn:true})
-  ],[['開始練習',()=>{play();notify('先切換到氣瓶，在指標進入綠區時放開充氣鍵')}]],
-    'inflation',()=>{tutorialTank=null;play()},true);
+  ],[['開始練習',()=>{play();notify('按住充氣鍵，指標進入綠區時放開')}]],
+    'inflation',play);
 }
 function lose(reason){
   sound('player_hurt');
@@ -880,6 +930,10 @@ function update(){
   }
   if(hitTimer>0)hitTimer--;
   if(burst>0)burst--;
+  if(finishedBalloon&&++finishedBalloon.age>=38){
+    finishedBalloon=null;
+    collectInflatedBalloon(true);
+  }
   if(inflating){updateInflate();pressed={};return}
   if(actionFlash>0)actionFlash--;
   if(swordVisual>0)swordVisual--;
@@ -949,7 +1003,7 @@ function update(){
       if(!fireCheckpoint&&p.x>=FIRE_RETRY&&p.x<FIRE_START&&p.ground){
         fireCheckpoint=true;
         checkpoint={x:FIRE_RETRY,y:floor};
-        notify('已到火把區前的重試點');
+        if(qaDebug)notify('已到火把區前的重試點');
       }
       heatCheck(oldY,oldX);
       if(mode!=='play'||scene!=='under')return;
@@ -1016,6 +1070,14 @@ function sprite(k,x,y,h,face=1){let i=img[k];if(!i||!i.complete||!i.naturalWidth
 function layer(k,s){let i=img[k];if(!i||!i.complete||!i.naturalWidth)return;let w=960,h=540,x=-(cam*s)%w;g.drawImage(i,x,0,w,h);g.drawImage(i,x+w,0,w,h)}
 function assetReady(image){return image?.complete&&image.naturalWidth>0}
 function stone(x,y,w,h,under){
+  const sandstone=img.sandstone;
+  if(!under&&assetReady(sandstone)&&h>0){
+    const width=300,height=width*sandstone.naturalHeight/sandstone.naturalWidth;
+    g.save();g.beginPath();g.rect(x,y-5,w,h+5);g.clip();
+    for(let col=0;col<w;col+=width)g.drawImage(sandstone,x+col,y-5,width,height);
+    g.restore();
+    return;
+  }
   const art=img.temple_approved;
   if(under&&assetReady(art)&&h>0){
     g.save();
@@ -1054,26 +1116,45 @@ if(assetReady(art)){
 }else{g.globalAlpha=.94;layer(img.dungeon_bg?'dungeon_bg':'chapter3_temple_bg_mid',.24)}
 g.restore();if(!img.dungeon_bg)for(let x=-(cam*.55)%240-240;x<1100;x+=240){rect(x+10,0,220,460,'#2a2e3b55');g.strokeStyle='#8d76504d';g.lineWidth=10;g.beginPath();g.moveTo(x+30,410);g.lineTo(x+30,180);g.quadraticCurveTo(x+120,62,x+210,180);g.lineTo(x+210,410);g.stroke();rect(x+20,410,30,40,'#61503b');rect(x+199,410,30,40,'#61503b');}if(!img.dungeon_bg)for(let x=-(cam*.35)%100-100;x<1050;x+=100)for(let y=15;y<520;y+=52){line(x+(y%2)*20,y,x+100,y,'#85704b24');line(x,y,x,y+52,'#80735520')}let fog=g.createLinearGradient(0,420,0,540);fog.addColorStop(0,'#131f2900');fog.addColorStop(1,'#111622bb');rect(0,420,960,120,fog)}
 function coin(x,y){let bob=Math.sin(t*.08+x*.03)*3;ellipse(x,y+bob,10,12,'#a96920');ellipse(x-1,y+bob-1,8,10,'#ffce67');ellipse(x-1,y+bob-1,5,7,'#e7a73f');txt('V',x-1,y+bob+4,11,'#fff0b2')}
-function balloon(x,y,color){line(x,y+21,x-3,y+50,'#d5c6a7',1.3);let gr=g.createRadialGradient(x-5,y-8,2,x,y,23);gr.addColorStop(0,'#fff4e1');gr.addColorStop(.22,color);gr.addColorStop(1,'#66394a');ellipse(x,y,18,23,gr);ellipse(x-7,y-9,4,6,'#ffffff88');g.fillStyle=color;g.beginPath();g.moveTo(x,y+20);g.lineTo(x-4,y+27);g.lineTo(x+4,y+27);g.fill()}
-function tank(x,y,type){if(img['tank_'+type]){sprite('tank_'+type,x,y+5,59);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
+function balloon(x,y,color,tether=true){if(tether)line(x,y+21,x-3,y+50,'#d5c6a7',1.3);let gr=g.createRadialGradient(x-5,y-8,2,x,y,23);gr.addColorStop(0,'#fff4e1');gr.addColorStop(.22,color);gr.addColorStop(1,'#66394a');ellipse(x,y,18,23,gr);ellipse(x-7,y-9,4,6,'#ffffff88');g.fillStyle=color;g.beginPath();g.moveTo(x,y+20);g.lineTo(x-4,y+27);g.lineTo(x+4,y+27);g.fill()}
+function tank(x,y,type,face){if(assetReady(img['tank_'+type])){sprite('tank_'+type,x,y,59,face);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
+function drawInflationBalloon(x,y,type,scale){
+  g.save();
+  g.translate(x,y);
+  g.scale(scale,scale);
+  balloon(0,-27,type==='H'?'#de786c':'#77bce1',false);
+  g.restore();
+}
 function stall(x,y){ // illustrated merchant and striped fabric canopy
 let gx=x-85;rect(gx,y-135,170,139,'#3e2926');rect(gx+6,y-126,158,125,'#69513d');for(let j=0;j<5;j++)rect(gx+j*34,y-159,34,28,j%2?'#9d453e':'#d7a85c');g.fillStyle='#e1b76f';g.beginPath();g.moveTo(gx-9,y-159);g.lineTo(gx+85,y-193);g.lineTo(gx+179,y-159);g.closePath();g.fill();line(gx-9,y-159,gx+179,y-159,'#9f6635',3);for(let j=0;j<5;j++)ellipse(gx+17+j*34,y-132,17,6,j%2?'#a24d45':'#e9c181');for(let q=0;q<(vendorIncident?0:3);q++)balloon(x+58+q*15,y-188-q*8,['#bc5d79','#6fa8c8','#d6aa56'][q]); // merchant with layered robe and headwrap
 g.fillStyle='#60404a';g.beginPath();g.moveTo(x-43,y-65);g.quadraticCurveTo(x-35,y-108,x,y-110);g.quadraticCurveTo(x+36,y-107,x+43,y-65);g.fill();ellipse(x,y-111,23,28,'#c68c62');ellipse(x,y-131,29,18,'#d5bd90');g.fillStyle='#e3cc9d';g.beginPath();g.moveTo(x-29,y-132);g.quadraticCurveTo(x-1,y-159,x+29,y-132);g.lineTo(x+23,y-118);g.quadraticCurveTo(x,y-136,x-26,y-119);g.fill();ellipse(x-8,y-111,2.8,3.5,'#302c32');ellipse(x+9,y-111,2.8,3.5,'#302c32');g.beginPath();g.moveTo(x-14,y-102);g.quadraticCurveTo(x,y-87,x+14,y-102);g.quadraticCurveTo(x,y-115,x-14,y-102);g.fillStyle='#553a35';g.fill();line(x-24,y-78,x-10,y-63,'#ddb780',4);line(x+24,y-78,x+10,y-63,'#ddb780',4);if(img.merchant){rect(gx+6,y-126,158,125,'#69513d');g.save();if(vendorIncident){g.filter='hue-rotate(34deg)';g.translate(x,y-35);g.rotate(-.09);g.translate(-x,35-y)}sprite('merchant',x,y-35,180,1);g.restore()}stone(gx-5,y-60,180,64,true);rect(gx+10,y-43,150,29,'#4d3831');txt(vendorIncident?'一般補給':'旅人補給',x,y-23,17,'#e9c881');}
 function door(x,y){let gr=g.createRadialGradient(x,y-70,15,x,y-70,88);gr.addColorStop(0,'#dbae7750');gr.addColorStop(1,'#dbae7700');rect(x-100,y-180,200,200,gr);g.fillStyle='#b39262';g.beginPath();g.moveTo(x-48,y);g.lineTo(x-48,y-105);g.quadraticCurveTo(x,y-170,x+48,y-105);g.lineTo(x+48,y);g.fill();g.fillStyle='#1a2735';g.beginPath();g.moveTo(x-37,y);g.lineTo(x-37,y-100);g.quadraticCurveTo(x,y-150,x+37,y-100);g.lineTo(x+37,y);g.fill();txt('神殿深處',x,y-153,15)}
+function drawWellShaft(center,offset,bottom){
+  const tile=img.well_wall;
+  if(!assetReady(tile))return;
+  const height=Math.round(WELL_COLUMN_WIDTH*tile.naturalHeight/tile.naturalWidth);
+  const first=90+WELL_COLUMN_WIDTH*811/548;
+  g.save();
+  g.beginPath();g.rect(center-WELL_COLUMN_WIDTH/2,0,WELL_COLUMN_WIDTH,bottom);g.clip();
+  for(let y=first-offset;y<Math.min(H,bottom);y+=height){
+    if(y+height>=0)g.drawImage(tile,center-WELL_COLUMN_WIDTH/2,y,WELL_COLUMN_WIDTH,height+1);
+  }
+  g.restore();
+}
+function drawWellTorches(center,offset=0){
+  for(const {level,side} of WELL_HEAT){
+    // The flame center aligns with the bottom of the bundle at its heat crossing.
+    const y=level-82+offset;
+    wallTorch(center+side*(WELL_COLUMN_WIDTH/2-10),y,-side);
+  }
+}
 function drawUndergroundProps(){
-// Well shaft and a generous straw landing cushion; background stone and usable raised platforms.
-let shaft=g.createLinearGradient(START-110,0,START+110,0);shaft.addColorStop(0,'#302e31');shaft.addColorStop(.5,'#99896f44');shaft.addColorStop(1,'#302e31');rect(START-115,0,230,410,shaft);
-for(let j=0;j<8;j++){line(START-115,j*48,START-90,j*48,'#ba98654d',2);line(START+90,j*48,START+115,j*48,'#ba98654d',2)}
+drawWellShaft(START,WELL_DEPTH,floor);
+g.save();g.fillStyle='#170f1890';g.fillRect(START-WELL_COLUMN_WIDTH/2,0,WELL_COLUMN_WIDTH,floor);g.restore();
+drawWellTorches(START);
 ellipse(START,470,112,10,'#271e19');ellipse(START,457,105,19,'#95713e');ellipse(START-21,448,74,20,'#c4a45d');ellipse(START+36,450,62,17,'#b99753');
 for(let j=0;j<135;j++){let x=START-98+(j*49%196),y=438+j*17%29;line(x,y,x+8+(j*31%16),y-5+(j%9),'#'+(j%3===0?'e7c681':j%3===1?'b3975a':'d5af67'),1.5)}
 for(let a of [{x:560,y:470,w:100},{x:1210,y:470,w:94},{x:2180,y:470,w:90}]){stone(a.x,a.y-25,a.w,25,true);stone(a.x+12,a.y-50,a.w-24,25,true);stone(a.x+24,a.y-76,a.w-48,26,true)}
-for(const {level,side} of WELL_HEAT){
-  const y=level-94;
-  wallTorch(START+side*100,y,-side);
-  const reds=g.createLinearGradient(START-105,0,START+105,0);
-  reds.addColorStop(0,'#ffac3839');reds.addColorStop(.5,'#ffcf4d22');reds.addColorStop(1,'#ffac3839');
-  rect(START-105,y-44,210,27,reds);
-}
 txt('古井回程・井底按住浮空',START,425,14);
 txt('← 探索舊墓室',START-240,408,17);txt('探索地下神殿 →',START+250,408,17);
 for(let r of [{x:FIRE_START,w:710},{x:3910,w:780}]){stone(r.x,0,r.w,ceiling(r.x),true);rect(r.x,ceiling(r.x)-5,r.w,5,'#b28852')}for(let f of flames){rect(f.x-11,f.y+22,22,5,'#42372e');line(f.x,f.y+20,f.x,f.y+48,'#73573b',5)}
@@ -1111,7 +1192,7 @@ for(const a of items){
     finally{bringBalloonDog=oldDog;dogNoseLevel=oldLevel;dogNoseGlow=oldGlow}
   }
 }
-drawAdventureItemIcon('goalFlag',END+ADVENTURE_ITEM_ICON.goalFlagOffsetX,470+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,1);txt('安全落腳點',3720,449,13);txt('火把區重試點',FIRE_RETRY,443,14);
+drawAdventureItemIcon('goalFlag',END+ADVENTURE_ITEM_ICON.goalFlagOffsetX,470+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,1);txt('安全落腳點',3720,449,13);if(qaDebug)txt('火把區重試點',FIRE_RETRY,443,14);
 for(const {x,height} of WALLS){
   stone(x,floor-height,WALL_WIDTH,height,true);
   rect(x+WALL_WIDTH-6,floor-height+5,6,height-5,"#59391f55");
@@ -1145,7 +1226,7 @@ if(attached){
 if(inflating||attached){
   sprite(inflating?'hero_inflate':'hero_float',p.x,p.y,109,p.face);
 }else if(currentGear()[0].startsWith('tank')&&p.ground&&!p.run){
-  sprite('hero_idle',p.x,p.y,109,p.face);
+  withNativePose(()=>{const slot=activeSlot;activeSlot='none';try{drawPlayer(0)}finally{activeSlot=slot}});
 }else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
 if(isDogArtReady()){
   const priorMode=dogArtModeLock;
@@ -1156,13 +1237,20 @@ if(isDogArtReady()){
   sprite(p.run&&p.ground?'dog_run_0'+(1+Math.floor(t/9)%4):'dog_idle',dog.x,dog.y,54,dog.face);
 }
 g.filter='none';
-if(!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*39,p.y-3,gas);
-if(inflating){let k=inflateGas; tank(p.x+p.face*39,p.y-3,k);let f=charge/FULL_CHARGE;g.save();g.translate(p.x+p.face*21+(charge>=44?Math.sin(t*2)*4:0),p.y-47);g.scale(.22+.78*f,.22+.78*f);balloon(0,-15,k==='H'?'#de786c':'#77bce1');g.restore();txt(charge>GOOD_MAX?'過量！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
+if(!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
+if(inflating){let k=inflateGas;const outlet=inflateOutlet();tank(p.x+p.face*42,p.y,k,p.face);drawInflationBalloon(outlet.x,outlet.y,k,.22+.78*charge/FULL_CHARGE);txt(charge>GOOD_MAX?'過量！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}
+if(finishedBalloon){
+  const {x,y,type,age,size}=finishedBalloon;
+  g.save();g.globalAlpha=Math.min(1,(38-age)/12);
+  drawInflationBalloon(x+Math.sin(age*.17)*3,y-age*.95,type,size);
+  g.restore();
+}
+if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
 const [id,label,,action,k]=currentGear();
-const gearText=label+(id.startsWith('ball')?' · 使用 '+countFor(k)+' / '+stock[k]+' 顆':'');
-const gearMarkup=id.startsWith('tank')?'<img class="c35-hud-tank" alt="" src="'+ASSETS['tank_'+k]+'"><span>'+gearText+' '+gaugeMarkup(k)+'</span>':gearText;
-$('gearStatus').hidden=['sword','hammer','umbrella'].includes(id);
-if($('gearStatus').innerHTML!==gearMarkup)$('gearStatus').innerHTML=gearMarkup;
+const status=$('gearStatus');
+const gearText=id.startsWith('tank')?label+' · '+Math.round(tankGas[k]/TANK_MAX*100)+'% · 約 '+Math.floor(tankGas[k]/FULL_CHARGE)+' 顆':
+  id.startsWith('ball')?label+' · 使用 '+countFor(k)+' / '+stock[k]+' 顆':label;
+if(status.textContent!==gearText)status.textContent=gearText;
 meter.classList.toggle('hidden',!inflating||mode!=='play');
 if(inflating)marker.style.bottom=(charge/BURST_CHARGE*100)+'%';
 document.getElementById('btn-attack').textContent=action;
@@ -1200,6 +1288,7 @@ function begin(fresh=false){
   currentLevelIndex=LEVELS.indexOf(stage);
   rpgOnAttemptStart();
   reset();play();
+  finishedBalloon=null;
   collectedCoins.clear();
   const saved=templeState();
   for(const item of items)item.found=false;
@@ -1207,8 +1296,10 @@ function begin(fresh=false){
   tankGas={...tankGas,...saved.tankGas};
   sizes={...sizes,...structuredClone(saved.sizes||{})};
   stock=Object.fromEntries(Object.entries(sizes).map(([key,value])=>[key,value.length]));
+  collectInflatedBalloon();
   vendorIncident=Boolean(saved.accidents?.U);
-  tutorialTank=null;tutorialShown=false;
+  tutorialTank=c2EventSeen('c35-charge-tutorial')||rpgGetMode()==='off'?null:saved.tutorialTank;
+  tutorialShown=false;
   bringBalloonDog=bringBalloonDog||fresh;
   if(fresh&&advDevMode()){ applyAdventureTestLoadout(); c34DevUmbrella(); initEquippedUmbrella(); }
   chargePractice=false;swordVisual=0;hammerVisual=0;
@@ -1229,6 +1320,7 @@ function begin(fresh=false){
 
 function leave(){
   if(!active)return;
+  collectInflatedBalloon();
   dismissRecovery();
   active=false;
   closeShop();
@@ -1307,13 +1399,21 @@ function withNativePose(render){
     hammerAnimTimer:hammerVisual,popScare:0};
   const prior=Object.fromEntries(Object.keys(pose).map(k=>[k,player[k]]));
   const priorSlot=activeSlot;
-  if(['sword','hammer','umbrella'].includes(gear))activeSlot=gear;
+  const selected=currentGear()[0];
+  if(['sword','hammer','umbrella'].includes(selected))activeSlot=selected;
+  else activeSlot='none';
   Object.assign(player,pose);
   try{return render()}finally{Object.assign(player,prior);activeSlot=priorSlot}
 }
 native('drawWeaponDogHud',base=>function(){
   if(!active)return base.apply(this,arguments);
-  if(['sword','hammer','umbrella'].includes(gear))return withNativePose(()=>base.apply(this,arguments));
+  const [id,name,art,,k]=currentGear();
+  if(!k)return withNativePose(()=>base.apply(this,arguments));
+  const isTank=id.startsWith('tank'), current=isTank?tankGas[k]:countFor(k), max=isTank?TANK_MAX:stock[k];
+  return base(arguments[0],{id,name,currentDur:current,maxDur:max,
+    image:assetReady(img[art])?img[art]:null,
+    quantity:isTank?Math.round(current/max*100)+'%':current+'/'+max,
+    gauge:isTank?'約 '+Math.floor(current/FULL_CHARGE)+' 顆':null});
 });
 native('sfxSyncFrame',base=>function(){
   if(!active)return base.apply(this,arguments);

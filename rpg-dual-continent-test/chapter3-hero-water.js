@@ -40,7 +40,7 @@ const c34HeroWater = (() => {
       : frameAt(art.loop, (elapsed - introMs) % loopMs);
     if (!frame.files.every(file => images.has(file))) return null;
     const factor = scale();
-    const feet = player.y + player.h + c34Art.landPose().footOffset;
+    const feet = player.y + player.h;
     // Intro entry follows the first nontransparent row. The rest uses the shared entry reference.
     const seam = feet + (Math.max(frame.entry, art.entry[1]) - art.feet[1]) * factor;
     return { fall, frame, feet, factor, seam, mirror: mirror && frame.mirror };

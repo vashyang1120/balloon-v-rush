@@ -35,7 +35,7 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
           tank(type, value) { unlocked[type]=true; tankGas[type]=value; },
           chargeAt(amount) {
             selectGear('tankH');chargePractice=false;
-            beginInflate();charge=amount;finishInflate();
+            beginInflate();charge=amount;finishInflate();collectInflatedBalloon();
           },
           spendLocalCoin() {
             const item=items.find(item=>item.x===125);
@@ -86,24 +86,33 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     assert.equal(teaching, true);
     await snap(page, 'mobile-gas-tutorial');
     for (let i = 0; i < 25 && (await state()).mode !== 'play'; i++) {
-      await dismiss();
+      if(await page.evaluate(()=>adventureEquipmentKeyboard.lessonStep()?.event==='cycle')){
+        await page.locator('#rpg-overlay .rpg-btnfocus').tap();
+      }else await dismiss();
       await page.waitForTimeout(60);
     }
     assert.equal((await state()).tankGas.H > 0, true);
+    assert.equal((await state()).mode, 'play');
+    const cdp = await context.newCDPSession(page);
+    const attack = await page.locator('#btn-attack').boundingBox();
+    await cdp.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:attack.x+attack.width/2, y:attack.y+attack.height/2 }] });
+    await page.waitForFunction(() => parseFloat(document.querySelector('#c35-chargeMeter .chargeMark').style.bottom)>47);
+    await snap(page,'mobile-practice-inflation');
+    await cdp.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+    await page.waitForFunction(()=>c2EventSeen('c35-charge-tutorial'));
     await page.evaluate(() => { rpgClose('reset'); if (isDiscoveryItemModalOpen()) closeDiscoveryItemModal(); });
     await page.evaluate(() => templeQA.location(2080));
     await page.waitForFunction(() => rpgActive?.id === 'c35:vendor-first');
     await page.evaluate(() => rpgClose('finished'));
     await page.locator('#c35-shop').waitFor();
-    await page.getByRole('button',{name:'返回探索'}).tap();
+    await page.getByRole('button',{name:/返回探索/}).tap();
     const interact=page.locator('#c35-interact');
     await interact.tap();
     await page.waitForFunction(() => rpgActive?.id === 'c35:vendor-return');
     assert.ok(!(await page.locator('#c35-hint').innerText()).includes('（E）'));
     await page.evaluate(() => rpgClose('finished'));
-    await page.getByRole('button',{name:'返回探索'}).tap();
+    await page.getByRole('button',{name:/返回探索/}).tap();
     const control = await page.locator('#btn-switch-weapon').boundingBox();
-    const cdp = await context.newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:control.x+control.width/2, y:control.y+control.height/2 }] });
     await page.locator('#c35-equipment').waitFor();
     await cdp.send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });

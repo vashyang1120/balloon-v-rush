@@ -22,10 +22,10 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it2'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it2-rev1'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it2'
+          src: 'chapter3-temple.js?v=chapter3-temple-it2-rev1'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
@@ -91,9 +91,15 @@
     const x = FINISH_X - cx;
     const ground = C34_LAY.y(C34_LAY.bank.h);
     if (portalArt?.complete && portalArt.naturalWidth) {
-      const height = 170;
-      const width = height * portalArt.naturalWidth / portalArt.naturalHeight;
-      ctx.drawImage(portalArt, x - 34, ground - height, width, height);
+      // The approved arch has transparent rows above the roof and beneath the plinth.
+      const custom = Boolean(window.c35TempleMedia?.portal);
+      const top = custom ? 0 : 33;
+      const bottom = custom ? portalArt.naturalHeight : 557;
+      const height = 342;
+      const width = height * portalArt.naturalWidth / (bottom-top);
+      const doorAnchor = width * .42;
+      ctx.drawImage(portalArt,0,top,portalArt.naturalWidth,bottom-top,
+        x-doorAnchor,ground-height+2,width,height);
       return;
     }
     ctx.save();

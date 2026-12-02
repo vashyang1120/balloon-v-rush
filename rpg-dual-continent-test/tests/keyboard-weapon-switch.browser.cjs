@@ -108,14 +108,15 @@ for (const [name, entry] of [
     }
     await page.locator('#focus-before').focus();
     await page.keyboard.down('Tab');
-    assert.equal(await slot(page), 'hammer', JSON.stringify(await page.evaluate(() => ({
+    assert.equal(await slot(page), 'sword', JSON.stringify(await page.evaluate(() => ({
       gameState, rpg: rpgActive?.id, gate: assetGateActive, focus: document.hasFocus(), hp: player.hp,
       sword: equippedSword.id, hammer: equippedHammer.id, invincible: player.invincible, home: h2IsOpen()
     }))));
     await page.keyboard.down('Tab');
-    assert.equal(await slot(page), 'hammer');
+    assert.equal(await slot(page), 'sword');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'focus-before');
     await page.keyboard.up('Tab');
+    assert.equal(await slot(page), 'hammer');
     await page.keyboard.press('Digit1');
     assert.equal(await slot(page), 'sword');
     await page.keyboard.down('z');
@@ -162,15 +163,15 @@ for (const [name, entry] of [
     await page.evaluate(() => rpgClose('skipped'));
 
     await page.keyboard.down('Tab');
-    assert.equal(await slot(page), 'hammer');
+    assert.equal(await slot(page), 'sword');
     await leaveTabHeld(page, context);
-    assert.equal(await slot(page), 'hammer');
+    assert.equal(await slot(page), 'sword');
     await page.evaluate(() => { if (gameState === 'paused' && !rpgActive) resumeGame(); });
     assert.equal(await syntheticTab(page, { repeat: true }), true);
-    assert.equal(await slot(page), 'hammer');
+    assert.equal(await slot(page), 'sword');
     await page.keyboard.up('Tab');
     await page.keyboard.press('Tab');
-    assert.equal(await slot(page), 'sword');
+    assert.equal(await slot(page), 'hammer');
     await page.evaluate(() => openHomeScreen('normal'));
     assert.equal(await syntheticTab(page), false);
   }));
