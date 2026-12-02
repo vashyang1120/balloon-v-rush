@@ -1,12 +1,12 @@
 # Chapter 3-5 Temple Integration Test 2 Revision 1
 
-《氣球小V：派對島大作戰》Adventure v0.4.13。施工從實機驗收提交 `08931cfeaa8ea8405bf472557d989e3298cec36a` 接續，工程提交為 `fb738f8b588c5f4dbdb8d5c161c3232c076c5a7a`。本報告與截圖另行提交至 `test/ch3-5-integration`，由 [Draft PR #52](https://github.com/vashyang1120/balloon-v-rush/pull/52) 一起保留。Asset Loading Stability Release 1 是載入器的基準，遊戲內顯示 **Temple Integration Test 2 · Revision 1**。
+《氣球小V：派對島大作戰》Adventure v0.4.13。施工從實機驗收提交 `08931cfeaa8ea8405bf472557d989e3298cec36a` 接續，工程提交為 `30823680a2c2896c0df69d6fb189f65240690a04`。本報告與截圖另行提交至 `test/ch3-5-integration`，由 [Draft PR #52](https://github.com/vashyang1120/balloon-v-rush/pull/52) 一起保留。Asset Loading Stability Release 1 是載入器的基準，遊戲內顯示 **Temple Integration Test 2 · Revision 1**。
 
 ## 固定試玩入口
 
-- [從 3-4 出發](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/fb738f8b588c5f4dbdb8d5c161c3232c076c5a7a/rpg-dual-continent-test/index.html?guest=1&sandbox=1&devtools=1&ch3test=3-4) 適合檢查帶狗、瀑布及神殿過渡。
-- [3-5 神殿遺跡](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/fb738f8b588c5f4dbdb8d5c161c3232c076c5a7a/rpg-dual-continent-test/index.html?guest=1&sandbox=1&devtools=1&ch3test=3-5) 可從地面走到古井，也可用原有 QA 工具進入指定情境。
-- [第一大陸沙盒](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/fb738f8b588c5f4dbdb8d5c161c3232c076c5a7a/rpg-continent1-universe/index.html?guest=1&sandbox=1&devtools=1) 提供同一份裝備控制模組。自然觸發 1-3 教學需先製作可使用的氣球槌。臨時測試武器不觸發首次教學。
+- [從 3-4 出發](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/30823680a2c2896c0df69d6fb189f65240690a04/rpg-dual-continent-test/index.html?guest=1&sandbox=1&devtools=1&ch3test=3-4) 適合檢查帶狗、瀑布及神殿過渡。
+- [3-5 神殿遺跡](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/30823680a2c2896c0df69d6fb189f65240690a04/rpg-dual-continent-test/index.html?guest=1&sandbox=1&devtools=1&ch3test=3-5) 可從地面走到古井，也可用原有 QA 工具進入指定情境。
+- [第一大陸沙盒](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/30823680a2c2896c0df69d6fb189f65240690a04/rpg-continent1-universe/index.html?guest=1&sandbox=1&devtools=1) 提供同一份裝備控制模組。自然觸發 1-3 教學需先製作可使用的氣球槌。臨時測試武器不觸發首次教學。
 - [GitHub Actions 工程提交紀錄](https://github.com/vashyang1120/balloon-v-rush/actions?query=branch%3Atest%2Fch3-5-integration)
 
 ## 逐項工程驗收
@@ -27,7 +27,7 @@
 | FIX-12 | 劍、槌、傘、氣瓶、氣球及小狗資訊使用同一 HUD 繪製元件。氣瓶顯示百分比、氣壓與粗估顆數。空飄氣球顯示使用量與持有量。 | [八種裝備 HUD](evidence-rev1/05-equipment-hud.webp) |
 | FIX-13 | 共用卡片元件由 Tab 或右上觸控鍵長按開啟。物品用原有圖示，氫氣球紅色 H₂、氦氣球藍色 He。桌機及手機橫向均可見八張，空瓶不進入循環。 | [桌機與觸控卡片](evidence-rev1/04-shops-controls.webp) |
 | FIX-14 | 正常遊戲不顯示「火把區重試點」。該內部提示須額外開啟 `templedebug=1`，現有 QA 開關本身不顯示。 | [正常遊戲重試區](evidence-rev1/02-well-heat.webp) |
-| FIX-15 | 1-3 需要依序短按切到槌、長按開啟、實際選取槌卡，最後才說明耐用度。測過兩個入口、全新與舊存檔、切換裝備鍵／對話鍵誤按、短按、160ms 未達門檻、選錯劍卡及重試。舊存檔只教長按及選卡。 | [1-3 鍵盤與觸控](evidence-rev1/06-lesson-1-3.webp) |
+| FIX-15 | 1-3 需要依序短按切到槌、長按開啟、實際選取槌卡，最後才說明耐用度。測過兩個入口、全新與舊存檔、切換裝備鍵／對話鍵誤按、短按、160ms 未達門檻、選錯劍卡及重試。舊存檔只教長按及選卡。選卡時切走頁籤，回到遊戲仍能完成同一步。 | [1-3 鍵盤與觸控](evidence-rev1/06-lesson-1-3.webp) |
 
 ## 共用程式及素材
 
@@ -48,7 +48,7 @@
 
 - Revision 1 定向 Chromium 測試 **17/17**。包含正常首次落井及兩種氣瓶首先取得、兩種第二瓶順序、手機攤販、井壁與火把區受熱、醫療重整、3-4 單次結算，以及四種 1-3 入口／輸入組合。Tab 另以遊戲宇宙／獨立入口、全螢幕／非全螢幕、失焦和返回頁籤測試。視覺定位修正後，瀑布、風口及入口的實際渲染專項另行重跑 **1/1**。
 - 既有回歸套件 **71/71**。包含素材載入與遲滯、存檔隔離、狗狗水域、倒樹 RPG 三種模式、導風角度、雨傘導流、排球、打地鼠、骰子及進場等單元與 Chromium 案例。
-- 跨大陸檢查 **63/63**（活躍入口），JS 語法及 Git 白空格檢查通過。GitHub Actions 結果請見 PR 的 Checks。
+- 跨大陸檢查 **63/63**（活躍入口），JS 語法及 Git 白空格檢查通過。GitHub Actions 結果請見 PR 的 Checks。公開 HTTPS 華文首頁亦以 Chromium 驗證開始冒險及走到古井劇情。
 - 截圖來自 Chromium 桌面與手機橫向觸控模擬。部分畫面為可重複驗證而定位在指定場景，之後由遊戲原輸入、渲染或接觸判定進行。瀑布、醫療等畫面尚待使用者在自己的手機上確認閱讀與手感。
 
 ## 主觀驗收
