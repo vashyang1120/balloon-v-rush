@@ -62,7 +62,8 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     const boot = async () => {
       await page.goto(url);
       await page.locator('#btn-start-gate-go').tap({ timeout: 45000 });
-      await page.waitForFunction(() => window.templeQA && (gameState === 'playing' || gameState === 'failed'));
+      await page.waitForFunction(() => window.templeQA && document.querySelector('.c35-active') &&
+        (gameState === 'playing' || gameState === 'failed'));
     };
     const state = () => page.evaluate(() => templeQA.get());
     const dismiss = async () => {

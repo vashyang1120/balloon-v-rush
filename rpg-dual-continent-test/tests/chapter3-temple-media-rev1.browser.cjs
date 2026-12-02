@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { readFile, mkdir } = require('node:fs/promises');
+const { readFile, mkdir, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
 const { test } = require('node:test');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -16,11 +16,12 @@ window.templeMediaTest = {
   },
   preloadTest(){
     return [img.mysteryBalloon?.naturalWidth,img.wallTorch?.naturalWidth,
-      img.torchFlame?.naturalWidth,img.torchFlame?.naturalHeight];
+      img.torchFlame?.naturalWidth,img.torchFlame?.naturalHeight,
+      img.groundFire?.naturalWidth,img.groundFire?.naturalHeight];
   },
   flamePhase(){
     const visible=[FIRE_TORCH,...flames];
-    return visible.map(({x})=>torchFrame(x));
+    return visible.map(({phase})=>flameFrame(phase));
   },
   seedInflation(){
     items.find(item=>item.type==='H').found=true;
@@ -42,9 +43,45 @@ window.templeMediaTest = {
     if(!result.recovery)releaseFlight();
     return result;
   },
+  groundFrames(){
+    const oldTime=t;
+    const start=Math.ceil(oldTime/20)*20;
+    const images=[];
+    for(let index=0;index<6;index++){
+      t=start+Math.ceil(index*60/9);
+      window.draw();
+      images.push(g.canvas.toDataURL('image/png'));
+    }
+    t=oldTime;
+    return images;
+  },
+  groundContact(){
+    this.at(2910,FIRE_PIT_CONTACT_Y-1);
+    const before=hp;
+    heatCheck(p.y,p.x);
+    const above=hp;
+    window.draw();
+    const beforeFrame=g.canvas.toDataURL('image/png');
+    p.y=FIRE_PIT_CONTACT_Y;
+    heatCheck(p.y,p.x);
+    const after=hp, safeX=p.x;
+    window.draw();
+    const afterFrame=g.canvas.toDataURL('image/png');
+    this.at(3240,FIRE_PIT_CONTACT_Y);
+    heatCheck(p.y,p.x);
+    return {before,above,after,safeX,secondHp:hp,secondSafeX:p.x,beforeFrame,afterFrame};
+  },
   torchGain(){return SFX.loops.c35Torch?.g.gain.value||0;}
 };
 `;
+
+async function canvasEvidence(name, dataUrl) {
+  const directory = process.env.TEMPLE_EVIDENCE;
+  if (directory) {
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory,name+'.png'), Buffer.from(dataUrl.split(',')[1],'base64'));
+  }
+}
 
 async function screenshot(page, name) {
   const directory = process.env.TEMPLE_EVIDENCE;
@@ -59,10 +96,12 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    let flameRequests = 0;
+    let flameRequests = 0, groundRequests = 0;
     await page.route('**/*', async route => {
       const path = new URL(route.request().url()).pathname;
       if (path.endsWith('/temple_torch_flame_sheet.png') && ++flameRequests === 1)
+        return route.fulfill({ status: 503 });
+      if (path.endsWith('/temple_ground_fire_sheet.png') && ++groundRequests === 1)
         return route.fulfill({ status: 503 });
       if (path.endsWith('/chapter3-temple.js')) {
         const body = await readFile(require.resolve('../chapter3-temple.js'), 'utf8');
@@ -75,8 +114,8 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     await page.locator('#btn-start-gate-go').click({ timeout: 45000 });
     await page.waitForFunction(() => document.querySelector('.c35-active') && SFX.ctx?.state === 'running');
     const sounds = ['c35Inflation','c35Explosion','c35TrapBreak','c35HayLanding','c35Torch','c35FallScream'];
-    assert.equal(flameRequests, 2);
-    assert.deepEqual(await page.evaluate(() => templeMediaTest.preloadTest()), [240,288,1536,1024]);
+    assert.deepEqual([flameRequests,groundRequests], [2,2]);
+    assert.deepEqual(await page.evaluate(() => templeMediaTest.preloadTest()), [240,288,1536,1024,2172,724]);
     assert.ok(await page.evaluate(keys => keys.every(key => SFX.status[key] === 'loaded' && SFX.buffers[key].length > 0), sounds));
     const fireDuration = await page.evaluate(() => SFX.buffers.c35Torch.duration);
     assert.ok(fireDuration >= 10 && fireDuration <= 15);
@@ -152,10 +191,23 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     await page.evaluate(() => templeMediaTest.at(3240,255));
     await page.waitForFunction(() => templeMediaTest.torchGain() > .14);
     const firstFrames = await page.evaluate(() => templeMediaTest.flamePhase());
-    assert.ok(new Set(firstFrames).size > 1);
+    assert.ok(new Set(firstFrames).size === 6);
     await page.waitForFunction(old => templeMediaTest.flamePhase()[0] !== old, firstFrames[0]);
     await page.evaluate(() => templeMediaTest.at(3410));
     await screenshot(page,'05-underground-torch');
+    await page.evaluate(() => templeMediaTest.at(3070));
+    await page.waitForFunction(() => templeMediaTest.torchGain() > .12);
+    assert.equal(await page.evaluate(() => Object.keys(SFX.loops).filter(key => key==='c35Torch').length), 1);
+    if (process.env.TEMPLE_EVIDENCE) {
+      const frames = await page.evaluate(() => templeMediaTest.groundFrames());
+      assert.equal(new Set(frames).size, 6);
+      await Promise.all(frames.map((frame,index) => canvasEvidence('ground-animation-'+index,frame)));
+    }
+    const { beforeFrame, afterFrame, ...ground } = await page.evaluate(() => templeMediaTest.groundContact());
+    assert.deepEqual(ground, { before: 3, above: 3, after: 2, safeX: 2810, secondHp: 1, secondSafeX: 3070 });
+    await canvasEvidence('06-ground-fire-before',beforeFrame);
+    await canvasEvidence('07-ground-fire-after',afterFrame);
+
     await page.evaluate(() => sfxSetMuted(true));
     assert.equal(await page.evaluate(() => SFX.master.gain.value), 0);
     await page.evaluate(() => { sfxSetMuted(false); sfxSetVolume(.51); });
@@ -164,10 +216,14 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     await page.waitForFunction(() => !SFX.loops.c35Torch);
     assert.deepEqual(await page.evaluate(() => templeMediaTest.heat('He',3240,470)), { count: 2, recovery: false });
     assert.deepEqual(await page.evaluate(() => templeMediaTest.heat('He',3240,330)), { count: 1, recovery: false });
-    assert.deepEqual(await page.evaluate(() => templeMediaTest.heat('H',3240,330)), { count: 0, recovery: true });
+    const explosion = await page.evaluate(() => {
+      const result = templeMediaTest.heat('H',3240,330);
+      const duplicate = Boolean(sfxPlay('c35Explosion'));
+      const voices = SFX.voices.filter(voice => !voice.ended && voice.key === 'c35Explosion').length;
+      return { result, duplicate, voices };
+    });
+    assert.deepEqual(explosion, { result: { count: 0, recovery: true }, duplicate: false, voices: 1 });
     assert.deepEqual(await eventsFor('c35Explosion'), ['play']);
-    assert.equal(await page.evaluate(() => Boolean(sfxPlay('c35Explosion'))), false);
-    assert.equal(await page.evaluate(() => SFX.voices.filter(v=>!v.ended&&v.key==='c35Explosion').length), 1);
     await page.waitForFunction(() => !SFX.loops.c35Torch);
     assert.deepEqual(pageErrors, []);
   } finally {

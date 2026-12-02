@@ -217,7 +217,8 @@ for(const [key,src] of Object.entries(ASSETS)){
 const officialArt={
   mysteryBalloon:'item_mystery_floating_balloon.png',
   wallTorch:'temple_wall_torch.png',
-  torchFlame:'temple_torch_flame_sheet.png'
+  torchFlame:'temple_torch_flame_sheet.png',
+  groundFire:'temple_ground_fire_sheet.png'
 };
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
@@ -242,7 +243,10 @@ const FIRE_START=2840, FIRE_END=3550, FIRE_RETRY=2750;
 const WALLS=[{x:2200,height:135},{x:2390,height:170},{x:2590,height:219}];
 const WALL_WIDTH=28;
 const FIRE_PITS=[{left:2840,right:3000,save:2810},{left:3120,right:3370,save:3070}];
-const FIRE_TORCH={x:3240,y:218};
+const FIRE_PIT_CONTACT_Y=491;
+const FIRE_PIT_MARGIN=8;
+const GROUND_FIRE={width:724,height:362,columns:3,anchorY:311,bodyWidth:620,scaleY:.20};
+const FIRE_TORCH={x:3240,y:218,phase:0};
 const TORCH_FLAME={
   cell:512, columns:3, fps:9, scale:69/512, anchorX:256, anchorY:442, bowlOffset:13,
   // Opaque flame body in each source cell. The separately drawn glow is outside these bounds.
@@ -266,7 +270,8 @@ for(const item of items.filter(item=>item.type!=='coin')){
   item.onDiscover=()=>cylinder(item.type);
 }
 let discoveries;
-const flames=[{x:3890,y:245},{x:4170,y:220},{x:4405,y:160},{x:4650,y:215},{x:4910,y:240}];
+const flames=[[3890,245],[4170,220],[4405,160],[4650,215],[4910,240]]
+  .map(([x,y],index)=>({x,y,phase:index+1}));
 let stock,unlocked,rounds,inflating,inflateGas,attached,landed,burst,burstX,burstY,burstType,hitTimer,gateA,gateB,roomRoof,landingDialog,flights;
 function ceiling(x){return x>=FIRE_START&&x<FIRE_END?130:x>=3910&&x<4690?125:155}
 const GAS_NAMES={H:'H₂ 氫氣',He:'He 氦氣',U:'攤販空飄氣球'};
@@ -630,20 +635,20 @@ function injury(k){
   showRecovery();
 }
 
-function torchFrame(x){
+function flameFrame(phase){
   const {fps,frames}=TORCH_FLAME;
-  return (Math.floor(t*fps/60)+Math.floor(x/37))%frames.length;
+  return (Math.floor(t*fps/60)+phase)%frames.length;
 }
-function torchFlameBounds(x,y){
+function torchFlameBounds({x,y,phase}){
   const {frames,scale,anchorX,anchorY,bowlOffset}=TORCH_FLAME;
-  const [left,top,right,bottom]=frames[torchFrame(x)];
+  const [left,top,right,bottom]=frames[flameFrame(phase)];
   return {
     left:x+(left-anchorX)*scale, right:x+(right-anchorX)*scale,
     top:y-bowlOffset+(top-anchorY)*scale, bottom:y-bowlOffset+(bottom-anchorY)*scale
   };
 }
 function balloonTouchesTorch(torch,oldY,oldX){
-  const flame=torchFlameBounds(torch.x,torch.y);
+  const flame=torchFlameBounds(torch);
   const halfWidth=flightCount>1?45:22;
   return Math.min(oldX,p.x)-halfWidth<=flame.right&&Math.max(oldX,p.x)+halfWidth>=flame.left&&
     Math.min(oldY,p.y)-123-30<=flame.bottom&&Math.max(oldY,p.y)-123+22>=flame.top;
@@ -670,8 +675,8 @@ function heatCheck(oldY,oldX){
     popFlightBalloon();
     if(!flightCount)releaseFlight();
   }
-  const pit=FIRE_PITS.find(zone=>p.x>zone.left+8&&p.x<zone.right-8);
-  if(pit&&p.y>=491){
+  const pit=FIRE_PITS.find(zone=>p.x>zone.left+FIRE_PIT_MARGIN&&p.x<zone.right-FIRE_PIT_MARGIN);
+  if(pit&&p.y>=FIRE_PIT_CONTACT_Y){
     sound('player_hurt');
     hp--;
     flash=35;
@@ -1236,13 +1241,17 @@ function syncTorchAudio(playing){
       Math.hypot(p.x-flame.x,ear-(flame.y-29)));
     for(const {level,side} of WELL_HEAT)distance=Math.min(distance,
       Math.hypot(p.x-(START+side*(WELL_COLUMN_WIDTH/2-10)),ear-(level-111)));
+    for(const {left,right} of FIRE_PITS){
+      const nearestX=Math.max(left+FIRE_PIT_MARGIN,Math.min(right-FIRE_PIT_MARGIN,p.x));
+      distance=Math.min(distance,Math.hypot(p.x-nearestX,ear-(FIRE_PIT_CONTACT_Y-22)));
+    }
   }
   const strength=Math.min(1,Math.max(0,(360-distance)/270));
   sfxLoop('c35Torch',strength>0);
   const loop=SFX.loops.c35Torch;
   if(loop)loop.g.gain.setTargetAtTime(sfxVol('c35Torch')*strength*strength,SFX.ctx.currentTime,.075);
 }
-function wallTorch(x,y,side=1){
+function wallTorch(x,y,side,frameOffset){
   const art=img.temple_torch;
   if(!assetReady(art)&&(!assetReady(img.wallTorch)||!assetReady(img.torchFlame))){torch(x,y);return}
   const phase=t*.14+x*.013;
@@ -1257,7 +1266,7 @@ function wallTorch(x,y,side=1){
     g.drawImage(art,65,472,438,300,-70,0,92,63);
   }
   if(assetReady(img.torchFlame)){
-    const frame=torchFrame(x);
+    const frame=flameFrame(frameOffset);
     const {cell,columns,scale,anchorX,anchorY}=TORCH_FLAME;
     g.drawImage(img.torchFlame,(frame%columns)*cell,Math.floor(frame/columns)*cell,cell,cell,
       -anchorX*scale,-anchorY*scale,cell*scale,cell*scale);
@@ -1270,6 +1279,25 @@ function wallTorch(x,y,side=1){
   g.restore();
 }
 function torch(x,y){let glow=g.createRadialGradient(x,y-20,0,x,y-20,95);glow.addColorStop(0,'#ffb44966');glow.addColorStop(1,'#ffb44900');rect(x-95,y-115,190,190,glow);rect(x-4,y-12,8,34,'#ad7950');ellipse(x,y-13,11,5,'#e1b66d');g.beginPath();g.moveTo(x-8,y-14);g.quadraticCurveTo(x-14,y-29,x+Math.sin(t*.2)*6,y-48);g.quadraticCurveTo(x+16,y-24,x+7,y-14);g.fillStyle='#ff9d36';g.fill();ellipse(x,y-21,4,11,'#fff2a0')}
+function drawGroundFire(left,right){
+  rect(left,486,right-left,54,'#532a2b');
+  const sheet=img.groundFire;
+  if(!assetReady(sheet)){
+    for(let x=left+12;x<right;x+=28)torch(x,494);
+    return;
+  }
+  const {width,height,columns,anchorY,bodyWidth,scaleY}=GROUND_FIRE;
+  const span=right-left-2*FIRE_PIT_MARGIN;
+  const strips=Math.ceil(span/155);
+  const stripWidth=span/strips;
+  const drawWidth=stripWidth*width/bodyWidth;
+  for(let index=0;index<strips;index++){
+    const frame=flameFrame(left%6+index*2);
+    const center=left+FIRE_PIT_MARGIN+(index+.5)*stripWidth;
+    g.drawImage(sheet,(frame%columns)*width,Math.floor(frame/columns)*height,width,height,
+      center-drawWidth/2,FIRE_PIT_CONTACT_Y-anchorY*scaleY,drawWidth,height*scaleY);
+  }
+}
 function dungeon(){let gr=g.createLinearGradient(0,0,0,540);gr.addColorStop(0,'#151f2b');gr.addColorStop(.7,'#3c3939');gr.addColorStop(1,'#171d28');rect(0,0,960,540,gr);g.save();
 const art=img.temple_approved;
 if(assetReady(art)){
@@ -1339,7 +1367,7 @@ function drawWellTorches(center,offset=0){
   for(const {level,side} of WELL_HEAT){
     // The flame center aligns with the bottom of the bundle at its heat crossing.
     const y=level-82+offset;
-    wallTorch(center+side*(WELL_COLUMN_WIDTH/2-10),y,-side);
+    wallTorch(center+side*(WELL_COLUMN_WIDTH/2-10),y,-side,side<0?1:4);
   }
 }
 function drawUndergroundProps(){
@@ -1404,17 +1432,14 @@ for(const {x,height} of WALLS){
   rect(signX,signY,142,39,'#332b2aee');
   txt('氦 '+helium+' 顆 ・ 氫 '+hydrogen+' 顆',signX+71,signY+25,15);
 }
-for(const {left,right} of FIRE_PITS){
-  rect(left,486,right-left,54,'#532a2b');
-  for(let x=left+12;x<right;x+=28)torch(x,494);
-}
+for(const {left,right} of FIRE_PITS)drawGroundFire(left,right);
 stone(FIRE_TORCH.x-112,128,74,157,true);
 rect(FIRE_TORCH.x-112,128,74,157,'#42291838');
-wallTorch(FIRE_TORCH.x,FIRE_TORCH.y);
-for(const flame of flames)wallTorch(flame.x,flame.y);
+wallTorch(FIRE_TORCH.x,FIRE_TORCH.y,1,FIRE_TORCH.phase);
+for(const flame of flames)wallTorch(flame.x,flame.y,1,flame.phase);
 if(qaDebug){
   for(const flame of [FIRE_TORCH,...flames]){
-    const {left,right,top,bottom}=torchFlameBounds(flame.x,flame.y);
+    const {left,right,top,bottom}=torchFlameBounds(flame);
     rect(left,top,right-left,bottom-top,'#ffbf5155');
   }
 }}
