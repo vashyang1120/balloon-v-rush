@@ -79,3 +79,5 @@
 ## A47 V1 石造守衛（2026-12-04）
 5 RGBA PNG＋JSON，逐張視覺與像素驗收通過；1024×1536，本體 bbox [52,16,942,1516]，站立Y1516，錨點(497,1516)，朝右；inactive/side RGBA差異0，active/inactive alpha差異0，inactive+glow RGBA差異0。比例參考1280×720：小V225、狗100、聖甲蟲165、守衛315px（1.4倍小V）。正式檔 temple_mech_guardian_{inactive,active,side,energy_glow,scale_reference}_v1.png；[manifest](https://chatgpt.com/library?file_id=libfile_382c2463f05081919c9a6a4ecf9d1cf1&account_id=personal)。僅靜態美術通過，Revision9候選，攻擊/動作未定。
 Rev6實機推翻一般平台、攤販、角色基準、A16正常拾取等整合驗收；見QA表，不重新生成已驗收素材。
+
+2026-12-04 製作人確認：爆炸及醫療室療養正式美術未製作，待獨立設計及編號後交美術；不是已交圖載入失敗。A47不變。
