@@ -1,0 +1,16 @@
+# 工程版本紀錄｜2026-12-04 v1.0
+| 版本 | 基準/交付 | 驗證與限制 |
+|---|---|---|
+| Asset Loading Stability Release 1 | main ea040b5 歷史發布 | 已正式，防回歸 |
+| Test2 | 4d061c8 基準 | 入口、古井、攤販、療養、QA；部分場景待驗 |
+| Test3 Rev1 | 532d9bb | 神殿17/17、素材事件1/1、同步63/63、CI3/3；擴大91/108 |
+| Rev2 | 592126c、d384891 | 部分施工，定向2/2 |
+| Rev3 | 40ae94c；報告5103e38 | 定向18/18、單元42/42、同步65/65；擴大未全綠 |
+| Rev4 | 6099371 | 古井地圖、乾草獨立、接縫、墜落、氦回程、新舊存檔報告驗證 |
+| Rev5 | 4462f894d3407851cc8e2c1b472722c9aa1d1d84 | 瀏覽器8/8、單元42/42、同步66/66（工程報告）；Actions三項成功（本次直接核對） |
+| Rev6 | 基準 4462f894d3407851cc8e2c1b472722c9aa1d1d84 | 已下令，無新提交，不得宣稱完成 |
+| Rev7–9、Test4 | 未開始證實 | 依 MASTER 分批 |
+## 連結
+[Revision 5 報告](https://github.com/vashyang1120/balloon-v-rush/blob/4462f894d3407851cc8e2c1b472722c9aa1d1d84/docs/development/chapter3-temple-integration/REPORT-TEST-3-REVISION-5.md)；[試玩](https://rawcdn.githack.com/vashyang1120/balloon-v-rush/4462f894d3407851cc8e2c1b472722c9aa1d1d84/rpg-dual-continent-test/index.html?guest=1&sandbox=1&devtools=1&ch3test=3-5)；[PR #52](https://github.com/vashyang1120/balloon-v-rush/pull/52)。
+每次記錄：日期、基準/HEAD、修改檔、正式素材、測試通過/失敗/跳過、固定URL、裝置人工驗收、不適用、發布狀態。
+Universe：PR51 已合併，merge 6b411118；Staging Pages 成功，正式 Worker 未證實；獨立追蹤。三跳過為問答排行榜、問答每日挑戰、方塊每日挑戰原版比對，需固定 BV_RO_DIR。
