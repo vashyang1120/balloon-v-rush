@@ -810,7 +810,6 @@
       "build": "dualSource",
       "file": "index.html",
       "scripts": [
-        "qa-test-tool.js",
         "chapter3-hero-water.js",
         "chapter3-water-runtime.js"
       ],
@@ -819,8 +818,8 @@
     {
       "build": "dualSource",
       "file": "index.html",
-      "scripts": ["chapter3-temple-entry.js", "main.js"],
-      "expected": "chapter3-temple-it3-rev5"
+      "scripts": ["chapter3-temple-entry.js", "main.js", "qa-test-tool.js"],
+      "expected": "chapter3-temple-it3-rev6"
     },
     {
       "build": "dualSource",

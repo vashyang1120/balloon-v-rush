@@ -30,7 +30,9 @@ window.templeWellTest = {
     return calls;
   },
   supplyHelium() {
-    // Seed only the test balloons, then use the real equipment and flight controls.
+    // Isolate well heat from the nearby hydrogen bottle discovery dialog.
+    unlocked.H=true;
+    tankGas.H=TANK_MAX;
     sizes.He=Array(16).fill(1);
     stock.He=sizes.He.length;
   }

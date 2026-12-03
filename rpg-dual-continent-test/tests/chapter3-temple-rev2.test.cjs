@@ -23,21 +23,21 @@ test('First well trap waits for downward crossing and persists before RPG',()=>{
   update.runInNewContext(ctx);
   assert.deepEqual(calls,['saved','sound','dialog','reentry']);
 });
-test('Balloon bundle has one grip and uses at most three item sprites',()=>{
+test('Balloon bundle has one grip and renders the selected number of sprites on either facing',()=>{
   const begin=source.indexOf('function drawInflationBalloon(');
   const end=source.indexOf('function stall(',begin);
   const calls=[];
-  const ctx={img:{ball_H:{},ball_He:{},mysteryBalloon:{}},assetReady:()=>true,
+  const ctx={img:{ball_H:{},ball_He:{},ball_U:{},floatPose:{}},assetReady:Boolean,
     line:(...args)=>calls.push(['line',...args]),sprite:(...args)=>calls.push(['sprite',...args])};
   vm.runInNewContext(source.slice(begin,end),ctx);
-  for(const [gas,count,expected] of [['H',1,1],['He',2,2],['U',8,3]]){
-    calls.length=0;ctx.drawBalloonBundle(100,300,1,gas,count);
+  for(const [gas,count,face] of [['H',1,1],['He',2,-1],['U',8,1],['He',15,-1]]){
+    calls.length=0;ctx.drawBalloonBundle(100,300,face,gas,count);
     const lines=calls.filter(row=>row[0]==='line');
     const sprites=calls.filter(row=>row[0]==='sprite');
-    assert.equal(lines.length,expected);
-    assert.equal(sprites.length,expected);
-    assert.ok(lines.every(row=>row[3]===123&&row[4]===201));
-    if(gas==='U')assert.ok(sprites.every(row=>row[1]==='mysteryBalloon'&&row[4]===68));
+    assert.equal(lines.length,count);
+    assert.equal(sprites.length,count);
+    assert.ok(lines.every(row=>Math.abs(row[3]-100-face*80*109/444)<.001&&Math.abs(row[4]-(300-397*109/444))<.001));
+    assert.ok(sprites.every(row=>row[1]==='ball_'+gas&&row[4]===(gas==='U'?62:46)));
   }
   calls.length=0;ctx.drawInflationBalloon(100,200,'He',.4);
   assert.deepEqual(calls,[['sprite','ball_He',100,200,20]]);

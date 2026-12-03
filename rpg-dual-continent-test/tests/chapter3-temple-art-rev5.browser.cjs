@@ -49,7 +49,7 @@ async function snap(page, name) {
   await page.screenshot({ path:join(evidence,name+'.png'),animations:'disabled' });
 }
 
-test('Revision 5 uses separate merchant art in world and RPG, with terrain review shots', { timeout:85000 }, async () => {
+test('The temple uses separate merchant art in world and RPG, with terrain review shots', { timeout:85000 }, async () => {
   const browser=await chromium.launch({args:['--no-sandbox']});
   try {
     const page=await browser.newPage({viewport:{width:1280,height:720}});
@@ -88,8 +88,8 @@ test('Revision 5 uses separate merchant art in world and RPG, with terrain revie
       await snap(page,name);
     }
     for(const [afterAccident,kind,key,face,w,h] of [
-      [false,'vendor-first','merchantNormal','c35Merchant',1199,1312],
-      [true,'vendor-return','merchantDisguised','c35MerchantDisguised',1024,1536]
+      [false,'vendor-first','merchantNormal','c35Merchant',816,1020],
+      [true,'vendor-return','merchantDisguised','c35MerchantDisguised',816,1020]
     ]){
       await page.evaluate(afterAccident=>templeArtReview.approach(afterAccident),afterAccident);
       if(afterAccident)await snap(page,'08-disguised-stall');
@@ -110,6 +110,7 @@ test('Revision 5 uses separate merchant art in world and RPG, with terrain revie
       await page.waitForFunction(()=>rpgTypeDone);
       const portrait=page.locator('#rpg-overlay .rpg-side--right .rpg-pimg--on');
       await portrait.waitFor({state:'visible'});
+      await page.waitForFunction(()=>document.querySelector('#rpg-overlay .rpg-side--right .rpg-pimg--on')?.naturalWidth>0);
       await snap(page,afterAccident?'10-disguised-portrait':'09-normal-portrait');
     }
     assert.deepEqual(errors,[]);

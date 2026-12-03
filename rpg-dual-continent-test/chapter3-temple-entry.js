@@ -22,10 +22,10 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev5'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6'
         }),
         Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it3-rev5'
+          src: 'chapter3-temple.js?v=chapter3-temple-it3-rev6'
         })
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
@@ -45,7 +45,7 @@
       if (isGameStartGateActive()) { showHint('請先按開始冒險', 180); return; }
       c34DevBegin('3-4');
       await loadTemple();
-      window.c35ApplyQa(scenario);
+      await window.c35ApplyQa(scenario);
     };
   }
   let crossing = false;
