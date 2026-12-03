@@ -220,16 +220,20 @@ const officialArt={
   torchFlame:'temple_torch_flame_sheet.png',
   groundFire:'temple_ground_fire_sheet.png',
   groundCenter:'temple_ground_center_seamless_v2.png',
-  wellEntrance:'temple_well_entrance_integrated_v2.png'
+  wellEntrance:'temple_well_entrance_integrated_v2.png',
+  merchantNormal:'temple_merchant_normal.png',
+  merchantDisguised:'temple_merchant_disguised_v2.png'
 };
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev4');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev5');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,key==='mysteryBalloon')).then(({value})=>{
     img[key]=value;
     if(key==='mysteryBalloon')img.ball_U=value;
+    if(key==='merchantNormal')rpgImgs.c35Merchant=value;
+    if(key==='merchantDisguised')rpgImgs.c35MerchantDisguised=value;
   }).catch(error=>console.warn('[Temple] 圖片載入失敗',file,error.message));
 }
 window.c35TempleMediaReady=Promise.all([
@@ -742,7 +746,7 @@ function dialog(title,text,buttons=[],kind='dialog',after=play,modeControlled=fa
   RPG_SPEAKERS.c35Narrator.name=speaker==='c35Narrator'?title:'';
   const options=buttons.map(([label],index)=>({label,action:'c35Choice'+index}));
   let chosen=0;
-  const face=speaker==='c35Merchant'?'c35Merchant':speaker==='balloonv'?'balloonv_thinking':null;
+  const face=speaker==='c35Merchant'?vendorFace():speaker==='balloonv'?'balloonv_thinking':null;
   const paragraphs=Array.isArray(text)?text:text.split(/\n+/);
   const pages=paragraphs.filter(Boolean).map(line=>typeof line==='string'?{sp:speaker,face,text:line}:line);
   if(options.length)pages.at(-1).options=options;
@@ -935,7 +939,14 @@ function openShop(message=''){
   shop.hidden=false;
   shop.classList.add('is-open');
 }
-const vendor=text=>({sp:'c35Merchant',face:'c35Merchant',text});
+function vendorArt(){
+  if(vendorIncident&&assetReady(img.merchantDisguised))return 'merchantDisguised';
+  return assetReady(img.merchantNormal)?'merchantNormal':'merchant';
+}
+function vendorFace(){
+  return vendorArt()==='merchantDisguised'?'c35MerchantDisguised':'c35Merchant';
+}
+const vendor=text=>({sp:'c35Merchant',face:vendorFace(),text});
 function merchant(){
   if(templeState().accidents?.U&&!vendorConfronted&&!templeState().vendorConfronted){
     vendorConfronted=true;
@@ -1393,12 +1404,7 @@ function stall(x,y){
   const fixture=img.merchant_stall;
   const height=230;
   // Seller behind the counter. The stall's transparent opening reveals the seller.
-  if(assetReady(img.merchant)){
-    g.save();
-    if(vendorIncident)g.filter='hue-rotate(34deg)';
-    sprite('merchant',x,y-23,138);
-    g.restore();
-  }
+  sprite(vendorArt(),x,y-23,138);
   if(assetReady(fixture))sprite('merchant_stall',x,y,height);
   if(!vendorIncident){
     for(let i=0;i<3;i++)mysteryBalloon(x+117+i*14,y-138-i*10);
