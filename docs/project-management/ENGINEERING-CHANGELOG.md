@@ -18,3 +18,5 @@ Universe：PR51 已合併，merge 6b411118；Staging Pages 成功，正式 Worke
 [Revision 6 報告](https://github.com/vashyang1120/balloon-v-rush/blob/e4ec7ac90b23ed14302dee957e04e75ccac73a46/docs/development/chapter3-temple-integration/REPORT-TEST-3-REVISION-6.md)、[素材清冊](https://github.com/vashyang1120/balloon-v-rush/blob/e4ec7ac90b23ed14302dee957e04e75ccac73a46/docs/development/chapter3-temple-integration/ART-INVENTORY-TEST-3-REVISION-6.md)。四組截圖已由 PM 實際檢視。
 
 | Rev6.1（待施工） | 已知失敗基準 e4ec7ac90b23ed14302dee957e04e75ccac73a46（遊戲 a65e944） | 先重新核對最新 HEAD；見 QA R6-01～13；不可進入 Rev7、合併 main 或部署。|
+
+2026-12-04 更正：R6-01 依第一大陸校準兩角色各自地面站位而非強制同線；R6-08 爆炸及醫療室未製作正式美術、待交付；R6-14 攤販專屬BGM程式及音檔存在，實際播放待驗。其餘Revision6.1範圍不變。
