@@ -75,3 +75,7 @@
 
 ## A46 V1｜石造聖甲蟲守衛（2026-12-04 本次 PM 驗收通過）
 5 PNG＋JSON，實際下載逐張檢視；1536×1024 RGBA、本體 bbox [92,113,1500,941]、站立 Y941、錨點 (796,941)，朝右。inactive/side RGBA 差異0；active/inactive Alpha 差異0；inactive + glow 合成與 active RGBA 差異0。比例圖1280×720，小V225、狗100、聖甲蟲165px。正式檔案 temple_scarab_{inactive,active,side,energy_glow,scale_reference}_v1.png，manifest ART-A46_manifest_v1.json。美術通過，動作與碰撞、HP、攻擊尚未定案，Revision9 候選。禁止將立繪驗收誤認為戰鬥完成。
+
+## A47 V1 石造守衛（2026-12-04）
+5 RGBA PNG＋JSON，逐張視覺與像素驗收通過；1024×1536，本體 bbox [52,16,942,1516]，站立Y1516，錨點(497,1516)，朝右；inactive/side RGBA差異0，active/inactive alpha差異0，inactive+glow RGBA差異0。比例參考1280×720：小V225、狗100、聖甲蟲165、守衛315px（1.4倍小V）。正式檔 temple_mech_guardian_{inactive,active,side,energy_glow,scale_reference}_v1.png；[manifest](https://chatgpt.com/library?file_id=libfile_382c2463f05081919c9a6a4ecf9d1cf1&account_id=personal)。僅靜態美術通過，Revision9候選，攻擊/動作未定。
+Rev6實機推翻一般平台、攤販、角色基準、A16正常拾取等整合驗收；見QA表，不重新生成已驗收素材。
