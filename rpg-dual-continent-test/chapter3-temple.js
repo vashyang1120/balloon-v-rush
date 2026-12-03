@@ -219,12 +219,13 @@ const officialArt={
   wallTorch:'temple_wall_torch.png',
   torchFlame:'temple_torch_flame_sheet.png',
   groundFire:'temple_ground_fire_sheet.png',
-  groundCenter:'temple_ground_center_seamless_v2.png'
+  groundCenter:'temple_ground_center_seamless_v2.png',
+  wellEntrance:'temple_well_entrance_integrated_v2.png'
 };
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev3');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev4');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,key==='mysteryBalloon')).then(({value})=>{
     img[key]=value;
@@ -236,9 +237,10 @@ window.c35TempleMediaReady=Promise.all([
   ...Object.keys(templeSfx).map(sfxLoad)
 ]);
 const g=ctx,$=id=>document.getElementById('c35-'+id);let keys={},pressed={},t=0,scene='hall',cam=0,mode='title';let p,dog,coins,hp,balloons,gas,seen,done,checkpoint,flash,particles,toast,toastEnd,trapTime,fireHit,merchantVisited,exitReady,wear,score;const W=960,H=540, floor=470;
-const HALL_TRAP=1190, HALL_EXIT=1380, HALL_RETURN=1445, HALL_END=HALL_EXIT+450;
+// The visible opening spans about 650 source pixels at the shared stone scale.
+const HALL_TRAP=1200, HALL_EXIT=1370, HALL_RETURN=1445, HALL_END=1830;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
-const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:450}];
+const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:HALL_END-HALL_EXIT}];
 const START=1050, SHOP=2080, END=5290, WELL_HAY_TOP=floor-25;
 const FIRE_START=2840, FIRE_END=3550, FIRE_RETRY=2750;
 const WALLS=[{x:2200,height:135},{x:2390,height:170},{x:2590,height:219}];
@@ -566,13 +568,13 @@ function retryFire(){
   play();
 
 }
-// The measured shaft width is shared by the cap and every repeated wall tile.
+// Keep the underground shaft and torch positions independent of the surface opening.
 const WELL_DEPTH=980;
 const WELL_COLUMN_WIDTH=190;
 const WELL_TORCH_INSET=WELL_COLUMN_WIDTH/2-TORCH_MOUNT_OFFSET;
 const WELL_TRANSIT_SPEED=12;
-const WELL_CAP_WIDTH=WELL_COLUMN_WIDTH*1672/548;
-const WELL_CAP_LIP=18*WELL_CAP_WIDTH/1000;
+const LEGACY_WELL_CAP_WIDTH=WELL_COLUMN_WIDTH*1672/548;
+const LEGACY_WELL_CAP_LIP=18*LEGACY_WELL_CAP_WIDTH/1000;
 const WELL_TRANSIT_MOUTH=100;
 function startWellTravel(direction){
   wellTravel={direction,position:direction>0?0:WELL_DEPTH};
@@ -613,8 +615,8 @@ function drawWellTravel(){
   const y=wellTravel.position;
   const center=W/2;
   rect(0,0,W,H,'#231513');
+  drawWellShaft(center,y,floor+WELL_DEPTH-y,true);
   drawHallGround(center,WELL_TRANSIT_MOUTH-y,center-720,center+720,false);
-  drawWellShaft(center,y,floor+WELL_DEPTH-y);
   drawWellTorches(center,WELL_DEPTH-y);
   const shade=g.createLinearGradient(0,0,0,H);
   shade.addColorStop(0,'rgba(18,11,20,'+Math.min(.56,y/WELL_DEPTH*.47)+')');
@@ -1081,7 +1083,7 @@ function update(){
     p.vy=Math.max(-lift,p.vy-.78);
     p.ground=false;
   }else p.vy=Math.min(12,p.vy+.55);
-  p.x=Math.max(wellFlying?START-86:24,Math.min(wellFlying?START+86:scene==='hall'?HALL_EXIT+420:5400,p.x+p.vx));
+  p.x=Math.max(wellFlying?START-86:24,Math.min(wellFlying?START+86:scene==='hall'?HALL_END-30:5400,p.x+p.vx));
   const top=scene==='hall'?69:wellFlying?65:attached?(p.x>=2150&&p.x<FIRE_START?225:ceiling(p.x)+145):nearWell()?75:ceiling(p.x)+75;
   const liftLimit=wear&&!wellFlying?Math.max(top,floor-maxRise(flightGas,capacity(flightGas,flightCount))):top;
   const nextY=p.y+p.vy;
@@ -1189,7 +1191,7 @@ function update(){
   dog.x+=(p.x-p.face*46-dog.x)*.12;
   dog.y+=(p.y-dog.y)*.17;
   dog.face=p.face;
-  cam+=(Math.max(0,Math.min(scene==='hall'?HALL_EXIT+450-W:4440,p.x-380))-cam)*.12;
+  cam+=(Math.max(0,Math.min(scene==='hall'?HALL_END-W:4440,p.x-380))-cam)*.12;
   if(flash>0)flash--;
   frameCount++;
   pressed={};
@@ -1202,14 +1204,16 @@ function assetReady(image){return image?.complete&&image.naturalWidth>0}
 // ART-A17 extends in one direction. Crop only the transparent vertical margin.
 const GROUND_ART_TOP=44;
 const GROUND_ART_HEIGHT=422;
-function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false){
+const GROUND_DRAW_HEIGHT=110;
+const STONE_ART_SCALE=GROUND_DRAW_HEIGHT/GROUND_ART_HEIGHT;
+function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false,alignRight=false){
   if(w<=0)return;
   const seamless=img.groundCenter;
   const hasSeamless=assetReady(seamless);
   const middle=hasSeamless?seamless:img.sandstone_middle;
   const cliff=img.sandstone_cliff;
   if(!assetReady(middle)){stone(x,y,w,100,true);return;}
-  const height=110;
+  const height=GROUND_DRAW_HEIGHT;
   const sourceTop=hasSeamless?GROUND_ART_TOP:0;
   const sourceHeight=hasSeamless?GROUND_ART_HEIGHT:middle.naturalHeight;
   const width=middle.naturalWidth*height/sourceHeight;
@@ -1217,7 +1221,9 @@ function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false){
   const from=x+(leftEdge?edge:0), to=x+w-(rightEdge?edge:0);
   g.save();
   g.beginPath();g.rect(from,y,to-from,height);g.clip();
-  for(let at=from;at<to;at+=width){
+  // The tile along the left well wing must end with ART-A17's right edge.
+  const start=alignRight ? to-Math.ceil((to-from)/width)*width : from;
+  for(let at=start;at<to-.001;at+=width){
     g.drawImage(middle,0,sourceTop,middle.naturalWidth,sourceHeight,at,y,width,height);
   }
   g.restore();
@@ -1227,19 +1233,28 @@ function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false){
   }
   if(rightEdge&&edge)g.drawImage(cliff,to,y,edge,height);
 }
+function wellEntranceFrame(){
+  const official=img.wellEntrance;
+  if(assetReady(official)){
+    return {image:official,width:official.naturalWidth*STONE_ART_SCALE,
+      height:official.naturalHeight*STONE_ART_SCALE,top:GROUND_ART_TOP*STONE_ART_SCALE,overlap:0};
+  }
+  const legacy=img.well_cap;
+  return {image:legacy,width:LEGACY_WELL_CAP_WIDTH,
+    height:assetReady(legacy)?LEGACY_WELL_CAP_WIDTH*legacy.naturalHeight/legacy.naturalWidth:281,
+    top:LEGACY_WELL_CAP_LIP,overlap:18};
+}
 function drawHallGround(center,y,left,right,isCovered){
-  const cap=img.well_cap;
-  const x=center-WELL_CAP_WIDTH/2;
-  const end=x+WELL_CAP_WIDTH;
-  const overlap=18;
-  drawTerrainStrip(left,y,x-left+overlap);
+  const {image,width,height,top,overlap}=wellEntranceFrame();
+  const x=center-width/2;
+  const end=x+width;
+  drawTerrainStrip(left,y,x-left+overlap,false,false,!overlap);
   drawTerrainStrip(end-overlap,y,right-end+overlap,false,right===HALL_END);
-  if(assetReady(cap)){
-    g.drawImage(cap,x,y-WELL_CAP_LIP,WELL_CAP_WIDTH,WELL_CAP_WIDTH*cap.height/cap.width);
-    if(isCovered&&assetReady(img.well_hay_cover)){
-      const cover=img.well_hay_cover;
-      g.drawImage(cover,center-WELL_COLUMN_WIDTH/2-10,y-14,WELL_COLUMN_WIDTH+20,29);
-    }
+  if(assetReady(image))g.drawImage(image,x,y-top,width,height);
+  if(isCovered&&assetReady(img.well_hay_cover)){
+    const cover=img.well_hay_cover;
+    const coverWidth=overlap?WELL_COLUMN_WIDTH+20:HALL_EXIT-HALL_TRAP+12;
+    g.drawImage(cover,center-coverWidth/2,y-(overlap?14:9),coverWidth,overlap?29:40);
   }
 }
 function stone(x,y,w,h,under){
@@ -1389,13 +1404,14 @@ function stall(x,y){
     for(let i=0;i<3;i++)mysteryBalloon(x+117+i*14,y-138-i*10);
   }
 }
-function drawWellShaft(center,offset,bottom){
+function drawWellShaft(center,offset,bottom,inTransit=false){
   const tile=img.well_wall;
   if(!assetReady(tile))return;
   const height=Math.round(WELL_COLUMN_WIDTH*tile.naturalHeight/tile.naturalWidth);
   const cap=img.well_cap;
-  const capHeight=assetReady(cap)?WELL_CAP_WIDTH*cap.height/cap.width:281;
-  const first=WELL_TRANSIT_MOUTH-WELL_CAP_LIP+capHeight-5;
+  const capHeight=assetReady(cap)?LEGACY_WELL_CAP_WIDTH*cap.height/cap.width:281;
+  const entrance=inTransit?wellEntranceFrame():{top:LEGACY_WELL_CAP_LIP,height:capHeight};
+  const first=WELL_TRANSIT_MOUTH-entrance.top+entrance.height-5;
   g.save();
   g.beginPath();g.rect(center-WELL_COLUMN_WIDTH/2,0,WELL_COLUMN_WIDTH,bottom);g.clip();
   for(let y=first-offset;y<Math.min(H,bottom);y+=height){
