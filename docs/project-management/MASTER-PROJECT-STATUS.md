@@ -1,0 +1,11 @@
+# 派對島總專案進度｜2026-12-04 v1.0
+製作人：氣球小V老師。總PM負責企劃、美術、工程、QA與發布管理。既有定案不得重設。
+## 核查
+- 冒險正式歷史基準 Adventure v0.4.13 Asset Loading Stability Release 1，main ea040b5（歷史發布紀錄）。
+- [PR #52](https://github.com/vashyang1120/balloon-v-rush/pull/52) 開啟、Draft、未合併，HEAD 4462f894d3407851cc8e2c1b472722c9aa1d1d84；Revision 6 已下令但未看到新提交或交付。CI 47021612453、47021612448、47021612490 成功。見[報告](https://github.com/vashyang1120/balloon-v-rush/blob/4462f894d3407851cc8e2c1b472722c9aa1d1d84/docs/development/chapter3-temple-integration/REPORT-TEST-3-REVISION-5.md)。
+- 美術 A44 V1 歷史驗收通過；A45 V1 提示詞已下達，尚未取得正式交件證據。完整清冊待對照原檔、manifest。
+- [Universe PR #51](https://github.com/vashyang1120/balloon-v-universe/pull/51) 已合併，head 5d50f265dd5b8da47307596d9e2f16b9ebf8271e，merge 6b411118013e71eb2efdfb04a4be38729f503cd3；Cloudflare Staging Pages 5d50f26 部署成功（PR bot comment），正式 Worker、開關、真實 Google 登入與正式讀取未證實。維持新版預設關閉，禁止正式寫入。
+## 範圍與關卡路線
+Revision 6 既有問題與 A01–A42 已核准正式素材核對；Revision 7 A42 場景、六人物石像、左右護法；Revision 8 地下完整玩法、兩出口；Revision 9 地面機關、升降台、石門、敵人；Test 4 Boss。逐批施工、試玩、驗收。不得提前合併或部署。A45 不阻擋 Revision 6。
+## 管理方式
+美術交付≠PM驗收≠工程整合≠實機驗收。每批需固定 commit、固定網址、基準、禁止項、測試證據與未完成清單。手機平板為主，桌面兼容。此文件分支與施工分支隔離，不改 main。
