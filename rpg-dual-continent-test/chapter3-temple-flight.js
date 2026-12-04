@@ -1,15 +1,20 @@
 'use strict';
 (function (root) {
-  const pointsPerBalloon = Object.freeze({H:11, He:10, U:11});
-  const minimum = 110;
-  const well = 150;
-  const practice = Object.freeze([120,130,140]);
-  const equivalent = 100;
+  const pointsPerBalloon = Object.freeze({H:12, He:10, U:12});
+  // Even the smallest playable helium balloon (24 / 34 of a standard fill) can lift.
+  const minimum = 7;
+  const well = 120;
+  const equivalent = 1000;
   const enough = (points, threshold) => points + 1e-7 >= threshold;
   const count = (gas, threshold) => Math.ceil(threshold / pointsPerBalloon[gas]);
   const lift = (gas, sizes, used) =>
     sizes.slice(0,used).reduce((sum,size)=>sum+size,0)*pointsPerBalloon[gas];
-  const normalHeight = points => Math.min(250, 106+(points-minimum)*4.1);
+  const baseHeight = 50, heightPerPoint = 1.8;
+  const wallClearance = height => height-1;
+  const normalHeight = points => Math.min(250,baseHeight+points*heightPerPoint);
+  const clearsWall = (points,height) => enough(normalHeight(points),wallClearance(height));
+  const wallCount = (gas,height) =>
+    Math.ceil((wallClearance(height)-baseHeight)/(heightPerPoint*pointsPerBalloon[gas]));
   const flightFrames = points => Math.ceil(240+points*2);
   const wellSpeed = points => Math.min(5,3.2+(points-well)*.035);
   const heatLoss = Object.freeze({H:'accident',He:'one-balloon',U:'accident'});
@@ -48,8 +53,8 @@
     const result=total+term;
     return Number.isFinite(result)?Number(result.toPrecision(12)):null;
   }
-  const model=Object.freeze({pointsPerBalloon,minimum,well,practice,equivalent,enough,count,lift,
-    normalHeight,flightFrames,wellSpeed,heatLoss,visible,calculate});
+  const model=Object.freeze({pointsPerBalloon,minimum,well,equivalent,enough,count,lift,
+    normalHeight,clearsWall,wallCount,flightFrames,wellSpeed,heatLoss,visible,calculate});
   if(typeof module!=='undefined'&&module.exports)module.exports=model;
   else root.c35FlightModel=model;
 })(globalThis);

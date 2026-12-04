@@ -5,7 +5,7 @@ if(typeof ADV_WORKSPACE==='undefined'||!ADV_WORKSPACE)return;
 const wrapper=document.getElementById('game-wrapper');
 const ui=document.createElement('section');
 ui.id='c35-ui';ui.hidden=true;
-ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack"><i class="chargeStandard" aria-hidden="true"></i><i class="chargeMark"></i></div><div class="chargeLabels"><span data-band="burst">爆裂線</span><span data-band="over">過量</span><span data-band="good">大小剛好</span><span data-band="small">太小</span></div></div><output id="c35-gearStatus" class="c35-visually-hidden"></output><output id="c35-hint" class="c35-visually-hidden" aria-live="polite"></output><aside id="c35-equipment" class="hidden" aria-label="選擇裝備"><header>裝備 <button id="c35-closeEquip" aria-label="關閉裝備">×</button></header><div id="c35-cards" class="adv-gear-grid"></div></aside><button id="c35-interact" class="ctrl-btn switch-btn" type="button" hidden>互動</button>';
+ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack"><i class="chargeStandard" aria-hidden="true"></i><i class="chargeMark"></i></div><div class="chargeLabels"><span data-band="burst">爆裂</span><span data-band="over">偏大</span><span data-band="good">大小剛好</span><span data-band="small">太小</span></div></div><output id="c35-gearStatus" class="c35-visually-hidden"></output><output id="c35-hint" class="c35-visually-hidden" aria-live="polite"></output><aside id="c35-equipment" class="hidden" aria-label="選擇裝備"><header>裝備 <button id="c35-closeEquip" aria-label="關閉裝備">×</button></header><div id="c35-cards" class="adv-gear-grid"></div></aside><button id="c35-interact" class="ctrl-btn switch-btn" type="button" hidden>互動</button>';
 wrapper.append(ui);
 let active=false;
 let chargePractice=false;
@@ -261,7 +261,7 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev6.1-patch2b');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev6.1-patch2c');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -328,10 +328,9 @@ const HALL_TRAP=1227, HALL_EXIT=1343, HALL_RETURN=1445, HALL_END=1830;
 const ORIGINAL_WELL_OPENING=170;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
 const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:HALL_END-HALL_EXIT}];
-const START=1050, SHOP=2080, END=5290, WELL_HAY_TOP=floor-25;
+const START=1050, SHOP=1880, END=5290, WELL_HAY_TOP=floor-25;
 const FIRE_START=2840, FIRE_END=3550, FIRE_RETRY=2750;
-const WALLS=[{x:2200,height:135},{x:2390,height:170},{x:2590,height:219}]
-  .map((wall,index)=>({...wall,required:flight.practice[index]}));
+const WALLS=[{x:2280,height:135},{x:2490,height:170},{x:2710,height:219}];
 const WALL_WIDTH=28;
 const FIRE_PITS=[{left:2840,right:3000,save:2810},{left:3120,right:3370,save:3070}];
 const FIRE_PIT_CONTACT_Y=491;
@@ -355,7 +354,7 @@ const underground=[
   ...WALLS.map(({x,height})=>({x,y:floor-height,w:WALL_WIDTH})),
   ...[[3910,454],[4140,397],[4390,341],[4620,410]].map(([x,y])=>({x,y,w:66}))
 ];
-const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:420,type:'H'},{x:1840,y:420,type:'coin'},{x:2290,y:420,type:'coin'},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
+const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:420,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
 // PR #50 will wire the shared collectible here. Keep the authored text
 // without creating a parallel unlock or collection system.
 // The surface redesign will add a second location for this same permanent note.
@@ -376,12 +375,14 @@ const HELIUM_PREPARATION=flight.count('He',flight.well)+WELL_HEAT.length;
 const ESTIMATED_PACK=10;
 const GOOD_MIN=24, GOOD_MAX=44, FULL_CHARGE=(GOOD_MIN+GOOD_MAX)/2, BURST_CHARGE=53;
 const TANK_MAX=FULL_CHARGE*24;
+const METER_MAX=BURST_CHARGE+(BURST_CHARGE-GOOD_MAX);
 const meter=$('chargeMeter'), track=meter.querySelector('.chargeTrack'), marker=meter.querySelector('.chargeMark');
-track.style.setProperty('--green-start',(GOOD_MIN/BURST_CHARGE*100)+'%');
-track.style.setProperty('--green-end',(GOOD_MAX/BURST_CHARGE*100)+'%');
-track.style.setProperty('--standard',(FULL_CHARGE/BURST_CHARGE*100)+'%');
-for(const [band,mid] of [['small',GOOD_MIN/2],['good',(GOOD_MIN+GOOD_MAX)/2],['over',(GOOD_MAX+BURST_CHARGE)/2]]){
-  meter.querySelector('[data-band="'+band+'"]').style.bottom=(mid/BURST_CHARGE*100)+'%';
+track.style.setProperty('--green-start',(GOOD_MIN/METER_MAX*100)+'%');
+track.style.setProperty('--green-end',(GOOD_MAX/METER_MAX*100)+'%');
+track.style.setProperty('--burst-start',(BURST_CHARGE/METER_MAX*100)+'%');
+track.style.setProperty('--standard',(FULL_CHARGE/METER_MAX*100)+'%');
+for(const [band,mid] of [['small',GOOD_MIN/2],['good',(GOOD_MIN+GOOD_MAX)/2],['over',(GOOD_MAX+BURST_CHARGE)/2],['burst',(BURST_CHARGE+METER_MAX)/2]]){
+  meter.querySelector('[data-band="'+band+'"]').style.bottom=(mid/METER_MAX*100)+'%';
 }
 let chargeTicks, standardHold, fireCheckpoint, passedTorch;
 let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, clearedA, returned;
@@ -401,7 +402,7 @@ function resourceView(){
 }
 function persistTemple(){
   Object.assign(templeState(),{unlocked:{...unlocked},tankGas:{...tankGas},freeRounds,
-    pendingStageCoins:Object.fromEntries([...collectedCoins].map(([item,value])=>[item.x,value])),
+    pendingStageCoins:Object.fromEntries([...collectedCoins].map(([item,value])=>[item.saveX??item.x,value])),
     sizes:Object.fromEntries(Object.entries(sizes).map(([key,value])=>[key,[...value]]))});
   saveInventory();
 }
@@ -428,7 +429,7 @@ function finishInflate(outOfGas=false){
   inflating=false;
   sfxLoop(inflationSound,false);
   if(!chargePractice)persistTemple();
-  if(chargePractice&&charge>=GOOD_MIN&&charge<=GOOD_MAX){
+  if(chargePractice&&charge>=GOOD_MIN&&charge<BURST_CHARGE){
     chargePractice=false;
     tutorialTank=null;
     delete templeState().tutorialTank;
@@ -437,7 +438,6 @@ function finishInflate(outOfGas=false){
   }
   if(charge>=BURST_CHARGE){inflatePop();notify('氣球爆掉了，已用的氣無法回收');return}
   if(charge<GOOD_MIN){notify(outOfGas?'氣瓶已空，這顆氣球太小，無法浮空':'氣球太小，無法浮空');return}
-  if(charge>GOOD_MAX){inflatePop();notify('過量，氣球破裂');return}
   const size=charge/FULL_CHARGE;
   finishedBalloon={...inflateOutlet(),type:inflateGas,age:0,size};
   templeState().pendingBalloon={type:inflateGas,size};
@@ -452,7 +452,7 @@ function collectInflatedBalloon(announce=false){
   persistTemple();
   if(announce){
     sound('golden_pipe_ring_get');
-    notify('大小剛好！獲得一顆氣球');
+    notify(balloon.size>GOOD_MAX/FULL_CHARGE?'獲得一顆偏大的氣球':'大小剛好！獲得一顆氣球');
   }
 }
 function inflateOutlet(){
@@ -645,12 +645,12 @@ function startFlight(){
   const bundle=countFor(gas);
   const points=capacity(gas,bundle);
   if(!flight.enough(points,flight.minimum)){
-    notify('基本浮空需要 '+flight.minimum+' 點，目前 '+Math.floor(points)+' 點');
+    notify('這束氣球太小，無法浮空');
     return;
   }
   wellFlying=scene==='under'&&nearWell()&&!horizontalInput()&&flight.enough(points,flight.well);
   if(wellFlying)wellHeatSeen=new Set();
-  else if(scene==='under'&&nearWell()&&!horizontalInput())notify('古井需要 '+flight.well+' 點');
+  else if(scene==='under'&&nearWell()&&!horizontalInput())notify('這束氣球還飛不出古井，可查看井底告示牌');
   airLeft=flight.flightFrames(points);
   attached=true;
   flightGas=gas;
@@ -670,10 +670,10 @@ function popFlightBalloon(){
   notify(GAS_NAMES[flightGas]+'破了一顆，這束剩 '+flightCount+' 顆');
 }
 function crossingWall(oldX,nextX,nextY){
-  for(const {x,height,required} of WALLS){
+  for(const {x,height} of WALLS){
     const forward=oldX<=x-9&&nextX>x-9;
     // Assess lift relative to the practice floor, even if the player launched from an earlier wall.
-    const enoughLift=attached&&flight.enough(capacity(flightGas,flightCount),required);
+    const enoughLift=attached&&flight.clearsWall(capacity(flightGas,flightCount),height);
     if(nextY<=floor-height+1&&(!forward||enoughLift))continue;
     if(oldX<=x-9&&nextX>x-9)return x-9;
     if(oldX>=x+WALL_WIDTH+9&&nextX<x+WALL_WIDTH+9)return x+WALL_WIDTH+9;
@@ -919,6 +919,7 @@ addEventListener('keydown',e=>{
   if(code==='Escape'&&!e.repeat){
     if(mode==='shop'){e.preventDefault();closeShop();e.stopImmediatePropagation()}
     else if(mode==='equipment'){e.preventDefault();closeEquipment();e.stopImmediatePropagation()}
+    else if(mode==='flight-guide'){e.preventDefault();guide.close();e.stopImmediatePropagation()}
     else return;
     return;
   }
@@ -971,7 +972,7 @@ window.adventureEquipmentKeyboard.registerStage({
 });
 $('closeEquip').onclick=closeEquipment;
 function coinValue(item){
-  return Math.max(0, (item.value || 1) - (templeState().spentStageCoins?.[item.x] || 0));
+  return Math.max(0, (item.value || 1) - (templeState().spentStageCoins?.[item.saveX??item.x] || 0));
 }
 function purchase(cost,apply){
   if(availableCoins()<cost){play();notify('金幣不足');return}
@@ -984,7 +985,8 @@ function purchase(cost,apply){
       if (!remaining) break;
       const paid = Math.min(remaining, amount);
       remaining -= paid;
-      spent[item.x] = (spent[item.x] || 0) + paid;
+      const saveX=item.saveX??item.x;
+      spent[saveX] = (spent[saveX] || 0) + paid;
       collectedCoins.set(item, amount - paid);
     }
     playerInventory.coins-=Math.max(0,cost-localCoins);
@@ -1160,7 +1162,7 @@ function teachInflation(){
     spirit('右上角的氣壓計，可以讓你知道氣瓶裡還剩下多少氣體。',{focusHud:true}),
     spirit('顯示的氣球數量只是估計值喔！實際能充幾顆，還要看你充的氣球有多大。'),
     spirit('氣球充得太小，就飛不起來，會直接作廢'),
-    spirit('充得太大，氣球可是會爆掉的！'),
+    spirit('橙色區放開會得到偏大的氣球，進入紅色區才會爆裂。'),
     spirit('按住充氣鍵，等指針進入綠色區域時再放開。我們一起來試試看吧！',{focusUseBtn:true})
   ],[['開始練習',play]],
     'inflation',play);
@@ -1763,16 +1765,16 @@ function drawPracticeSigns(){
   }else txt('地下神殿 →',directionX,floor-44,13);
   sprite('noticeBoard',WELL_BOARD_X,floor,70);
   txt('飛出古井',WELL_BOARD_X,floor-27,16,'#51321d');
-  WALLS.forEach(({x,required},index)=>{
-    // The first board is in the approach to the merchant; the two others stand before their walls.
-    const center=index===0?SHOP-247:x-83;
-    if(assetReady(img.noticeBoard))sprite('noticeBoard',center,floor,87);
-    else rect(center-76,floor-74,152,64,'#f5d198');
-    txt('練習牆 '+(index+1)+' →',center,floor-54,12,'#51321d');
-    for(const [gas,dx,label] of [['H',-38,'氫 ㄑㄧㄥ'],['He',38,'氦 ㄏㄞˋ']]){
-      txt(label,center+dx,floor-38,13,'#4c2412');
-      sprite('ball_'+gas,center+dx-17,floor-15,24);
-      txt(String(flight.count(gas,required)),center+dx+10,floor-17,22,'#4c2412');
+  WALLS.forEach(({x,height},index)=>{
+    const center=x-114;
+    if(assetReady(img.noticeBoard))sprite('noticeBoard',center,floor,112);
+    else rect(center-84,floor-88,168,76,'#f5d198');
+    txt('練習牆 '+(index+1)+' →',center,floor-69,14,'#51321d');
+    txt('試跑建議 · 待核定',center,floor-54,11,'#51321d');
+    for(const [gas,dx,label] of [['H',-43,'氫 ㄑㄧㄥ'],['He',43,'氦 ㄏㄞˋ']]){
+      txt(label,center+dx,floor-37,14,'#3c2114');
+      sprite('ball_'+gas,center+dx-18,floor-22,24);
+      txt(String(flight.wallCount(gas,height)),center+dx+10,floor-22,21,'#3c2114');
     }
   });
 }
@@ -1879,7 +1881,7 @@ if(inflating){
 drawTempleDog(p,p.ground);
 g.filter='none';
 if(!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
-if(inflating){let k=inflateGas;const outlet=inflateOutlet();tank(p.x+p.face*42,p.y,k,p.face);drawInflationBalloon(outlet.x,outlet.y,k,.22+.78*charge/FULL_CHARGE);txt(charge>GOOD_MAX?'過量！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}
+if(inflating){let k=inflateGas;const outlet=inflateOutlet();tank(p.x+p.face*42,p.y,k,p.face);drawInflationBalloon(outlet.x,outlet.y,k,.22+.78*charge/FULL_CHARGE);txt(charge>GOOD_MAX?'偏大，現在可放開！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}
 if(finishedBalloon){
   const {x,y,type,age,size}=finishedBalloon;
   g.save();g.globalAlpha=Math.min(1,(28-age)/9);
@@ -1892,8 +1894,9 @@ const status=$('gearStatus');
 const gearText=id.startsWith('tank')?label+' · '+Math.round(tankGas[k]/TANK_MAX*100)+'% · 約 '+Math.floor(tankGas[k]/FULL_CHARGE)+' 顆':
   id.startsWith('ball')?label+' · 使用 '+countFor(k)+' / '+stock[k]+' 顆':label;
 if(status.textContent!==gearText)status.textContent=gearText;
-meter.classList.toggle('hidden',!inflating||mode!=='play');
-if(inflating)marker.style.bottom=(charge/BURST_CHARGE*100)+'%';
+const showCharge=inflating||(burst>0&&!burstType&&charge>=BURST_CHARGE);
+meter.classList.toggle('hidden',!showCharge||mode!=='play');
+if(showCharge)marker.style.bottom=(charge/METER_MAX*100)+'%';
 document.getElementById('btn-attack').textContent=action;
 const context=mode==='play'&&!wellTravel&&contextualInteract();
 const touch=isTouchPlayDevice()||lastInputTouch;
@@ -1964,9 +1967,9 @@ function begin(fresh=false){
   elapsedSec=0;
   freeRounds=Number(saved.freeRounds)||0;
   for(const item of items){
-    if(item.type!=='coin'||!Object.hasOwn(saved.pendingStageCoins||{},item.x))continue;
+    if(item.type!=='coin'||!Object.hasOwn(saved.pendingStageCoins||{},item.saveX??item.x))continue;
     seen.add(item);
-    collectedCoins.set(item,saved.pendingStageCoins[item.x]);
+    collectedCoins.set(item,saved.pendingStageCoins[item.saveX??item.x]);
   }
   score=pendingCoins()+Object.values(saved.spentStageCoins||{}).reduce((sum,value)=>sum+value,0);
   dogWasRunning=false;

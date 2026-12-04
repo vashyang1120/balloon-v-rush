@@ -6,25 +6,32 @@ const {join}=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const {serveCheckout}=require('./chapter3-static-fixture.cjs');
 
-const origin='http://127.0.0.1:8561';
+const origin='http://127.0.0.1:'+(process.env.TEMPLE_PORT||8561);
 const url=origin+'/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-5';
 const probe=`
 window.templeAudioReview=()=>[...templeMusic.values()];
+window.templeWallReview=(index,gas,count)=>{
+  moveToSafe(index===null?START:WALLS[index].x-50);
+  cam=p.x-520;
+  sizes[gas]=Array(count).fill(1);
+  stock[gas]=count;
+  selectedCount[gas]=count;
+};
 window.templeBundleReview=(gas,count,face=1)=>{
   p.face=face;p.y=454;p.vx=0;p.vy=0;p.ground=false;
   attached=true;flightGas=gas;flightCount=count;
 };
 window.templeNormalReview=()=>({
   x:p.x,y:p.y,ground:p.ground,scene,mode,gameState,held:Boolean(keys.float),dialogue:rpgActive?.id,stock:{...stock},
-  pose:inflating?'inflate':attached?'float':flash>26?'hurt':p.run?'run':'idle',
-  unlocked:{...unlocked},tankGas:{...tankGas},sizes:structuredClone(sizes),charge,inflating,
+  readyToSwitch:canSwitch(),pose:inflating?'inflate':attached?'float':flash>26?'hurt':p.run?'run':'idle',
+  unlocked:{...unlocked},tankGas:{...tankGas},sizes:structuredClone(sizes),charge,inflating,burst,face:p.face,airLeft,
   rounds:typeof availableRounds==='function'?availableRounds():rounds,attached,
   dogFrame:dogLastDraw, hp:player.hp, carriedCoins:playerInventory.coins,
   carriedRounds:playerInventory.roundBalloon, inventory:typeof resourceView==='function'?resourceView():null,flightCount,wellFlying,wellHits:wellHeatSeen.size,
   travel:wellTravel?.direction, note:window.AdvNotes?.has(gasNoteId),
   trap:templeState().wellOpened,landing:templeState().firstLandingSeen,
   guide:WELL_BOARD_X, wellBottom:START,wellLeft:HALL_TRAP,wellRight:HALL_EXIT,
-  rightEnd:HALL_END,shop:SHOP,firstWall:WALLS[0].x,
+  rightEnd:HALL_END,shop:SHOP,walls:WALLS,firstWall:WALLS[0].x,
   song:[...templeMusic].map(([key,a])=>({
     key,current:a.currentTime,paused:a.paused,volume:a.volume,ready:a.readyState
   })),
@@ -203,7 +210,7 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
   const browser=await chromium.launch();
   try{
     const phone=process.env.TEMPLE_PHONE==='1';
-    const {page,errors}=await open(browser,{viewport:phone?{width:844,height:390}:{width:1024,height:768},hasTouch:true,isMobile:phone});
+    const {page,errors}=await open(browser,{viewport:phone?{width:844,height:300}:process.env.TEMPLE_DESKTOP?{width:1280,height:720}:{width:1024,height:768},hasTouch:true,isMobile:phone});
     await page.evaluate(()=>rpgSetMode('off'));
     await normalFall(page,true);
     const entry=await status(page);
@@ -217,9 +224,10 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     const board=page.locator('#c35-flight-guide');
     await board.waitFor();
     for(let i=1;i<=3;i++){
+      await board.locator('img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
       await snap(page,'05-guide-'+i);
       if(i===3){
-        assert.doesNotMatch(await board.innerText(),/17/);
+        assert.doesNotMatch(await board.innerText(),/14|17/);
         if(!process.env.TEMPLE_REFERENCE)assert.deepEqual(
           await board.locator('[data-wall]').evaluateAll(rows=>rows.map(row=>row.dataset.wall)),['right','left']);
       }
@@ -229,18 +237,30 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
       }
       await board.getByRole('button',{name:'下一頁'}).click();
     }
-    await board.getByRole('textbox').fill('23');
-    await board.getByRole('button',{name:'計算機',exact:true}).click();
-    for(const key of ['1','5','0','÷','1','0','='])await board.locator('[data-key="'+key+'"]').click();
-    assert.equal(await board.locator('[data-answer]').innerText(),'＝ 15');
-    await snap(page,'06-calculator');
-    await board.getByRole('button',{name:'返回告示牌'}).click();
-    assert.equal(await board.getByRole('textbox').inputValue(),'23');
-    await snap(page,'07-flight-plan');
-    await board.getByRole('button',{name:'計算機',exact:true}).click();
-    assert.equal(await board.locator('[data-expression]').innerText(),'150÷10');
-    assert.equal(await board.locator('[data-answer]').innerText(),'＝ 15');
-    await board.getByRole('button',{name:'關閉'}).click();
+    const buttons=board.locator('button:visible');
+    const viewport=page.viewportSize();
+    for(const box of await buttons.evaluateAll(elements=>elements.map(el=>el.getBoundingClientRect().toJSON()))){
+      assert.ok(box.top>=0&&box.left>=0&&box.bottom<=viewport.height&&box.right<=viewport.width,JSON.stringify(box));
+    }
+    const key=button=>board.locator('[data-key="'+button+'"]');
+    const layout=await board.locator('.c35-guide-keys button').evaluateAll(keys=>keys.map(k=>k.getBoundingClientRect().toJSON()));
+    assert.equal(new Set(layout.map(box=>box.x)).size,4);
+    assert.ok(layout.every(box=>Math.abs(box.width-box.height)<=1));
+    for(const [keys,answer] of [[['7','+','2','='],'9'],[['9','−','3','='],'6'],
+      [['2','×','3','='],'6'],[['1','2','÷','3','='],'4']]){
+      await key('清除').click();
+      for(const button of keys)await key(button).click();
+      assert.equal(await board.locator('[data-answer]').innerText(),'＝ '+answer);
+    }
+    await key('⌫').click();
+    await key('2').click();
+    await key('=').click();
+    await snap(page,'05-guide-4-calculator');
+    await board.getByRole('button',{name:'上一頁'}).click();
+    await board.getByRole('button',{name:'下一頁'}).click();
+    assert.equal(await board.locator('[data-expression]').innerText(),'12÷2');
+    assert.equal(await board.locator('[data-answer]').innerText(),'＝ 6');
+    await board.getByRole('button',{name:'返回遊戲'}).click();
     await wait(page,()=>templeNormalReview().mode==='play');
     assert.deepEqual((await status(page)).stock,{H:0,He:0,U:0});
     await walk(page,1490);
@@ -257,15 +277,14 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     await wait(page,()=>rpgTypeDone);
     await page.keyboard.press('Enter');
     await wait(page,()=>rpgActive?.id==='advnote_read:c35-gas-note'&&document.querySelector('.rpg-showcase-img')?.naturalWidth===1448);
+    await page.waitForTimeout(550);
     await snap(page,'08-world-note');
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(400);
     await stopTreasure();
     await page.getByRole('button',{name:'看完了'}).click();
     assert.equal((await status(page)).note,true);
     await track(page,'under');
-    await walk(page,1738);
-    await snap(page,'20-practice-before-stall');
-    await walk(page,1940);
+    await walk(page,entry.shop-140);
     const stop=await record(page,'03-vendor-music',true);
     await page.keyboard.down('ArrowRight');
     await wait(page,()=>rpgActive?.id==='c35:vendor-first');
@@ -318,7 +337,8 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     await snap(page,'21-music-paused');
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(900);
     const pauseTime=(await status(page)).song.find(a=>a.key==='under').current;
-    await page.locator('#btn-resume').click();
+    if(phone)await page.keyboard.press('Escape');
+    else await page.locator('#btn-resume').click();
     await track(page,'under');
     assert.ok((await status(page)).song.find(a=>a.key==='under').current>=pauseTime);
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(1000);
@@ -351,15 +371,15 @@ test('Charge the helium from the normal shop and fly out after both torch losses
     const entry=await status(page);
     await walk(page,108);
     assert.equal((await status(page)).unlocked.He,true);
-    await walk(page,1973);
+    await walk(page,entry.shop-105);
     await page.locator('#c35-shop').waitFor();
     const refill=page.getByRole('button',{name:'領取本關練習補給'});
     if(await refill.isVisible())await refill.click();
-    assert.ok((await status(page)).rounds>=17);
+    assert.ok((await status(page)).rounds>=14);
     await page.getByRole('button',{name:/返回探索/}).click();
     await page.keyboard.press('Digit5');
     await walk(page,entry.wellBottom);
-    for(let i=0;i<17;i++){
+    for(let i=0;i<14;i++){
       await page.keyboard.down('KeyZ');
       await page.evaluate(()=>new Promise(resolve=>{
         function waitForStandard(){
@@ -376,22 +396,24 @@ test('Charge the helium from the normal shop and fly out after both torch losses
       catch(error){throw new Error('Balloon '+(i+1)+' '+JSON.stringify(await status(page)),{cause:error});}
     }
     const ready=await status(page);
-    assert.deepEqual(ready.sizes.He,Array(17).fill(1));
-    const stopHeat=await record(page,'patch2b-helium-torch-loss');
+    assert.deepEqual(ready.sizes.He,Array(14).fill(1));
+    const stopHeat=await record(page,'patch2c-helium-torch-loss');
     await page.keyboard.press('Digit7');
     await page.keyboard.down('KeyZ');
     await wait(page,()=>templeNormalReview().wellFlying&&templeNormalReview().wellHits===1);
     const firstTorch=await status(page);
-    assert.equal(firstTorch.stock.He,16);
-    await snap(page,'12-helium-16-after-first-heat');
+    assert.equal(firstTorch.stock.He,13);
+    await snap(page,'12-helium-13-after-first-heat');
     try{
       await wait(page,()=>templeNormalReview().wellHits===2);
     }catch(error){
       await snap(page,'12b-well-failure');
       throw new Error('Well after first torch '+JSON.stringify(await status(page)),{cause:error});
     }
-    assert.equal((await status(page)).stock.He,15);
-    await snap(page,'13-helium-15-after-second-heat');
+    const secondTorch=await status(page);
+    assert.equal(secondTorch.stock.He,12);
+    console.log('Well flight:',JSON.stringify([ready,firstTorch,secondTorch].map(s=>({stock:s.stock.He,y:s.y,airLeft:s.airLeft}))));
+    await snap(page,'13-helium-12-after-second-heat');
     await wait(page,()=>templeNormalReview().travel===-1);
     await wait(page,()=>rpgActive?.id==='c35:returned');
     await snap(page,'14-well-ascent');
@@ -412,7 +434,7 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     const entry=await status(page);
     await walk(page,108);
     assert.equal((await status(page)).unlocked.He,true);
-    await walk(page,1973);
+    await walk(page,entry.shop-105);
     const shop=page.locator('#c35-shop');
     await shop.waitFor();
     const refill=page.getByRole('button',{name:'領取本關練習補給'});
@@ -575,7 +597,7 @@ test('Patch 2A applies QA balances immediately and spends them in real play', {t
     await snap(page,'qa-patch-after-resume');
     await normalFall(page);
     assert.equal((await status(page)).hp,2);
-    await walk(page,1977);
+    await walk(page,(await status(page)).shop-105);
     const shop=page.locator('#c35-shop');
     await shop.waitFor();
     const before=await status(page);
@@ -770,5 +792,123 @@ test('Patch 2B leaves both continents’ existing dog treasure and reward paths 
       }
       await page.close();
     }
+  }finally{await browser.close();}
+});
+
+test('Patch 2C wall calibration uses game movement and flight at each measured boundary',{timeout:110000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    await wait(page,()=>templeNormalReview().readyToSwitch);
+    const entry=await status(page);
+    const measurements=[];
+    for(const [index,wall] of entry.walls.entries()){
+      for(const [gas,key] of [['H','Digit6'],['He','Digit7']]){
+        const count=await page.evaluate(({gas,height})=>c35FlightModel.wallCount(gas,height),{gas,height:wall.height});
+        for(const balloons of [count-1,count]){
+          await page.evaluate(({index,gas,balloons})=>templeWallReview(index,gas,balloons),{index,gas,balloons});
+          await page.keyboard.press(key);
+          if(gas==='H'&&balloons===count)await snap(page,'wall-'+(index+1)+'-board');
+          await page.keyboard.down('KeyZ');
+          await wait(page,()=>templeNormalReview().attached);
+          await page.keyboard.down('ArrowRight');
+          const result=await page.evaluate(({wall,shouldCross})=>new Promise(resolve=>{
+            let first,initialY,highest=Infinity;
+            function sample(now){
+              const state=templeNormalReview();
+              if(first===undefined){first=now;initialY=state.y;}
+              highest=Math.min(highest,state.y);
+              const crossed=state.x>wall.x+38;
+              if(crossed||(now-first)>(shouldCross?3500:1550)){
+                resolve({crossed,highest,initialY,remainingFrames:state.airLeft,elapsedMs:Math.round(now-first)});
+              }else requestAnimationFrame(sample);
+            }
+            requestAnimationFrame(sample);
+          }),{wall,shouldCross:balloons===count});
+          await page.keyboard.up('ArrowRight');
+          await page.keyboard.up('KeyZ');
+          assert.equal(result.crossed,balloons===count,JSON.stringify({index,gas,balloons,result}));
+          measurements.push({wall:index+1,height:wall.height,gas,balloons,...result});
+        }
+      }
+    }
+    console.log('Wall calibration:',JSON.stringify(measurements));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Patch 2C releases in orange and pops on entering red during ordinary inflation',{timeout:95000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    await wait(page,()=>templeNormalReview().readyToSwitch);
+    const entry=await status(page);
+    await walk(page,108);
+    await walk(page,entry.shop-105);
+    const refill=page.getByRole('button',{name:'領取本關練習補給'});
+    if(await refill.isVisible())await refill.click();
+    assert.ok((await status(page)).rounds>=2);
+    await page.getByRole('button',{name:/返回探索/}).click();
+    await walk(page,1490);
+    assert.equal((await status(page)).unlocked.H,true);
+    await page.keyboard.press('Digit4');
+    const stock=(await status(page)).stock.H;
+    const stop=await record(page,'patch2c-charge-boundaries');
+    await page.keyboard.down('KeyZ');
+    const orange=await page.evaluate(()=>new Promise(resolve=>{
+      function sample(){
+        const s=templeNormalReview();
+        if(!s.inflating||s.charge<=44){requestAnimationFrame(sample);return;}
+        window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyZ',key:'z'}));
+        resolve(s.charge);
+      }
+      requestAnimationFrame(sample);
+    }));
+    assert.ok(orange>44&&orange<53);
+    await page.keyboard.up('KeyZ');
+    await wait(page,n=>templeNormalReview().stock.H===n,stock+1);
+    assert.equal((await status(page)).sizes.H.at(-1),orange/34);
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().burst>0);
+    const red=await status(page);
+    assert.equal(red.charge,53);
+    assert.equal(red.inflating,false);
+    assert.equal(red.stock.H,stock+1);
+    await snap(page,'charge-red-boundary');
+    await page.keyboard.up('KeyZ');
+    const bands=await page.locator('.chargeTrack').evaluate(el=>
+      ['--green-end','--burst-start'].map(name=>parseFloat(el.style.getPropertyValue(name))));
+    assert.ok(Math.abs((bands[1]-bands[0])-(100-bands[1]))<1e-8);
+    await stop();
+    console.log('Charge boundary:',JSON.stringify({orange,red:red.charge,bands,oversize:orange/34}));
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+
+test('Patch 2C real hydrogen contact triggers the well accident and preserves the torch rules',{timeout:85000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    await wait(page,()=>templeNormalReview().readyToSwitch);
+    // Use an exact ten-balloon bundle to isolate the well entrance threshold.
+    await page.evaluate(()=>templeWallReview(null,'H',10));
+    await page.keyboard.press('Digit6');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().wellFlying);
+    await wait(page,()=>templeNormalReview().mode==='recovery');
+    await page.keyboard.up('KeyZ');
+    const result=await status(page);
+    assert.equal(result.wellHits,1);
+    assert.ok(result.stock.H<9);
+    assert.equal(result.travel,undefined);
+    await snap(page,'well-hydrogen-accident');
+    assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

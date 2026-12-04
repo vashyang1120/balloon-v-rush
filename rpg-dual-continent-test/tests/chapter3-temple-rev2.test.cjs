@@ -55,22 +55,47 @@ test('Balloon bundle has one grip and caps drawing without changing inventory',(
 });
 
 test('One lift model sets basic float, all three signs and well preparation',()=>{
-  assert.equal(flight.equivalent,100);
+  assert.equal(flight.equivalent,1000);
   const standard=(gas,n)=>flight.lift(gas,Array(n).fill(1),n);
-  assert.equal(flight.enough(standard('H',9),flight.minimum),false);
-  assert.equal(flight.enough(standard('H',10),flight.minimum),true);
-  assert.equal(flight.enough(standard('H',11),flight.minimum),true);
-  assert.equal(flight.enough(standard('He',10),flight.minimum),false);
-  assert.equal(flight.lift('H',[1.2,.8,1.1],2),22);
-  assert.equal(flight.enough(flight.lift('He',Array(11).fill(.95),11),flight.minimum),false);
-  assert.deepEqual(flight.practice.map(points=>['H','He'].map(gas=>flight.count(gas,points))),
-    [[11,12],[12,13],[13,14]]);
-  assert.deepEqual(flight.practice.map(flight.normalHeight),[147,188,229]);
+  for(const gas of ['H','He','U']){
+    assert.equal(flight.enough(standard(gas,0),flight.minimum),false);
+    assert.equal(flight.enough(standard(gas,1),flight.minimum),true);
+    assert.ok(flight.flightFrames(standard(gas,2))>flight.flightFrames(standard(gas,1)));
+  }
+  assert.equal(flight.lift('H',[1.2,.8,1.1],2),24);
+  assert.equal(flight.enough(flight.lift('He',[24/34],1),flight.minimum),true);
+  assert.deepEqual([135,170,219].map(height=>['H','He'].map(gas=>flight.wallCount(gas,height))),
+    [[4,5],[6,7],[8,10]]);
+  assert.equal(flight.count('H',flight.well),10);
+  assert.equal(flight.count('He',flight.well),12);
   assert.equal(flight.heatLoss.H,'accident');
   assert.equal(flight.heatLoss.He,'one-balloon');
-  assert.equal(flight.enough(standard('He',17-2),flight.well),true);
-  assert.equal(flight.enough(standard('He',16-2),flight.well),false);
-  assert.ok(flight.flightFrames(150)*flight.wellSpeed(150)>470-75);
+  assert.equal(flight.enough(standard('He',14-2),flight.well),true);
+  assert.equal(flight.enough(standard('He',13-2),flight.well),false);
+  assert.ok(flight.flightFrames(flight.well)*flight.wellSpeed(flight.well)>470-75);
+});
+
+test('Inflation boundary keeps every usable green and orange balloon and pops at red',()=>{
+  const evaluate=(charge)=>{
+    const saved={};
+    const scope={
+      charge,inflating:true,chargePractice:false,GOOD_MIN:24,GOOD_MAX:44,BURST_CHARGE:53,
+      FULL_CHARGE:34,inflateGas:'H',inflateOutlet:()=>({x:0,y:0}),
+      sfxLoop(){},inflationSound:null,persistTemple(){},inflatePop(){saved.popped=true;},
+      notify(){},templeState:()=>saved
+    };
+    vm.runInNewContext(source.slice(source.indexOf('function finishInflate('),
+      source.indexOf('function collectInflatedBalloon('))+'\nfinishInflate();',scope);
+    return saved;
+  };
+  assert.equal(evaluate(23.999).pendingBalloon,undefined);
+  for(const amount of [24,44,44.001,52.999]){
+    const saved=evaluate(amount);
+    assert.equal(saved.pendingBalloon.size,amount/34);
+    assert.equal(saved.popped,undefined);
+  }
+  assert.equal(evaluate(53).popped,true);
+  assert.equal(evaluate(53).pendingBalloon,undefined);
 });
 
 test('Flight calculator handles four operations without executing text',()=>{
@@ -81,13 +106,12 @@ test('Flight calculator handles four operations without executing text',()=>{
 });
 
 test('A previous ledge cannot bypass the next wall, and each torch applies the same model',()=>{
-  const walls=[{x:2200,height:135},{x:2390,height:170},{x:2590,height:219}]
-    .map((wall,i)=>({...wall,required:flight.practice[i]}));
+  const walls=[{x:2200,height:135},{x:2390,height:170},{x:2590,height:219}];
   const scope={WALLS:walls,WALL_WIDTH:28,floor:470,attached:true,flightGas:'He',
     flightCount:14,flight,capacity:(_gas,n)=>n*10};
   vm.runInNewContext(source.slice(source.indexOf('function crossingWall('),source.indexOf('function moveToSafe(')),scope);
-  for(const [index,{x,height}] of walls.entries()){
-    scope.flightCount=11+index;
+  for(const {x,height} of walls){
+    scope.flightCount=flight.wallCount('He',height)-1;
     assert.equal(scope.crossingWall(x-11,x-7,470-height-10),x-9);
     scope.flightCount++;
     assert.equal(scope.crossingWall(x-11,x-7,470-height-10),x-7);
@@ -99,11 +123,11 @@ test('A previous ledge cannot bypass the next wall, and each torch applies the s
   vm.runInNewContext(source.slice(source.indexOf('function heatCheck('),source.indexOf('function rpgLine(')),scope);
   scope.heatCheck(360,1050);
   assert.deepEqual(hits,['H']);
-  scope.wellHeatSeen.clear();scope.flightGas='He';scope.flightCount=17;
+  scope.wellHeatSeen.clear();scope.flightGas='He';scope.flightCount=14;
   scope.heatCheck(360,1050);scope.heatCheck(360,1050);
-  assert.equal(scope.flightCount,16);
+  assert.equal(scope.flightCount,13);
   scope.p.y=235;scope.heatCheck(240,1050);
-  assert.equal(scope.flightCount,15);
+  assert.equal(scope.flightCount,12);
   assert.equal(scope.wellHeatSeen.size,2);
 });
 
