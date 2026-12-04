@@ -12,15 +12,16 @@ const probe=`
 window.templeAudioReview=()=>[...templeMusic.values()];
 window.templeNormalReview=()=>({
   x:p.x,y:p.y,ground:p.ground,scene,mode,gameState,held:Boolean(keys.float),dialogue:rpgActive?.id,stock:{...stock},
+  pose:inflating?'inflate':attached?'float':flash>26?'hurt':p.run?'run':'idle',
   unlocked:{...unlocked},tankGas:{...tankGas},sizes:structuredClone(sizes),charge,inflating,
   rounds,attached,flightCount,wellFlying,wellHits:wellHeatSeen.size,
   travel:wellTravel?.direction, note:templeState().gasNoteRead,
   trap:templeState().wellOpened,landing:templeState().firstLandingSeen,
   guide:WELL_BOARD_X, wellBottom:START,wellLeft:HALL_TRAP,wellRight:HALL_EXIT,
   rightEnd:HALL_END,shop:SHOP,firstWall:WALLS[0].x,
-  song:currentTempleTrack ? [...templeMusic].map(([key,a])=>({
+  song:[...templeMusic].map(([key,a])=>({
     key,current:a.currentTime,paused:a.paused,volume:a.volume,ready:a.readyState
-  })) : [],
+  })),
 });
 `;
 const status=page=>page.evaluate(()=>window.templeNormalReview());
@@ -149,9 +150,6 @@ async function normalFall(page,recording=false){
   await finishDialogue(page);
   await stop();
 }
-async function nextPage(page){
-  await page.keyboard.press('Enter');await page.keyboard.press('Enter');
-}
 async function track(page,key){
   await wait(page,key=>{
     const songs=templeNormalReview().song;
@@ -183,21 +181,34 @@ test('Normal rightward jump crosses the dry hay gap on the surface', {timeout:50
   }finally{await browser.close();}
 });
 
-test('Normal note, four-page plan and vendor audio work without QA travel', {timeout:120000},async()=>{
+test('Normal note, four-page plan and vendor audio work without QA travel', {timeout:165000},async()=>{
   const browser=await chromium.launch();
   try{
-    const {page,errors}=await open(browser,{viewport:{width:1024,height:768},hasTouch:true});
+    const phone=process.env.TEMPLE_PHONE==='1';
+    const {page,errors}=await open(browser,{viewport:phone?{width:844,height:390}:{width:1024,height:768},hasTouch:true,isMobile:phone});
     await page.evaluate(()=>rpgSetMode('off'));
     await normalFall(page,true);
     const entry=await status(page);
     assert.deepEqual(entry.unlocked,{H:false,He:false});
+    if(process.env.TEMPLE_EVIDENCE){
+      await walk(page,1190);
+      await snap(page,'19-well-right-direction');
+    }
     await walk(page,entry.guide);
     await page.keyboard.press('KeyE');
     const board=page.locator('#c35-flight-guide');
     await board.waitFor();
     for(let i=1;i<=3;i++){
       await snap(page,'05-guide-'+i);
-      if(i===3)assert.doesNotMatch(await board.innerText(),/17/);
+      if(i===3){
+        assert.doesNotMatch(await board.innerText(),/17/);
+        if(!process.env.TEMPLE_REFERENCE)assert.deepEqual(
+          await board.locator('[data-wall]').evaluateAll(rows=>rows.map(row=>row.dataset.wall)),['right','left']);
+      }
+      if(!process.env.TEMPLE_REFERENCE){
+        const box=await board.evaluate(el=>({height:el.clientHeight,scroll:el.scrollHeight}));
+        assert.ok(box.scroll<=box.height+1,'Guide page fits the viewport without scrolling');
+      }
       await board.getByRole('button',{name:'下一頁'}).click();
     }
     await board.getByRole('textbox').fill('23');
@@ -225,6 +236,8 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     await wait(page,()=>rpgActive?.id==='c35-gas-note');
     await page.getByRole('button',{name:'看完了'}).click();
     await track(page,'under');
+    await walk(page,1738);
+    await snap(page,'20-practice-before-stall');
     await walk(page,1940);
     const stop=await record(page,'03-vendor-music',true);
     await page.keyboard.down('ArrowRight');
@@ -233,10 +246,27 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     await track(page,'merchant');
     await snap(page,'09-vendor-normal');
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(1100);
-    for(let i=0;i<8&&await page.evaluate(()=>rpgPageIdx<3);i++)await nextPage(page);
+    for(let i=0;i<3;i++){
+      await wait(page,()=>rpgTypeDone);
+      await page.keyboard.press('Enter');
+      await wait(page,index=>rpgPageIdx===index,i+1);
+    }
     await wait(page,()=>rpgActive?.pages[rpgPageIdx]?.face==='c35MerchantHolding');
     await snap(page,'10-vendor-holding');
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(900);
+    if(!process.env.TEMPLE_REFERENCE){
+      const start=(await status(page)).song.find(a=>a.key==='merchant').current;
+      // Emulate the visibility state while the Chromium test page stays observable.
+      await page.evaluate(()=>Object.defineProperty(document,'hidden',{configurable:true,value:true}));
+      await wait(page,()=>templeNormalReview().song.every(a=>a.paused));
+      const stopped=(await status(page)).song.find(a=>a.key==='merchant').current;
+      assert.ok(stopped>=start);
+      if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(800);
+      assert.equal((await status(page)).song.find(a=>a.key==='merchant').current,stopped);
+      await page.evaluate(()=>delete document.hidden);
+      await track(page,'merchant');
+      assert.ok((await status(page)).song.find(a=>a.key==='merchant').current>=stopped);
+    }
     const before=(await status(page)).song.find(a=>a.key==='merchant').current;
     await finishDialogue(page);
     await page.locator('#c35-shop').waitFor();
@@ -245,6 +275,7 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(950);
     await page.getByRole('button',{name:/返回探索/}).click();
     await track(page,'under');
+    await snap(page,'24-all-practice-signs');
     await page.keyboard.press('KeyE');
     await wait(page,()=>rpgActive?.id==='c35:vendor-return');
     await track(page,'merchant');
@@ -253,7 +284,17 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(950);
     await page.getByRole('button',{name:/返回探索/}).click();
     await track(page,'under');
-    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(750);
+    const beforePause=(await status(page)).song;
+    assert.equal(beforePause.find(a=>a.key==='merchant').volume,beforePause.find(a=>a.key==='under').volume);
+    await page.locator('#btn-pause-ingame:visible, #btn-pause:visible').first().click({timeout:8000});
+    await wait(page,()=>templeNormalReview().gameState==='paused'&&templeNormalReview().song.every(a=>a.paused));
+    await snap(page,'21-music-paused');
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(900);
+    const pauseTime=(await status(page)).song.find(a=>a.key==='under').current;
+    await page.locator('#btn-resume').click();
+    await track(page,'under');
+    assert.ok((await status(page)).song.find(a=>a.key==='under').current>=pauseTime);
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(1000);
     await stop();
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
@@ -336,7 +377,12 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     await shop.getByRole('button',{name:/返回探索/}).tap();
     await page.keyboard.press('Digit4');
     await walk(page,entry.wellBottom);
+    await wait(page,()=>templeNormalReview().pose==='idle');
+    const stopPoses=await record(page,'05-idle-inflate-float-hurt');
+    await snap(page,'22-idle');
     await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().pose==='inflate');
+    await snap(page,'23-inflate');
     await wait(page,()=>templeNormalReview().inflating&&templeNormalReview().charge>=33.65);
     await page.keyboard.up('KeyZ');
     await wait(page,()=>templeNormalReview().stock.H===1);
@@ -347,7 +393,9 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     await wait(page,()=>templeNormalReview().flightCount===40&&templeNormalReview().attached);
     await snap(page,'15-six-visible-40-in-use');
     await page.locator('#c35-medical').waitFor();
+    await wait(page,()=>templeNormalReview().pose==='hurt');
     await page.keyboard.up('KeyZ');
+    await stopPoses();
     await snap(page,'16-accident-countdown');
     assert.equal(await page.evaluate(()=>c2Flow().temple.accidents.U),1);
     assert.deepEqual((await status(page)).tankGas,cylinders.tankGas);
@@ -366,9 +414,22 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     await wait(page,()=>advCurrentStageId()==='3-4'&&gameState==='playing'||Boolean(rpgActive));
     await finishDialogue(page);
     const stopPortal=await record(page,'04-portal-reentry');
+    await page.evaluate(()=>{
+      window.templeEntranceSteps=[];
+      function sample(){
+        if(gameState==='temple-entry')templeEntranceSteps.push({x:player.x,feet:player.y+player.h,ground:player.onGround});
+        if(!document.querySelector('.c35-active'))requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
     await page.keyboard.down('ArrowRight');
     await wait(page,()=>document.querySelector('.c35-active')&&templeNormalReview().scene==='hall');
     await page.keyboard.up('ArrowRight');
+    const steps=await page.evaluate(()=>templeEntranceSteps);
+    const high=Math.min(...steps.map(step=>step.feet)),low=Math.max(...steps.map(step=>step.feet));
+    assert.ok(low-high>=16&&steps.some(step=>step.feet>high+1&&step.feet<low-1),
+      'The foot climbs the 17 px threshold progressively before the scene changes '+JSON.stringify(steps));
+    assert.ok(steps.every(step=>step.ground));
     await page.keyboard.down('ArrowRight');
     await stopPortal();
     await wait(page,()=>templeNormalReview().travel===1);

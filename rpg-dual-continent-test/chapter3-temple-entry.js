@@ -22,11 +22,11 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6.1'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6.1-rework'
         }),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=chapter3-temple-it3-rev6.1'
+            async:false,src:script+'.js?v=chapter3-temple-it3-rev6.1-rework'
           }))
 
       ];
@@ -134,9 +134,18 @@
     ctx.drawImage(portalArt,0,top,portalArt.naturalWidth,bottom-top,x,y,width,height);
     ctx.restore();
   };
+  const portalStepStart = portal => portal.x + portal.width * .137;
   const update = window.update;
   window.update = function (dt,dtMs) {
-    if (!entranceRun) return update.apply(this, arguments);
+    if (!entranceRun) {
+      const result=update.apply(this, arguments);
+      if (!crossing && gameState==='playing' && c34Is() && player.onGround && player.vx>0 &&
+          player.x+player.w>=FINISH_X-160 && (bringBalloonDog || c34.dev)) {
+        const threshold=portalStepStart(portalFrame(0));
+        if (player.x+player.w*.66>=threshold) window.templePortal();
+      }
+      return result;
+    }
     if (document.hidden) return;
     const run = entranceRun;
     if (run.complete) return;
@@ -185,7 +194,7 @@
     const run = new Promise(resolve => {
       const portal=portalFrame(0);
       entranceRun = { from:player.x, to:Math.max(player.x+55,FINISH_X+94),
-        floor:portal.ground,stepStart:portal.x+portal.width*.137,
+        floor:portal.ground,stepStart:portalStepStart(portal),
         stepEnd:portal.x+portal.width*.31,progress:0,resolve };
     });
     advClearHeldInput();

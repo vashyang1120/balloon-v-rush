@@ -57,17 +57,36 @@
 #c35-flight-guide button{background:#f6dc9a;border:1px solid #e8b75f;border-radius:9px;color:#39264c;font:inherit;min-height:44px;padding:5px 12px;cursor:pointer;touch-action:manipulation}
 #c35-flight-guide button:disabled{opacity:.45}
 #c35-flight-guide p{margin:5px 0}
-.c35-guide-figures{display:flex;align-items:center;justify-content:center;gap:clamp(18px,6vw,56px);margin:5px 0}
-.c35-guide-gas{display:grid;justify-items:center;align-items:end;gap:4px}
-.c35-guide-gas img{height:clamp(36px,15dvh,90px);max-width:100%;object-fit:contain}
-.c35-guide-value{font-size:1.25em;color:#ffd586}
-.c35-guide-well{max-width:244px;margin:auto;border-radius:8px;background-size:100% auto;padding:4px 14px;text-shadow:0 2px 3px #09060a}
-.c35-guide-well>div{display:flex;align-items:center;gap:6px;margin:3px 0;background:#211939c9;border-radius:5px}
-.c35-guide-well img{height:36px;object-fit:contain}
-.c35-guide-plan{display:grid;justify-items:center;gap:8px;padding:6px 0}
-.c35-guide-plan input{width:6em;text-align:center;color:#301f44;background:#fff6dd;border-radius:8px;border:2px solid #deb761;font:inherit;min-height:44px}
+.c35-guide-figures{display:flex;align-items:center;justify-content:center;gap:clamp(9px,2vw,25px);margin:5px 0}
+.c35-guide-gas{display:flex;align-items:center;justify-content:center;gap:6px;text-align:left;min-width:0}
+.c35-guide-gas strong,.c35-guide-plan label{display:block}
+.c35-guide-gas img{width:clamp(26px,7vw,62px);height:clamp(42px,16dvh,100px);object-fit:contain;flex:none}
+.c35-guide-number{font-size:clamp(24px,7dvh,38px);line-height:1.1;font-variant-numeric:tabular-nums;color:#ffdb8c;white-space:nowrap}
+.c35-guide-unit{display:block;white-space:nowrap;font-size:.78em}
+.c35-guide-value{font-size:1.05em;color:#fff7df}
+.c35-guide-comparison{gap:clamp(22px,10vw,80px)}
+.c35-guide-well{width:min(94%,344px);margin:auto;border:2px solid #8b673d;border-radius:10px;background-position:center;background-repeat:no-repeat;background-size:100% auto;background-color:#271710;padding:4px 8px 6px;box-sizing:border-box;text-shadow:0 2px 3px #09060a}
+.c35-guide-well>strong{display:block;background:#211939e8;border-radius:6px;padding:2px 6px}
+.c35-guide-heat{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;min-height:clamp(42px,15dvh,78px)}
+.c35-guide-torch{grid-column:1;grid-row:1;line-height:0;text-align:left}
+.c35-guide-torch{position:relative;width:clamp(35px,9vw,67px)}
+.c35-guide-torch::after{content:"";position:absolute;width:54%;aspect-ratio:1;left:42%;top:-51%;background:url("chapter3-temple-assets/temple_torch_flame_sheet.png") left top / 300% 200% no-repeat}
+.c35-guide-torch img{width:clamp(35px,9vw,67px);height:auto}
+.c35-guide-heat[data-wall="right"] .c35-guide-torch{grid-column:3;justify-self:end;transform:scaleX(-1)}
+.c35-guide-loss{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;background:#211939e8;border-radius:5px}
+.c35-guide-loss img{width:25px;height:38px;object-fit:contain}
+.c35-guide-plan{display:grid;justify-items:center;gap:12px;padding:clamp(12px,6dvh,35px) 0}
+.c35-guide-plan>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}
+.c35-guide-plan input{width:4em;max-width:100%;text-align:center;color:#301f44;background:#fff6dd;border-radius:8px;border:2px solid #deb761;font:inherit;font-size:1.45em;min-height:44px}
 .c35-guide-display{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;margin-bottom:5px;background:#170e27;border-radius:6px;padding:4px 8px;overflow-wrap:anywhere}
 .c35-guide-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:5px}
+@media (min-width:570px) and (max-height:480px){
+.c35-guide-equivalence{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.c35-guide-equivalence .c35-guide-figures{gap:6px;padding:6px;background:#382957;border-radius:10px}
+.c35-guide-equivalence .c35-guide-gas{display:grid;justify-items:center;gap:1px;text-align:center}
+.c35-guide-equivalence .c35-guide-gas strong{white-space:nowrap}
+.c35-guide-equivalence .c35-guide-gas img{width:clamp(26px,5vw,48px);height:clamp(42px,12dvh,62px)}
+}
 @media(max-height:460px){#c35-flight-guide .c35-guide-keys button{min-height:40px;padding:2px 6px}
 #c35-flight-guide header,#c35-flight-guide footer{padding:4px 10px}}
 

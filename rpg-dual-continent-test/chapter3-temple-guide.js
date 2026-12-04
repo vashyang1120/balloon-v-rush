@@ -1,5 +1,5 @@
 // The well board keeps a flight plan and a calculator in this session only.
-window.createTempleFlightGuide=function(wrapper,closeGuide){
+window.createTempleFlightGuide=function(wrapper,wellHeat,closeGuide){
   'use strict';
   const m=window.c35FlightModel;
   const base='chapter3-temple-assets/';
@@ -8,17 +8,28 @@ window.createTempleFlightGuide=function(wrapper,closeGuide){
     hero:'xiaov_balloon_float_v1.webp',well:'well-wall.webp',torch:'temple_wall_torch.png'
   };
   const icon=(key,alt='')=>'<img src="'+base+art[key]+'" alt="'+alt+'" draggable="false">';
-  const gas=(type,data)=>'<div class="c35-guide-gas">'+icon(type)+'<strong>'+data+'</strong></div>';
+  const gas=(type,label,number,unit='')=>'<div class="c35-guide-gas">'+icon(type)
+    +'<div><strong>'+label+'</strong><span class="c35-guide-number">'+number+'</span>'+unit+'</div></div>';
+  const heatRows=[...wellHeat].sort((a,b)=>a.level-b.level).map(({side})=>{
+    const wall=side<0?'left':'right';
+    return '<div class="c35-guide-heat" data-wall="'+wall+'"><span class="c35-guide-torch">'
+      +icon('torch',side<0?'左側火把':'右側火把')+'</span><span class="c35-guide-loss">'
+      +icon('He','氦氣球')+'<b>−1 顆</b></span></div>';
+  }).join('');
+  const liftCount=m.count('H',m.minimum);
   const pages=[
-    ['一顆代表一百顆','<div class="c35-guide-figures">'+gas('H','遊戲 × 1')+'<b>＝</b>'+gas('H','現實等效 × '+m.equivalent)+'</div>'
-      +'<div class="c35-guide-figures">'+gas('H','× '+m.count('H',m.minimum))+'<b>↑</b>'+gas('hero','基本浮空<br>等效 × '+(m.count('H',m.minimum)*m.equivalent).toLocaleString('zh-TW'))+'</div><p>這是遊戲等效模擬。</p>'],
-    ['哪一種力量大？','<div class="c35-guide-figures">'+gas('H','氫（ㄑㄧㄥ）H₂<br>'+m.pointsPerBalloon.H+' 點')+gas('He','氦（ㄏㄞˋ）He<br>'+m.pointsPerBalloon.He+' 點')+'</div>'
-      +'<strong class="c35-guide-value">小V基本浮空 '+m.minimum+' 點</strong><p>同樣大，氫稍強。氫可燃，氦本身不可燃。</p>'],
+    ['一顆代表一百顆','<div class="c35-guide-equivalence"><div class="c35-guide-figures">'
+      +gas('H','遊戲','× 1')+'<b>＝</b>'+gas('H','現實等效','× '+m.equivalent)+'</div>'
+      +'<div class="c35-guide-figures">'+gas('H','遊戲氫氣球','× '+liftCount)+'<b>→</b>'
+      +gas('hero','小V基本浮空',(liftCount*m.equivalent).toLocaleString('zh-TW'),'<small class="c35-guide-unit">顆現實等效</small>')+'</div></div><p>這是遊戲等效模擬。</p>'],
+    ['哪一種力量大？','<div class="c35-guide-figures c35-guide-comparison">'
+      +gas('H','氫（ㄑㄧㄥ）H₂',m.pointsPerBalloon.H,' 點')+gas('He','氦（ㄏㄞˋ）He',m.pointsPerBalloon.He,' 點')+'</div>'
+      +'<strong class="c35-guide-value">小V基本浮空 <span class="c35-guide-number">'+m.minimum+'</span> 點</strong><p>同樣大，氫稍強。氫可燃，氦本身不可燃。</p>'],
     ['飛出古井','<div class="c35-guide-well" style="background-image:url('+base+art.well+')">'
-      +'<strong>出口 ↑ '+m.well+' 點</strong>'
-      +'<div>'+icon('torch')+icon('He')+'<b>−1 顆</b></div><div>'+icon('torch')+icon('He')+'<b>−1 顆</b></div></div>'
+      +'<strong>出口 ↑ <span class="c35-guide-number">'+m.well+'</span> 點</strong>'+heatRows+'</div>'
       +'<p>火把會弄破氦氣球。氫氣遇火很危險。</p>'],
-    ['我的飛行計畫','<label class="c35-guide-plan">我要準備幾顆氣球？<input inputmode="numeric" type="text" maxlength="4" pattern="[0-9]*" autocomplete="off" data-plan></label><button type="button" data-calc>計算機</button>']
+    ['我的飛行計畫','<div class="c35-guide-plan"><label for="c35-planned-balloons">我要準備幾顆氣球？</label><div>'
+      +'<input id="c35-planned-balloons" inputmode="numeric" type="text" maxlength="4" pattern="[0-9]*" autocomplete="off" data-plan><button type="button" data-calc>計算機</button></div></div>']
   ];
   const overlay=document.createElement('dialog');
   overlay.id='c35-flight-guide';

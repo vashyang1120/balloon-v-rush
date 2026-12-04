@@ -14,7 +14,8 @@ let tutorialTank, tutorialShown;
 let finishedBalloon;
 const controls=window.adventureEquipmentKeyboard;
 const flight=window.c35FlightModel;
-const guide=window.createTempleFlightGuide(wrapper,()=>{
+const WELL_HEAT=[{level:358,side:-1},{level:237,side:1}];
+const guide=window.createTempleFlightGuide(wrapper,WELL_HEAT,()=>{
   if(active&&mode==='flight-guide')play();
 });
 const qaDebug=new URLSearchParams(location.search).get('templedebug')==='1'&&advDevMode();
@@ -76,6 +77,7 @@ function syncTempleMusic(){
     audio.play().catch(()=>{}).finally(()=>pendingTemplePlay.delete(audio));
   }
 }
+document.addEventListener('visibilitychange',syncTempleMusic);
 let recoveryTimer, freeRounds=0;
 const collectedCoins = new Map();
 const medical=document.createElement('section');
@@ -280,11 +282,20 @@ function prepareMerchantBalloonPortrait(){
   composite.width=portrait.naturalWidth;
   composite.height=portrait.naturalHeight;
   const paint=composite.getContext('2d');
-  // The raised palm is anchored around (142, 518) in the 816 × 1020 A31 V2 runtime portrait.
-  paint.strokeStyle='#ebd39c';paint.lineWidth=4;
-  paint.beginPath();paint.moveTo(142,518);paint.quadraticCurveTo(119,412,129,365);paint.stroke();
-  paint.drawImage(star,18,148,222,216);
   paint.drawImage(portrait,0,0);
+  // A31's upturned palm and A12's bottom knot, in natural portrait pixels.
+  paint.beginPath();
+  paint.moveTo(129,363);
+  paint.quadraticCurveTo(124,462,96,543);
+  paint.quadraticCurveTo(92,555,113,566);
+  paint.lineCap='round';
+  paint.strokeStyle='#6d4c2e';
+  paint.lineWidth=6;
+  paint.stroke();
+  paint.strokeStyle='#f6dc9a';
+  paint.lineWidth=3;
+  paint.stroke();
+  paint.drawImage(star,18,148,222,216);
   const image=new Image();
   image.src=composite.toDataURL('image/png');
   return image.decode().then(()=>{
@@ -343,7 +354,6 @@ const flames=[[3890,245],[4170,220],[4405,160],[4650,215],[4910,240]]
 let stock,unlocked,rounds,inflating,inflateGas,attached,landed,burst,burstX,burstY,burstType,hitTimer,gateA,gateB,roomRoof,landingDialog,flights;
 function ceiling(x){return x>=FIRE_START&&x<FIRE_END?130:x>=3910&&x<4690?125:155}
 const GAS_NAMES={H:'H₂ 氫氣',He:'He 氦氣',U:'攤販空飄氣球'};
-const WELL_HEAT=[{level:358,side:-1},{level:237,side:1}];
 const HELIUM_PREPARATION=flight.count('He',flight.well)+WELL_HEAT.length;
 const ESTIMATED_PACK=10;
 const GOOD_MIN=24, GOOD_MAX=44, FULL_CHARGE=(GOOD_MIN+GOOD_MAX)/2, BURST_CHARGE=53;
@@ -972,7 +982,11 @@ shop.addEventListener('click',event=>{
 function closeShop(){
   shop.hidden=true;
   shop.classList.remove('is-open');
-  if(mode==='shop')play();
+  if(mode==='shop'){
+    play();
+    syncTempleMusic();
+    if(gameState==='playing')window.showPauseBtn?.();
+  }
 }
 function needsPracticeSupplies(){
   if(!unlocked.He)return false;
@@ -1637,18 +1651,25 @@ function drawTorchSupport(x,height){
   g.drawImage(bottom,x,height-capHeight,w,capHeight);
 }
 function drawPracticeSigns(){
-  sprite('directionSign',START+240,floor,62);
+  const directionX=START+240;
+  if(assetReady(img.directionSign)){
+    sprite('directionSign',directionX,floor,76);
+    txt('地下神殿 →',directionX,floor-44,13,'#51321d');
+  }else txt('地下神殿 →',directionX,floor-44,13);
   sprite('noticeBoard',WELL_BOARD_X,floor,70);
   txt('飛出古井',WELL_BOARD_X,floor-27,16,'#51321d');
-  for(const {x,required} of WALLS){
-    const center=x-74;
-    sprite('noticeBoard',center,floor,71);
-    for(const [gas,dx,label] of [['H',-32,'氫 ㄑㄧㄥ'],['He',31,'氦 ㄏㄞˋ']]){
-      sprite('ball_'+gas,center+dx-13,floor-22,21);
-      txt(String(flight.count(gas,required)),center+dx+10,floor-24,21,'#4c2412');
-      txt(label,center+dx,floor-49,10,'#4c2412');
+  WALLS.forEach(({x,required},index)=>{
+    // The first board is in the approach to the merchant; the two others stand before their walls.
+    const center=index===0?SHOP-247:x-83;
+    if(assetReady(img.noticeBoard))sprite('noticeBoard',center,floor,87);
+    else rect(center-76,floor-74,152,64,'#f5d198');
+    txt('練習牆 '+(index+1)+' →',center,floor-54,12,'#51321d');
+    for(const [gas,dx,label] of [['H',-38,'氫 ㄑㄧㄥ'],['He',38,'氦 ㄏㄞˋ']]){
+      txt(label,center+dx,floor-38,13,'#4c2412');
+      sprite('ball_'+gas,center+dx-17,floor-15,24);
+      txt(String(flight.count(gas,required)),center+dx+10,floor-17,22,'#4c2412');
     }
-  }
+  });
 }
 function drawUndergroundProps(){
 drawWellShaft(START,WELL_DEPTH,floor);
