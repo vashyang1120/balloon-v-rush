@@ -22,11 +22,11 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6.1-rework'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6.1-patch2a'
         }),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=chapter3-temple-it3-rev6.1-rework'
+            async:false,src:script+'.js?v=chapter3-temple-it3-rev6.1-patch2a'
           }))
 
       ];

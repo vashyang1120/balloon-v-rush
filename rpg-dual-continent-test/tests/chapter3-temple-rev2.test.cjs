@@ -98,3 +98,59 @@ test('A previous ledge cannot bypass the next wall, and each torch applies the s
   assert.equal(scope.flightCount,15);
   assert.equal(scope.wellHeatSeen.size,2);
 });
+
+test('Temple purchases consume pending coins first and settlement credits only the remainder once',()=>{
+  const first={x:125},second={x:280};
+  const saved={}, inventory={coins:20,roundBalloon:4};
+  const scope={playerInventory:inventory,player:{hp:2,maxHp:3},done:false,p:{},
+    collectedCoins:new Map([[first,3],[second,5]]),freeRounds:2,
+    templeState:()=>saved,c2Flow:()=>saved,unlocked:{},tankGas:{},sizes:{},elapsedSec:12,
+    currentRunStats:{},score:8,saveInventory:()=>true,
+    play(){},notify(){},releaseEquip(){},releaseAction(){},releaseFlight(){},sfxOnLevelClear(){},
+    window:{},populateResultPanel(){},showResultButtons(){},
+    document:{getElementById:()=>({dataset:{}})}};
+  const start=source.indexOf('function pendingCoins('), end=source.indexOf('function beginInflate(',start);
+  const buy=source.indexOf('function purchase('),afterBuy=source.indexOf('const shop=',buy);
+  const clear=source.indexOf('function win()'),afterClear=source.indexOf('\nfunction ',clear+1);
+  vm.runInNewContext(source.slice(start,end)+source.slice(buy,afterBuy)+source.slice(clear,afterClear),scope);
+  assert.equal(scope.availableCoins(),28);
+  scope.purchase(4,()=>true);
+  assert.equal(inventory.coins,20);
+  assert.equal(scope.availableCoins(),24);
+  assert.equal(saved.spentStageCoins[125],3);
+  assert.equal(saved.spentStageCoins[280],1);
+  assert.equal(saved.pendingStageCoins[280],4);
+  scope.saveSpentRound();
+  assert.equal(scope.availableRounds(),5);
+  assert.equal(inventory.roundBalloon,4);
+  assert.equal(saved.freeRounds,1);
+  scope.win();
+  scope.win();
+  assert.equal(inventory.coins,24);
+  assert.equal(saved.stage35Clears,1);
+  assert.deepEqual(Object.keys(saved.pendingStageCoins),[]);
+  assert.equal(saved.freeRounds,0);
+});
+
+test('A09 cover scale uses the A02 visible opening rather than the collision gap',()=>{
+  const painted=[], terrain=[];
+  const art={naturalWidth:600,naturalHeight:145},well={naturalWidth:1448,naturalHeight:1050};
+  const scope={img:{well_hay_cover:art},assetReady:Boolean, HALL_END:1830,
+    WELL_COLUMN_WIDTH:224,STONE_ART_SCALE:110/422,
+    wellEntranceFrame:()=>({image:well,width:320,height:274,top:11,overlap:0,trim:54}),
+    drawTerrainStrip:(...args)=>terrain.push(args),
+    g:{save(){},beginPath(){},rect(){},clip(rule){assert.equal(rule,'evenodd');},restore(){},
+      drawImage(...args){painted.push(args);}}};
+  vm.runInNewContext(source.slice(source.indexOf('function drawHallGround('),source.indexOf('function stone(',source.indexOf('function drawHallGround('))),scope);
+  scope.drawHallGround(1285,470,0,1830,true);
+  const [image,x,y,w,h]=painted.at(-1);
+  assert.equal(image,art);
+  assert.ok(w>170&&w<220);
+  assert.equal(x,1285-w/2);
+  assert.equal(h,w*145/600);
+  assert.equal(y+h,483);
+  assert.ok(terrain[2][2]>116);
+  painted.length=0;
+  scope.drawHallGround(1285,470,0,1830,false);
+  assert.ok(painted.every(draw=>draw[0]===well));
+});

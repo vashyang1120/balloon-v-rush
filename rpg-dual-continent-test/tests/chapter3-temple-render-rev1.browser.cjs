@@ -109,7 +109,7 @@ window.revisionRender = {
     unlocked[type]=true;tankGas[type]=TANK_MAX;
     items.find(item=>item.type===type).found=true;
     sizes[type]=Array(type==='H'?12:16).fill(1);stock[type]=sizes[type].length;
-    playerInventory.roundBalloon=rounds=20;
+    playerInventory.roundBalloon=20;
   },
   seedVendor(){sizes.U=[1,1];stock.U=2},
   finishRpg(){ if(rpgActive)rpgClose('finished'); },

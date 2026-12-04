@@ -44,7 +44,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 // ── 版本資訊 ──────────────────────────────────
 const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
-const GAME_BUILD_REVISION = 'Temple Integration Test 3 · Revision 6.1';
+const GAME_BUILD_REVISION = 'Temple Integration Test 3 · Revision 6.1 Patch 2A';
 const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 
@@ -14232,7 +14232,7 @@ function getDogArtMode() {
   }
   return dogArtModeLock;
 }
-function drawCompanionDog(cx) {
+function drawCompanionDog(cx, pose) {
   const a = getDogWorldAnchor();
   const mode = getDogArtMode();
   if (mode === 'none') return;
@@ -14242,7 +14242,7 @@ function drawCompanionDog(cx) {
     dogLastDraw = { mode: 'vector', x: a.x - cx, y: a.y };
     return;
   }
-  const pose = getDogPoseKey();
+  pose ??= getDogPoseKey();
   if (pose.state === 'hurt' && isPlayerHurtBlinkHidden()) { // 小V閃爍消失的那幾幀，狗也一起消失
     dogLastDraw = { mode: 'sprite', pose: pose.key, state: 'hurt', hiddenBlink: true };
     return;
@@ -15036,7 +15036,7 @@ function drawHudHeart(cx, cy, size, kind) {
   ctx.lineWidth = 1.6; ctx.strokeStyle = kind === 'full' ? '#ffd0dc' : '#ff8fb0'; ctx.stroke();
   ctx.restore();
 }
-function drawHUD() {
+function drawHUD(resources) {
   const timeLeft = Math.max(0, LEVEL_DURATION - Math.floor(elapsedSec));
   const pad = 10;
 
@@ -15072,7 +15072,7 @@ function drawHUD() {
   // ── 右上：收集資料（金幣、氣球） ──
   ctx.textAlign = 'right';
   ctx.font = 'bold 13px sans-serif';
-  const showRound  = roundBalloons.length > 0;
+  const showRound  = resources || roundBalloons.length > 0;
   let rx = CANVAS_W * 0.79;
   // v0.3.50：HUD 圖示改用正式道具圖（約 18px，數字在右邊）；圖沒載好 → 原本 emoji
   const hudIcon = (key, emoji, num, color) => {
@@ -15089,12 +15089,12 @@ function drawHUD() {
     }
   };
   if (showRound) {
-    hudIcon('round', '⚪', currentRunStats.roundBalloon, '#A29BFE');
+    hudIcon('round', '⚪', resources?.round ?? currentRunStats.roundBalloon, '#A29BFE');
     rx -= 43;
   }
-  hudIcon('b260', '🎈', player.balloonsCollected, '#FF6B9D');
+  hudIcon('b260', '🎈', resources?.b260 ?? player.balloonsCollected, '#FF6B9D');
   rx -= 43;
-  hudIcon('coin', '🪙', player.coinsCollected, '#FFD93D');
+  hudIcon('coin', '🪙', resources?.coins ?? player.coinsCollected, '#FFD93D');
 
   // ── 中央：關卡名稱 + 計時器（正式 UI，非 debug）──
   ctx.textAlign = 'center';
@@ -23581,7 +23581,7 @@ function p2RenderPause() {
     const pid = h2$('p2-pid'); if (pid) pid.textContent = p.id || 'Player';
     const hearts = h2$('p2-hearts'); if (hearts) { const html = buildHpHeartsHtml(); if (hearts.dataset.html !== html) { hearts.dataset.html = html; hearts.innerHTML = html; } hearts.classList.toggle('is-many', (player.maxHp || 3) > 4); }
     const stage = h2$('p2-stage'); if (stage) stage.textContent = getChapterDisplayTitle(currentLevelIndex);
-    const coins = h2$('p2-coins'); if (coins) coins.innerHTML = h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (playerInventory.coins || 0);
+    const coins = h2$('p2-coins'); if (coins) coins.innerHTML = h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (window.c35ResourceView?.()?.coins ?? (playerInventory.coins || 0));
     const pr = h2OfficialProgress(); const fill = h2$('p2-progress-fill'); if (fill) fill.style.width = (pr.total ? pr.done / pr.total * 100 : 0).toFixed(2) + '%';
     p2RelabelPrep(); p2RelabelMode();
   } catch (e) { console.warn('[Pause2]', e); }
@@ -30703,7 +30703,7 @@ function v396StarContactStep() {
 }
 // ── #30 冒險中暫停背包 2.0（同一份 playerInventory；同一套木框／分頁／列樣式；使用按鈕沿用原本的使用函式）──
 var v396Bag = { tab: 'supply' };
-function v396BagRows() {
+function v396BagRows(temple) {
   const inv = v395Inv(), it = inv.items || {}, ci = inv.craftedItems || {}, full = (Number(player.hp) || 0) >= (player.maxHp || 3);
   const use = (fn, label, off) => '<button type="button" class="h2-pill h2-pill--green h2-pill--sm" onclick="' + fn + '"' + (off ? ' disabled' : '') + '>' + h2Esc(label) + '</button>';
   if (v396Bag.tab === 'supply') {
@@ -30733,9 +30733,11 @@ function v396BagRows() {
     return h;
   }
   if (v396Bag.tab === 'mat') {
-    return h2RowHtml({ iconHtml: h2Icon('coins'), badge: '<span class="h2-count">' + (inv.coins || 0) + '</span>', name: '冒險金幣', desc: '不限量' })
+    return h2RowHtml({ iconHtml: h2Icon('coins'), badge: '<span class="h2-count">' + (temple?.coins ?? (inv.coins || 0)) + '</span>', name: '冒險金幣', desc: '不限量' })
       + h2RowHtml({ iconHtml: h2Icon('balloon260'), badge: '<span class="h2-count">' + (inv.balloon260 || 0) + '</span>', name: '260 長條氣球', desc: '不限量' })
-      + h2RowHtml({ iconHtml: h2Icon('roundBalloon'), badge: '<span class="h2-count">' + (inv.roundBalloon || 0) + '</span>', name: '圓氣球', desc: '不限量' });
+      + h2RowHtml({ iconHtml: h2Icon('roundBalloon'), badge: '<span class="h2-count">' + (temple?.round ?? (inv.roundBalloon || 0)) + '</span>', name: '圓氣球', desc: '不限量' })
+      + (temple?.extras || []).map(item=>h2RowHtml({iconHtml:item.icon,name:item.name,
+        badge:'<span class="h2-count">'+h2Esc(item.value)+'</span>'})).join('');
   }
   const ks = Object.values(inv.keyItems || {}).filter(k => k && k.id);
   const note = (typeof buildPauseBagNoteHtml === 'function') ? buildPauseBagNoteHtml() : '';
@@ -30747,15 +30749,16 @@ function v396RenderPauseBag() {
   const inv = v395Inv(), dog = (typeof getDogStatusText === 'function') ? getDogStatusText() : { status: '', turns: '' };
   const tabs = [['supply', '補給品'], ['weapon', '武器・裝備'], ['mat', '材料'], ['key', '重要物品']];
   const st = v395EquipHtml();
+  const temple = window.c35ResourceView?.(true);
   panel.classList.add('pb2-on');
   panel.innerHTML = '<div class="h2-skin pb2"><section class="h2-card h2-panel pb2-panel" role="dialog" aria-modal="true">'
     + '<div class="h2-head"><span class="h2-plank h2-plank--static">🎒 冒險背包 LV' + inv.bagLevel + '</span><button type="button" class="h2-pill h2-pill--red h2-pill--sm h2-close" onclick="closePauseBag()">✕ 關閉</button></div>'
     + '<div class="h2-tabs">' + tabs.map(([id, label]) => '<button type="button" class="h2-pill h2-pill--yellow h2-tab' + (v396Bag.tab === id ? ' is-on' : '') + '" onclick="v396Bag.tab=\'' + id + '\';v396RenderPauseBag()">' + label + '</button>').join('') + '</div>'
     + '<div class="h2-panel-body pb2-body">'
-    + '<div class="h2-coinbar pb2-status"><span class="h2-hearts">' + buildHpHeartsHtml() + '</span><span>' + formatHpText() + '</span><span>' + h2Icon('coins', 'h2-coin-ico') + ' ' + (inv.coins || 0) + '</span>'
-    + '<span>' + h2Icon('balloon260', 'h2-coin-ico') + ' ' + (inv.balloon260 || 0) + '</span><span>' + h2Icon('roundBalloon', 'h2-coin-ico') + ' ' + (inv.roundBalloon || 0) + '</span></div>'
+    + '<div class="h2-coinbar pb2-status"><span class="h2-hearts">' + buildHpHeartsHtml() + '</span><span>' + formatHpText() + '</span><span>' + h2Icon('coins', 'h2-coin-ico') + ' ' + (temple?.coins ?? (inv.coins || 0)) + '</span>'
+    + '<span>' + h2Icon('balloon260', 'h2-coin-ico') + ' ' + (inv.balloon260 || 0) + '</span><span>' + h2Icon('roundBalloon', 'h2-coin-ico') + ' ' + (temple?.round ?? (inv.roundBalloon || 0)) + '</span></div>'
     + '<div class="h2-sub pb2-equip">' + st.map(h2Esc).join('　') + (dog.status ? '　' + h2Esc(dog.status) + (dog.turns ? '（' + h2Esc(dog.turns) + '）' : '') : '') + '</div>'
-    + '<div class="h2-list">' + v396BagRows() + '</div>'
+    + '<div class="h2-list">' + v396BagRows(temple) + '</div>'
     + '<div class="h2-sub" style="margin-top:0.6em">⏸ 遊戲暫停中・關閉背包回到暫停選單</div></div></section></div>';
   panel.style.display = 'flex';
 }

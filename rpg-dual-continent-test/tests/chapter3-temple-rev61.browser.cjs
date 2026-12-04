@@ -14,7 +14,9 @@ window.templeNormalReview=()=>({
   x:p.x,y:p.y,ground:p.ground,scene,mode,gameState,held:Boolean(keys.float),dialogue:rpgActive?.id,stock:{...stock},
   pose:inflating?'inflate':attached?'float':flash>26?'hurt':p.run?'run':'idle',
   unlocked:{...unlocked},tankGas:{...tankGas},sizes:structuredClone(sizes),charge,inflating,
-  rounds,attached,flightCount,wellFlying,wellHits:wellHeatSeen.size,
+  rounds:typeof availableRounds==='function'?availableRounds():rounds,attached,
+  dogFrame:dogLastDraw, hp:player.hp, carriedCoins:playerInventory.coins,
+  carriedRounds:playerInventory.roundBalloon, inventory:typeof resourceView==='function'?resourceView():null,flightCount,wellFlying,wellHits:wellHeatSeen.size,
   travel:wellTravel?.direction, note:templeState().gasNoteRead,
   trap:templeState().wellOpened,landing:templeState().firstLandingSeen,
   guide:WELL_BOARD_X, wellBottom:START,wellLeft:HALL_TRAP,wellRight:HALL_EXIT,
@@ -26,13 +28,15 @@ window.templeNormalReview=()=>({
 `;
 const status=page=>page.evaluate(()=>window.templeNormalReview());
 const wait=(page,expr,arg)=>page.waitForFunction(expr,arg,{timeout:18000});
-async function open(browser,options={}){
+async function open(browser,options={},missingDogArt=false){
   const page=await browser.newPage(options);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',async route=>{
-    if(new URL(route.request().url()).pathname.endsWith('/chapter3-temple.js')){
-      const body=await readFile(require.resolve('../chapter3-temple.js'),'utf8');
+    const path=new URL(route.request().url()).pathname;
+    if(missingDogArt&&path.includes('/assets/adventure/companions/dog/'))return route.abort();
+    if(path.endsWith('/chapter3-temple.js')){
+      const body=await readFile(process.env.TEMPLE_REFERENCE_SOURCE||require.resolve('../chapter3-temple.js'),'utf8');
       return route.fulfill({contentType:'application/javascript',
         body:body.replace('window.startTempleIntegration=begin;',probe+'window.startTempleIntegration=begin;')});
     }
@@ -163,6 +167,7 @@ test('Normal rightward jump crosses the dry hay gap on the surface', {timeout:50
     const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
     const start=await status(page);
     await walk(page,start.wellLeft-20);
+    await snap(page,'01-well-covered');
     const stop=await record(page,'01-jump-across');
     await page.keyboard.down('ArrowRight');
     await page.keyboard.press('Space');
@@ -463,3 +468,153 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
+
+async function openResourceQa(page){
+  if(await page.locator('#qa-tool').evaluate(el=>el.classList.contains('on')))return;
+  await page.locator('#btn-pause-ingame:visible, #btn-pause:visible').first().click();
+  await page.locator('#qa-tool-btn').click();
+}
+
+async function resumeResourceQa(page){
+  await page.locator('#qa-tool [data-qa="close"]').click();
+  await page.locator('#btn-resume').click();
+  await wait(page,()=>templeNormalReview().gameState==='playing');
+}
+
+async function fillQa(page,values){
+  for(const [key,value] of Object.entries(values))await page.locator('#qa-res-'+key).fill(String(value));
+}
+
+async function checkPauseBag(page,{coins,round,b260}){
+  await page.locator('#btn-pause-ingame:visible, #btn-pause:visible').first().click();
+  await page.locator('#btn-pause-bag').click();
+  const bag=page.locator('#pause-bag-panel');
+  const balances=await bag.locator('.pb2-status > span').allTextContents();
+  assert.deepEqual(balances.slice(2).map(text=>Number(text.trim())),[coins,b260,round]);
+  await bag.getByRole('button',{name:'材料',exact:true}).click();
+  for(const name of ['氫氣球','氦氣球','空飄氣球'])assert.ok(await bag.getByText(name,{exact:true}).isVisible());
+}
+
+test('Patch 2A applies QA balances immediately and spends them in real play', {timeout:140000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const tablet=process.env.TEMPLE_QA_TABLET==='1';
+    const {page,errors}=await open(browser,{viewport:tablet?{width:1024,height:768}:{width:844,height:390},
+      hasTouch:true,isMobile:!tablet});
+    const baseline=Boolean(process.env.TEMPLE_REFERENCE_SOURCE);
+    await page.evaluate(()=>{
+      ADV_DEVTEST.rawSet.call(localStorage,'balloonV_inventory','patch-2a-normal-save');
+      ADV_DEVTEST.rawSet.call(localStorage,'balloonV_inventory__c2','patch-2a-formal-workspace-save');
+      rpgSetMode('off');
+    });
+    const stop=await record(page,'patch2a-qa-spend');
+    await openResourceQa(page);
+    await fillQa(page,{coins:31});
+    await page.locator('[data-qa="res"][data-k="coins"]').click();
+    assert.equal((await status(page)).carriedCoins,31);
+    if(baseline){
+      await resumeResourceQa(page);
+      await snap(page,'qa-baseline-after-resume');
+      await stop();
+      return;
+    }
+    await fillQa(page,{coins:30,b260:17,round:6,hp:2,bag:2,umbrella:1,dice:2,
+      gasH:10,gasHe:18,H:2,He:3,U:4});
+    await page.locator('[data-qa="res-all"]').click();
+    await snap(page,'qa-sandbox-fields');
+    assert.deepEqual(await page.evaluate(()=>[playerInventory.bagLevel,playerInventory.craftedItems.balloonUmbrella,
+      playerInventory.craftedItems.balloonDice]),[2,1,2]);
+    await resumeResourceQa(page);
+    let after=await status(page);
+    assert.deepEqual([after.inventory.coins,after.inventory.round,after.inventory.b260,after.hp],[30,6,17,2]);
+    assert.deepEqual(after.unlocked,{H:true,He:true});
+    assert.deepEqual(after.stock,{H:2,He:3,U:4});
+    await snap(page,'qa-patch-after-resume');
+    await normalFall(page);
+    assert.equal((await status(page)).hp,2);
+    await walk(page,1977);
+    const shop=page.locator('#c35-shop');
+    await shop.waitFor();
+    const before=await status(page);
+    await shop.locator('button[data-key="1"]:not([data-h2-act="qty"])').click();
+    const purchased=await status(page);
+    assert.equal(purchased.inventory.round,before.inventory.round+3);
+    assert.equal(purchased.inventory.coins,before.inventory.coins-2);
+    assert.equal(purchased.carriedCoins,before.carriedCoins-Math.max(0,2-before.inventory.pendingCoins));
+    await snap(page,'qa-shop-actual-purchase');
+    await shop.getByRole('button',{name:/返回探索/}).click();
+    await page.keyboard.press('Digit4');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().inflating&&templeNormalReview().charge>=33.65);
+    await page.keyboard.up('KeyZ');
+    await wait(page,()=>templeNormalReview().stock.H===3);
+    after=await status(page);
+    assert.equal(after.inventory.round,purchased.inventory.round-1);
+    assert.equal(after.carriedRounds,purchased.carriedRounds-1);
+    assert.ok(after.tankGas.H<purchased.tankGas.H);
+    await checkPauseBag(page,{coins:after.inventory.coins,round:8,b260:17});
+    await snap(page,'qa-bag-after-spending');
+    await page.locator('#pause-bag-panel button').first().click();
+    await page.locator('#btn-resume').click();
+    await stop();
+    await page.reload();
+    await page.locator('#btn-start-gate-go').click({timeout:65000});
+    await wait(page,()=>document.querySelector('.c35-active')&&Boolean(window.templeNormalReview));
+    const reloaded=await status(page);
+    assert.deepEqual(reloaded.inventory,after.inventory);
+    assert.deepEqual(reloaded.tankGas,after.tankGas);
+    assert.deepEqual(reloaded.stock,after.stock);
+    assert.equal(reloaded.hp,after.hp);
+    assert.deepEqual(await page.evaluate(()=>['balloonV_inventory','balloonV_inventory__c2']
+      .map(key=>ADV_DEVTEST.rawGet.call(localStorage,key))),['patch-2a-normal-save','patch-2a-formal-workspace-save']);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+for(const fallback of [false,true]){
+  test('Patch 2A dog runs, stops, turns, jumps and cheers '+(fallback?'in fallback':'with official art'),{timeout:60000},async()=>{
+    const browser=await chromium.launch();
+    try{
+      const {page,errors}=await open(browser,{viewport:{width:1280,height:720}},fallback);
+      await page.evaluate(()=>{
+        window.dogFramesSeen=[];
+        function sample(){
+          const frame=templeNormalReview().dogFrame;
+          if(frame){
+            const row=[frame.mode,frame.pose,frame.facingRight];
+            if(JSON.stringify(row)!==JSON.stringify(dogFramesSeen.at(-1)))dogFramesSeen.push(row);
+          }
+          requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+      const stop=await record(page,fallback?'patch2a-dog-fallback':'patch2a-dog-official');
+      await snap(page,'dog-idle-'+fallback);
+      await page.keyboard.down('ArrowRight');
+      await page.waitForTimeout(1250);
+      await snap(page,'dog-running-'+fallback);
+      await page.keyboard.up('ArrowRight');
+      await page.waitForTimeout(280);
+      await page.keyboard.down('ArrowLeft');
+      await page.waitForTimeout(780);
+      await page.keyboard.press('Space');
+      await page.waitForTimeout(270);
+      await page.keyboard.up('ArrowLeft');
+      await wait(page,()=>templeNormalReview().ground);
+      await page.keyboard.press('KeyZ');
+      await page.waitForTimeout(700);
+      await stop();
+      if(process.env.TEMPLE_REFERENCE_SOURCE)return;
+      const seen=await page.evaluate(()=>window.dogFramesSeen);
+      const mode=fallback?'temple-fallback':'sprite';
+      const rows=seen.filter(row=>row[0]===mode);
+      const sequence=rows.filter(([,key,right])=>right&&/^run[1-4]$/.test(key)).slice(0,4).map(row=>row[1]);
+      assert.deepEqual(sequence,['run1','run2','run3','run4'],JSON.stringify(seen));
+      for(const state of ['idle','jumpUp','jumpFall','angry']){
+        assert.ok(rows.some(row=>row[1]===state),state+' '+JSON.stringify(seen));
+      }
+      assert.ok(rows.some(([,key,right])=>!right&&key.startsWith('run')),JSON.stringify(seen));
+      assert.deepEqual(errors,[]);
+    }finally{await browser.close();}
+  });
+}

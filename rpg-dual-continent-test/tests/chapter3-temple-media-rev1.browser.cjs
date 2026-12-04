@@ -59,9 +59,9 @@ window.templeMediaTest = {
   seedInflation(){
     items.find(item=>item.type==='H').found=true;
     unlocked.H=true;tankGas.H=TANK_MAX;
-    playerInventory.roundBalloon=rounds=20;
+    playerInventory.roundBalloon=20;
   },
-  fundShop(){playerInventory.coins=coins=60;},
+  fundShop(){playerInventory.coins=60;},
   inflating(){return Boolean(inflating)},
   burst(){return burst>0},
   flying(){return attached&&flightGas==='U'},
@@ -90,19 +90,19 @@ window.templeMediaTest = {
   },
   groundContact(){
     this.at(2910,FIRE_PIT_CONTACT_Y-1);
-    const before=hp;
+    const before=player.hp;
     heatCheck(p.y,p.x);
-    const above=hp;
+    const above=player.hp;
     window.draw();
     const beforeFrame=g.canvas.toDataURL('image/png');
     p.y=FIRE_PIT_CONTACT_Y;
     heatCheck(p.y,p.x);
-    const after=hp, safeX=p.x;
+    const after=player.hp, safeX=p.x;
     window.draw();
     const afterFrame=g.canvas.toDataURL('image/png');
     this.at(3240,FIRE_PIT_CONTACT_Y);
     heatCheck(p.y,p.x);
-    return {before,above,after,safeX,secondHp:hp,secondSafeX:p.x,beforeFrame,afterFrame};
+    return {before,above,after,safeX,secondHp:player.hp,secondSafeX:p.x,beforeFrame,afterFrame};
   },
   torchGain(){return SFX.loops.c35Torch?.g.gain.value||0;}
 };

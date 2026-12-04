@@ -29,12 +29,12 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
         window.templeQA = {
           location(x, y=470) { scene='under';landed=true;p.x=x;p.y=y;p.vx=0;p.vy=0;p.ground=true;cam=Math.max(0,x-350); },
           stock(type, values) { sizes[type]=values;stock[type]=values.length; },
-          get() { return { hp, gear, mode, rounds, tankGas:{...tankGas}, count:{...stock}, state:structuredClone(templeState()) }; },
+          get() { return { hp:player.hp, gear, mode, rounds:availableRounds(), tankGas:{...tankGas}, count:{...stock}, state:structuredClone(templeState()) }; },
           holdHeat(type) { gear='ball'+type; flightGas=type; flightCount=stock[type]; attached=true; fireSeen=new Set(); keys.float=true; heatCheck(p.y,p.x); },
-          vitals(health,money) {hp=health;coins=money;playerInventory.coins=money;},
+          vitals(health,money) {player.hp=health;playerInventory.coins=money;},
           openRecoveredVendor() { scene='under';landed=true;play();this.location(2080);merchant(); },
           music() {const a=templeMusic.get(currentTempleTrack);return {track:currentTempleTrack,playing:!!a&&!a.paused,ready:a?.readyState||0};},
-          supply(amount) { rounds=amount; playerInventory.roundBalloon=amount; },
+          supply(amount) { playerInventory.roundBalloon=amount; },
           tank(type, value) { unlocked[type]=true; tankGas[type]=value; },
           chargeAt(amount) {
             selectGear('tankH');chargePractice=false;
@@ -43,7 +43,7 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
           spendLocalCoin() {
             const item=items.find(item=>item.x===125);
             const value=coinValue(item);
-            collectedCoins.set(item,value);coins+=value;
+            collectedCoins.set(item,value);
             purchase(2,()=>true);
             return coinValue(item);
           },
