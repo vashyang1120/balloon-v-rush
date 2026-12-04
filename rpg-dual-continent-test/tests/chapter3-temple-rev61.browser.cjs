@@ -10,8 +10,8 @@ const origin='http://127.0.0.1:'+(process.env.TEMPLE_PORT||8561);
 const url=origin+'/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-5';
 const probe=`
 window.templeAudioReview=()=>[...templeMusic.values()];
-window.templeWallReview=(index,gas,count)=>{
-  moveToSafe(index===null?START:WALLS[index].x-50);
+window.templeWallReview=(index,gas,count,offset=50)=>{
+  moveToSafe(index===null?START:WALLS[index].x-offset);
   cam=p.x-520;
   sizes[gas]=Array(count).fill(1);
   stock[gas]=count;
@@ -805,12 +805,15 @@ test('Patch 2C wall calibration uses game movement and flight at each measured b
     const entry=await status(page);
     const measurements=[];
     for(const [index,wall] of entry.walls.entries()){
+      if(process.env.TEMPLE_EVIDENCE){
+        await page.evaluate(index=>templeWallReview(index,'H',1,245),index);
+        await snap(page,'wall-'+(index+1)+'-board');
+      }
       for(const [gas,key] of [['H','Digit6'],['He','Digit7']]){
         const count=await page.evaluate(({gas,height})=>c35FlightModel.wallCount(gas,height),{gas,height:wall.height});
         for(const balloons of [count-1,count]){
           await page.evaluate(({index,gas,balloons})=>templeWallReview(index,gas,balloons),{index,gas,balloons});
           await page.keyboard.press(key);
-          if(gas==='H'&&balloons===count)await snap(page,'wall-'+(index+1)+'-board');
           await page.keyboard.down('KeyZ');
           await wait(page,()=>templeNormalReview().attached);
           await page.keyboard.down('ArrowRight');
@@ -909,6 +912,28 @@ test('Patch 2C real hydrogen contact triggers the well accident and preserves th
     assert.ok(result.stock.H<9);
     assert.equal(result.travel,undefined);
     await snap(page,'well-hydrogen-accident');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Patch 2C QA shortcuts point to the current walls, guide and 14-balloon well challenge',{timeout:75000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    async function shortcut(name){
+      await openResourceQa(page);
+      await page.locator('#qa-tool .row').filter({hasText:name}).getByRole('button',{name:'前往'}).click();
+    }
+    await shortcut('練習牆和告示牌');
+    await wait(page,()=>templeNormalReview().scene==='under'&&templeNormalReview().x===templeNormalReview().firstWall-155);
+    await shortcut('古井四頁告示牌與計算機');
+    await wait(page,()=>templeNormalReview().scene==='under'&&templeNormalReview().x===templeNormalReview().guide);
+    const dialog=page.locator('#c35-flight-guide');
+    await dialog.waitFor();
+    await dialog.getByRole('button',{name:'返回遊戲'}).click();
+    await wait(page,()=>templeNormalReview().mode==='play');
+    await shortcut('用 14 顆氦氣球飛回地面');
+    await wait(page,()=>templeNormalReview().stock.He===14&&templeNormalReview().x===templeNormalReview().wellBottom);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

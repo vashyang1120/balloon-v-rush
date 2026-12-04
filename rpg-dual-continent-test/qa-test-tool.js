@@ -184,10 +184,11 @@
       ['fireMixed','兩種事故'],['portal','療養後返回 3-4 入口'],['well-open','已開放的井口'],
       ['surface','飛回地面'],['mobile','手機切換及互動'],
       ['terrain-west','西側地下城及平台'],['practice-walls','練習牆和告示牌'],
+      ['flight-guide','古井四頁告示牌與計算機'],
       ['fire-pits','地火坑和低天花板'],['terrain-east','東側平台和火把牆'],
       ['inflate-art','正式充氣動作'],['float-hydrogen','氫氣球束'],
       ['float-helium','氦氣球束'],['float-foil','鋁膜空飄氣球束'],
-      ['well-helium','用 17 顆氦氣球飛回地面'],['vendor-disguised','事故後偽裝攤販'],
+      ['well-helium','用 14 顆氦氣球飛回地面'],['vendor-disguised','事故後偽裝攤販'],
       ['hurt-art','小V痛苦立繪及受傷動作'],['gas-note-art','氣體知識筆記（小狗尋寶）']
     ]) {
       SHORTCUTS.push({key,name,go:()=>window.c35LaunchQa(key).catch(error=>toast(error.message))});

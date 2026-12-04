@@ -1773,7 +1773,7 @@ function drawPracticeSigns(){
     txt('試跑建議 · 待核定',center,floor-54,11,'#51321d');
     for(const [gas,dx,label] of [['H',-43,'氫 ㄑㄧㄥ'],['He',43,'氦 ㄏㄞˋ']]){
       txt(label,center+dx,floor-37,14,'#3c2114');
-      sprite('ball_'+gas,center+dx-18,floor-22,24);
+      sprite('ball_'+gas,center+dx-18,floor-22,17);
       txt(String(flight.wallCount(gas,height)),center+dx+10,floor-22,21,'#3c2114');
     }
   });
@@ -2204,7 +2204,8 @@ if(advDevMode()&&window.c35LaunchQa){
     const locations={hydrogen:1065,helium:230,teach:1100,empty:SHOP-150,
       'vendor-first':SHOP-120,'vendor-return':SHOP-120,fireH:FIRE_TORCH.x,
       fireU:FIRE_TORCH.x,fireMixed:FIRE_TORCH.x,portal:START,surface:START,mobile:SHOP-120,
-      'terrain-west':530,'practice-walls':2330,'fire-pits':3060,'terrain-east':4310,
+      'terrain-west':530,'practice-walls':WALLS[0].x-155,'fire-pits':3060,'terrain-east':4310,
+      'flight-guide':WELL_BOARD_X,
       'inflate-art':START+185,'float-hydrogen':SHOP+50,'float-helium':SHOP+50,'float-foil':SHOP+50,
       'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290};
     moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:floor);
@@ -2260,6 +2261,7 @@ if(advDevMode()&&window.c35LaunchQa){
       injury(type);
       if(scenario==='portal'){templeState().recovery.until=Date.now();persistTemple();renderRecovery();}
     }else persistTemple();
+    if(scenario==='flight-guide')openFlightGuide();
   };
 }
 window.startTempleIntegration=begin;
