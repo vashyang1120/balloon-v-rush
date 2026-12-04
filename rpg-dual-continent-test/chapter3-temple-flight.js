@@ -13,15 +13,24 @@
   const flightFrames = points => Math.ceil(240+points*2);
   const wellSpeed = points => Math.min(5,3.2+(points-well)*.035);
   const heatLoss = Object.freeze({H:'accident',He:'one-balloon',U:'accident'});
-  // Offsets measure the position of each knot from the raised hand.
-  const layouts = [
-    [], [[0,-25]], [[-21,-27],[21,-27]],
-    [[-18,-48],[-27,-23],[21,-26]],
-    [[-17,-58],[23,-49],[-33,-25],[14,-22]],
-    [[0,-76],[-25,-49],[24,-48],[-32,-21],[22,-22]],
-    [[5,-91],[-24,-62],[27,-60],[-47,-28],[-2,-20],[45,-27]]
+  // Tie offsets from the raised hand, drawn back to front. The third value is depth scale.
+  const layouts=[
+    [],[[0,-18,1]],
+    [[-10,-22,.98],[10,-18,1.03]],
+    [[0,-39,.97],[-11,-21,1],[11,-17,1.04]],
+    [[-8,-47,.94],[12,-39,.98],[-16,-22,1],[7,-16,1.05]],
+    [[1,-56,.94],[-15,-39,.96],[14,-35,.99],[-19,-19,1.01],[7,-15,1.05]],
+    [[1,-63,.93],[-14,-47,.96],[14,-42,.97],[-23,-22,.99],[23,-22,1.01],[0,-15,1.05]],
   ];
-  const visible = number => layouts[Math.max(0,Math.min(layouts.length-1,number))];
+  const foilLayouts=[
+    [],[[0,-18,1]],
+    [[-12,-23,.97],[12,-17,1.03]],
+    [[1,-43,.95],[-14,-22,1],[13,-17,1.03]],
+    [[-7,-51,.93],[17,-42,.98],[-18,-23,1],[9,-16,1.04]],
+    [[0,-60,.92],[-18,-43,.97],[18,-38,.99],[-21,-21,1],[8,-16,1.04]],
+    [[0,-67,.92],[-17,-49,.95],[16,-44,.97],[-25,-23,1],[24,-23,1.01],[0,-16,1.05]],
+  ];
+  const visible=(number,gas='H')=>(gas==='U'?foilLayouts:layouts)[Math.max(0,Math.min(6,number))];
   function calculate(expression) {
     const input=expression.replace(/\s/g,'').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
     if(!/^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[+*/-]-?(?:\d+(?:\.\d*)?|\.\d+))*$/.test(input))return null;

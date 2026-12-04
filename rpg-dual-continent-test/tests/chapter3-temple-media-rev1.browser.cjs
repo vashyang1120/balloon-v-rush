@@ -193,7 +193,7 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     assert.equal(await page.evaluate(() => rpgActive?.id === 'c35:landing'),false);
     assert.deepEqual(await eventsFor('c35HayLanding'), ['play','play']);
     assert.deepEqual(await eventsFor('c35TrapBreak'), ['play']);
-    await page.evaluate(() => { rpgClose('finished'); rpgSetMode('off'); templeMediaTest.at(1500); templeMediaTest.seedInflation(); });
+    await page.evaluate(() => { rpgClose('finished'); rpgSetMode('off'); templeMediaTest.at(2130); templeMediaTest.seedInflation(); });
 
     // Keyboard interactions cover release, reaching the burst threshold, and interruption.
     await page.keyboard.press('Digit4');
@@ -227,7 +227,7 @@ test('Temple Revision 1 retries and renders official assets with playable audio 
     assert.ok(await starCard.locator('img').evaluate(el => el.complete && el.naturalWidth === 240));
     await screenshot(page,'03-mystery-balloon-equipment');
     await starCard.click();
-    await page.evaluate(() => templeMediaTest.at(1670));
+    await page.evaluate(() => templeMediaTest.at(2130));
     await page.keyboard.down('z');
     await page.waitForFunction(() => templeMediaTest.flying());
     await screenshot(page,'04-mystery-balloon-flight');

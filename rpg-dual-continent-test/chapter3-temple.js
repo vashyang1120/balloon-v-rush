@@ -261,12 +261,12 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev6.1-patch2a');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev6.1-patch2b');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
     if(key==='mysteryBalloon')img.ball_U=value;
-    if(key==='gasNoteArt')rpgImgs.gasNoteArt=value;
+    if(key==='gasNoteArt'){rpgImgs.gasNoteArt=value;rpgImgStatus.gasNoteArt='ok';}
     if(key==='merchantPortrait')rpgImgs.c35Merchant=value;
     if(key==='concernedPortrait')rpgImgs.c35MerchantConcerned=value;
     if(key==='disguisedPortrait')rpgImgs.c35MerchantDisguised=value;
@@ -358,7 +358,9 @@ const underground=[
 const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:420,type:'H'},{x:1840,y:420,type:'coin'},{x:2290,y:420,type:'coin'},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
 // PR #50 will wire the shared collectible here. Keep the authored text
 // without creating a parallel unlock or collection system.
-const notePosition={x:1630,y:420};
+// The surface redesign will add a second location for this same permanent note.
+const gasNotePlaces=Object.freeze({under:{x:1630,y:420},hall:null});
+const gasNoteId='c35-gas-note';
 const WELL_BOARD_X=913;
 for(const item of items.filter(item=>item.type!=='coin')){
   item.name=item.type==='H'?'氫氣瓶':'氦氣瓶';
@@ -585,7 +587,7 @@ function drawTempleHint(message){
 function nearGroundObject(x,distance=66){return Math.abs(p.x-x)<distance&&p.y>375;}
 function contextualInteract(){
   return scene==='hall'?templeState().wellOpened&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105:
-    landed&&((Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||nearGroundObject(notePosition.x)||needsResupply());
+    landed&&((Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply());
 }
 function openFlightGuide(){
   releaseAction();
@@ -594,22 +596,20 @@ function openFlightGuide(){
   mode='flight-guide';
   guide.open();
 }
-function openGasNote(){
+function collectGasNote(){
+  if(!window.AdvNotes?.collect(gasNoteId,'dog-treasure')){
+    notify('冒險筆記暫時無法儲存，重新進入關卡可再尋找。');
+    return;
+  }
   releaseAction();
   keys={};pressed={};
-  RPG_ASSETS.gasNoteArt='rpg-dual-continent-test/chapter3-temple-assets/'+officialArt.gasNoteArt;
-  const first=!templeState().gasNoteRead;
-  if(first)sound('golden_pipe_ring_get');
-  rpgOpen({
-    id:note.id,showcase:'gasNoteArt',saveHistory:false,repeatable:true,
-    pages:[{sp:'c35Narrator',text:''}],fallbackText:note.noteText,
-    onEnd(how){
-      if(how==='finished'&&assetReady(img.gasNoteArt)){
-        templeState().gasNoteRead=true;
-        persistTemple();
-      }
-    }
-  });
+  advClearHeldInput();
+  const scene=rpgBuildScene('rpg020_find:bossNote');
+  const open=()=>window.AdvNotes.readWhenReady(gasNoteId,{ui:false});
+  if(!rpgOpen({...scene,id:'rpg020_find:'+gasNoteId,title:'發現氣體知識筆記',
+    pages:scene.pages.map(page=>({...page,text:'咦！發現了{g:氣體知識筆記}！'})),
+    onEnd(how){if(how==='finished'||how==='skipped')open();}
+  }))open();
 }
 function pressAction(){
   if(gameState!=='playing'||mode!=='play'||actionKey)return;
@@ -1122,12 +1122,16 @@ function merchant(){
   ]:[vendor('歡迎回來！這次需要什麼呢？')];
   dialog('神祕攤販',greeting,[],first?'vendor-first':'vendor-return',openShop);
 }
-const note={
-  ...notePosition,
-  id:'c35-gas-note',type:'bossNote',emoji:'💡',name:'氣體筆記',title:'神殿的氣體筆記',
-  noteText:'氫氣和氦氣都能讓氣球浮空。氫氣遇火會燃燒。氦氣不燃燒，但球皮受熱仍會破裂。神殿的補給紀錄寫著，某些時期氦氣的成本曾是氫氣的 20～30 倍。來源或內容不明的空飄氣球，先別買也別使用。'
-};
-window.c35GasNoteDefinition=Object.freeze({...note});
+const gasNoteTreasure={...gasNotePlaces.under,type:'knowledgeNote',emoji:'📜',
+  name:'氣體知識筆記',onDiscover:collectGasNote};
+items.push(gasNoteTreasure);
+function availableTempleTreasure(item){
+  if(!item.onDiscover||item.found)return false;
+  if(item===gasNoteTreasure){
+    return Boolean(window.AdvNotes?.byId(gasNoteId))&&!window.AdvNotes.has(gasNoteId);
+  }
+  return !unlocked[item.type];
+}
 function cylinder(type){
   const first=!unlocked.H&&!unlocked.He;
   if(unlocked[type])return;
@@ -1301,7 +1305,7 @@ function update(){
         teachInflation();
         return;
       }
-      const treasure=items.filter(a=>a.onDiscover&&!a.found&&!unlocked[a.type])
+      const treasure=items.filter(availableTempleTreasure)
         .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
       const priorTreasure=currentHiddenTreasure;
       currentHiddenTreasure=treasure;
@@ -1313,7 +1317,7 @@ function update(){
           if(!rpgActive)checkHiddenTreasure();
         });
       }finally{currentHiddenTreasure=priorTreasure}
-      if(treasure&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
+      if(treasure&&treasure!==gasNoteTreasure&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
       for(const a of items){
         if(a.type!=='coin'||seen.has(a)||Math.abs(a.x-p.x)>=32||Math.abs(a.y-p.y+30)>=56)continue;
         seen.add(a);
@@ -1335,7 +1339,6 @@ function update(){
       const automaticVendor=!templeState().vendorMet||(templeState().accidents?.U&&!templeState().vendorConfronted);
       if(atVendor&&(pressed.KeyE||automaticVendor))merchant();
       else if(pressed.KeyE&&nearGroundObject(WELL_BOARD_X))openFlightGuide();
-      else if(pressed.KeyE&&nearGroundObject(notePosition.x))openGasNote();
       else if(pressed.KeyE&&needsResupply()){
         dialog('返回攤販補給','空飄氣球與可用的充氣材料已耗盡。',[['回攤販',()=>{
           checkpoint={x:SHOP,y:floor};
@@ -1651,9 +1654,28 @@ function drawBalloonBundle(x,y,face,gas,count){
     {pose:{x:205,y:457,handX:285,handY:60},scale:.26,y};
   const gripX=x+face*(pose.handX-pose.x)*scale;
   const gripY=feet+(pose.handY-pose.y)*scale;
-  const knots=flight.visible(count).map(([dx,dy])=>[gripX+dx*face,gripY+dy]);
-  for(const [bx,by] of knots)line(bx,by-2,gripX,gripY,'#e6d8bb',1.3);
-  for(const [bx,by] of knots)sprite(key,bx,by,44);
+  const image=img[key], foil=gas==='U';
+  // PNG/WebP source coordinates at the ties, measured against the actual alpha silhouettes.
+  const knotX=foil?116:77, knotY=foil?231:144;
+  const balloons=flight.visible(count,gas).map(([dx,dy,depth])=>{
+    const k=(foil?45:50)*depth/image.naturalHeight;
+    return {x:gripX+dx*face,y:gripY+dy,k};
+  });
+  g.save();
+  g.strokeStyle='#e6d8bb';
+  g.lineWidth=1.05;
+  g.lineCap='round';
+  for(const {x:bx,y:by} of balloons){
+    g.beginPath();
+    g.moveTo(bx,by);
+    g.bezierCurveTo(bx+(gripX-bx)*.32,by+11,gripX+face*2,gripY-14,gripX,gripY);
+    g.stroke();
+  }
+  // The originals face the same way. Mirror positions and ties, not the artwork or its lighting.
+  for(const {x:bx,y:by,k} of balloons){
+    g.drawImage(image,bx-knotX*k,by-knotY*k,image.naturalWidth*k,image.naturalHeight*k);
+  }
+  g.restore();
 }
 function stall(x,y){
   const fixture=img.merchant_stall;
@@ -1796,10 +1818,12 @@ else{
     }
   }
   drawUndergroundProps();stall(SHOP,floor);
-  sprite('gasNoteArt',notePosition.x,floor-45,33);
-  txt(templeState().gasNoteRead?'氣體筆記・已讀':'氣體筆記',notePosition.x,floor-25,15);
 for(const a of items){
-  if(seen.has(a)||a.found||(a.onDiscover&&unlocked[a.type]))continue;
+  if(seen.has(a)||a.found||(a.onDiscover&&!availableTempleTreasure(a)))continue;
+  if(a===gasNoteTreasure){
+    withNativePose(()=>drawHiddenTreasure(a.x-16,{...a,y:a.y-16}));
+    continue;
+  }
   if(a.type==='coin'){
     const amount=coinValue(a);
     if(amount){coin(a.x,a.y);if(amount>1)txt('+'+amount,a.x,a.y-19,12)}
@@ -1915,6 +1939,7 @@ function begin(fresh=false){
   finishedBalloon=null;
   collectedCoins.clear();
   const saved=templeState();
+  if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
   // An existing accident records that a pre-Revision 2 player already explored underground.
   if(vendorDisguised(saved.accidents)&&!saved.firstLandingSeen){
     saved.firstLandingSeen=true;
@@ -2177,8 +2202,8 @@ if(advDevMode()&&window.c35LaunchQa){
       'vendor-first':SHOP-120,'vendor-return':SHOP-120,fireH:FIRE_TORCH.x,
       fireU:FIRE_TORCH.x,fireMixed:FIRE_TORCH.x,portal:START,surface:START,mobile:SHOP-120,
       'terrain-west':530,'practice-walls':2330,'fire-pits':3060,'terrain-east':4310,
-      'inflate-art':START+185,'float-hydrogen':1650,'float-helium':1650,'float-foil':1650,
-      'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':notePosition.x};
+      'inflate-art':START+185,'float-hydrogen':SHOP+50,'float-helium':SHOP+50,'float-foil':SHOP+50,
+      'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290};
     moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:floor);
     cam=Math.max(0,p.x-380);
     if(scenario==='teach'){
@@ -2202,6 +2227,7 @@ if(advDevMode()&&window.c35LaunchQa){
     }
     const previewGas={'float-hydrogen':'H','float-helium':'He','float-foil':'U','well-helium':'He'}[scenario];
     if(previewGas){
+      if(scenario!=='well-helium')templeState().vendorMet=true;
       if(scenario==='well-helium'){
         for(const type of ['H','He']){unlocked[type]=true;tankGas[type]=TANK_MAX;}
       }
@@ -2215,7 +2241,7 @@ if(advDevMode()&&window.c35LaunchQa){
       templeState().vendorMet=true;
       vendorIncident=true;
     }
-    if(scenario==='gas-note-art'){openGasNote();return;}
+
     if(scenario==='hurt-art'){
       flash=35;
       dialog('小V',[rpgLine('temple_hurt','哎唷……好痛！')],[],'hurt-art');

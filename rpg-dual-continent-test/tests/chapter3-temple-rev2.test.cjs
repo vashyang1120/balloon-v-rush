@@ -28,22 +28,30 @@ test('Balloon bundle has one grip and caps drawing without changing inventory',(
   const begin=source.indexOf('function drawInflationBalloon(');
   const end=source.indexOf('function stall(',begin);
   const calls=[];
-  const ctx={img:{ball_H:{},ball_He:{},ball_U:{},floatPose:{naturalHeight:470}},
+  const art={naturalWidth:134,naturalHeight:154};
+  const ctx={img:{ball_H:art,ball_He:art,ball_U:{naturalWidth:240,naturalHeight:233},floatPose:{naturalHeight:470}},
     assetReady:Boolean,flight,player:{w:60},HERO_DRAW_SCALE:2,HERO_FOOT_ANCHOR_Y:.883,HERO_DRAW_OFFSET_Y:0,
-    line:(...args)=>calls.push(['line',...args]),sprite:(...args)=>calls.push(['sprite',...args])};
+    g:{save(){},restore(){},beginPath(){},moveTo:(...args)=>calls.push(['tie',...args]),
+      bezierCurveTo:(...args)=>calls.push(['curve',...args]),stroke(){},
+      drawImage:(...args)=>calls.push(['art',...args])}};
   vm.runInNewContext(source.slice(begin,end),ctx);
-  for(const gas of ['H','He','U'])for(const face of [-1,1])for(const count of [0,1,2,3,4,5,6,10,20,40]){
+  for(const gas of ['H','He','U'])for(const face of [-1,1])for(const count of [0,1,2,3,4,5,6,10,12,14,16,40]){
     calls.length=0;ctx.drawBalloonBundle(100,300,face,gas,count);
-    const lines=calls.filter(row=>row[0]==='line');
-    const sprites=calls.filter(row=>row[0]==='sprite');
-    assert.equal(lines.length,Math.min(count,6));
-    assert.equal(sprites.length,Math.min(count,6));
-    assert.ok(lines.every(row=>Math.abs(row[3]-100-face*80*120/470)<.001));
-    assert.ok(lines.every(row=>row[4]===lines[0][4]));
-    assert.ok(sprites.every(row=>row[1]==='ball_'+gas&&row[4]===44));
+    const curves=calls.filter(row=>row[0]==='curve');
+    const drawn=calls.filter(row=>row[0]==='art');
+    assert.equal(curves.length,Math.min(count,6));
+    assert.equal(drawn.length,Math.min(count,6));
+    assert.ok(curves.every(row=>Math.abs(row[5]-100-face*80*120/470)<.001));
+    assert.ok(curves.every(row=>row[6]===curves[0][6]));
+    assert.ok(calls.findIndex(row=>row[0]==='art')>calls.findLastIndex(row=>row[0]==='curve')||!count);
   }
-  assert.deepEqual(flight.visible(6).map(([,y])=>y<-80?'top':y<-48?'middle':'bottom'),
-    ['top','middle','middle','bottom','bottom','bottom']);
+  assert.notDeepEqual(flight.visible(6,'He'),flight.visible(6,'U'));
+  for(const gas of ['H','He','U']){
+    const rows=flight.visible(6,gas);
+    assert.equal(rows.filter(([,y])=>y<-60).length,1);
+    assert.equal(rows.filter(([,y])=>y>=-60&&y<-32).length,2);
+    assert.equal(rows.filter(([,y])=>y>=-32).length,3);
+  }
 });
 
 test('One lift model sets basic float, all three signs and well preparation',()=>{

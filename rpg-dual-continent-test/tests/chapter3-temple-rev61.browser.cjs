@@ -10,6 +10,10 @@ const origin='http://127.0.0.1:8561';
 const url=origin+'/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-5';
 const probe=`
 window.templeAudioReview=()=>[...templeMusic.values()];
+window.templeBundleReview=(gas,count,face=1)=>{
+  p.face=face;p.y=454;p.vx=0;p.vy=0;p.ground=false;
+  attached=true;flightGas=gas;flightCount=count;
+};
 window.templeNormalReview=()=>({
   x:p.x,y:p.y,ground:p.ground,scene,mode,gameState,held:Boolean(keys.float),dialogue:rpgActive?.id,stock:{...stock},
   pose:inflating?'inflate':attached?'float':flash>26?'hurt':p.run?'run':'idle',
@@ -17,7 +21,7 @@ window.templeNormalReview=()=>({
   rounds:typeof availableRounds==='function'?availableRounds():rounds,attached,
   dogFrame:dogLastDraw, hp:player.hp, carriedCoins:playerInventory.coins,
   carriedRounds:playerInventory.roundBalloon, inventory:typeof resourceView==='function'?resourceView():null,flightCount,wellFlying,wellHits:wellHeatSeen.size,
-  travel:wellTravel?.direction, note:templeState().gasNoteRead,
+  travel:wellTravel?.direction, note:window.AdvNotes?.has(gasNoteId),
   trap:templeState().wellOpened,landing:templeState().firstLandingSeen,
   guide:WELL_BOARD_X, wellBottom:START,wellLeft:HALL_TRAP,wellRight:HALL_EXIT,
   rightEnd:HALL_END,shop:SHOP,firstWall:WALLS[0].x,
@@ -139,6 +143,15 @@ async function walk(page,target){
 async function normalFall(page,recording=false){
   if(recording)await walk(page,(await status(page)).wellLeft-72);
   const stop=recording?await record(page,'02-walk-and-drop'):async()=>{};
+  if((await status(page)).trap){
+    await page.keyboard.down('ArrowRight');
+    await wait(page,()=>templeNormalReview().travel===1);
+    await page.keyboard.up('ArrowRight');
+    await wait(page,()=>templeNormalReview().scene==='under'&&!templeNormalReview().travel);
+    await finishDialogue(page);
+    await stop();
+    return;
+  }
   await page.keyboard.down('ArrowRight');
   await wait(page,()=>rpgActive?.id==='c35:trap');
   await page.keyboard.up('ArrowRight');
@@ -230,16 +243,25 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     await board.getByRole('button',{name:'關閉'}).click();
     await wait(page,()=>templeNormalReview().mode==='play');
     assert.deepEqual((await status(page)).stock,{H:0,He:0,U:0});
-    await walk(page,1630);
+    await walk(page,1490);
     assert.equal((await status(page)).unlocked.H,true);
-    await page.keyboard.press('KeyE');
-    await wait(page,()=>rpgActive?.id==='c35-gas-note'&&document.querySelector('.rpg-showcase-img')?.naturalWidth===1448);
+    assert.equal((await status(page)).note,false);
+    const stopTreasure=await record(page,'patch2b-dog-treasure');
+    await snap(page,'08a-dog-treasure-glow');
+    const bank=(await status(page)).carriedCoins;
+    await page.keyboard.down('ArrowRight');
+    await wait(page,()=>rpgActive?.id==='rpg020_find:c35-gas-note');
+    await page.keyboard.up('ArrowRight');
+    await snap(page,'08b-dog-treasure-found');
+    assert.equal((await status(page)).carriedCoins,bank);
+    await wait(page,()=>rpgTypeDone);
+    await page.keyboard.press('Enter');
+    await wait(page,()=>rpgActive?.id==='advnote_read:c35-gas-note'&&document.querySelector('.rpg-showcase-img')?.naturalWidth===1448);
     await snap(page,'08-world-note');
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(400);
+    await stopTreasure();
     await page.getByRole('button',{name:'看完了'}).click();
     assert.equal((await status(page)).note,true);
-    await page.keyboard.press('KeyE');
-    await wait(page,()=>rpgActive?.id==='c35-gas-note');
-    await page.getByRole('button',{name:'看完了'}).click();
     await track(page,'under');
     await walk(page,1738);
     await snap(page,'20-practice-before-stall');
@@ -301,6 +323,21 @@ test('Normal note, four-page plan and vendor audio work without QA travel', {tim
     assert.ok((await status(page)).song.find(a=>a.key==='under').current>=pauseTime);
     if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(1000);
     await stop();
+    await page.evaluate(()=>openHomeScreen('normal'));
+    await page.locator('#h2-notes-btn').click();
+    await page.locator('[data-advn-read="c35-gas-note"]').click();
+    await wait(page,()=>rpgActive?.id==='advnote_read:c35-gas-note');
+    await snap(page,'08c-adventure-notes-reader');
+    await page.getByRole('button',{name:'看完了'}).click();
+    const savedNote=await page.evaluate(()=>AdvNotes.record('c35-gas-note'));
+    await page.reload();
+    await page.locator('#btn-start-gate-go').click({timeout:65000});
+    await wait(page,()=>document.querySelector('.c35-active')&&Boolean(window.AdvNotes));
+    assert.deepEqual(await page.evaluate(()=>AdvNotes.record('c35-gas-note')),savedNote);
+    await normalFall(page);
+    await walk(page,1640);
+    assert.equal(await page.evaluate(()=>rpgActive?.id?.includes('c35-gas-note')??false),false);
+    assert.deepEqual(await page.evaluate(()=>AdvNotes.record('c35-gas-note')),savedNote);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
@@ -340,11 +377,13 @@ test('Charge the helium from the normal shop and fly out after both torch losses
     }
     const ready=await status(page);
     assert.deepEqual(ready.sizes.He,Array(17).fill(1));
+    const stopHeat=await record(page,'patch2b-helium-torch-loss');
     await page.keyboard.press('Digit7');
     await page.keyboard.down('KeyZ');
     await wait(page,()=>templeNormalReview().wellFlying&&templeNormalReview().wellHits===1);
     const firstTorch=await status(page);
     assert.equal(firstTorch.stock.He,16);
+    await snap(page,'12-helium-16-after-first-heat');
     try{
       await wait(page,()=>templeNormalReview().wellHits===2);
     }catch(error){
@@ -352,9 +391,11 @@ test('Charge the helium from the normal shop and fly out after both torch losses
       throw new Error('Well after first torch '+JSON.stringify(await status(page)),{cause:error});
     }
     assert.equal((await status(page)).stock.He,15);
+    await snap(page,'13-helium-15-after-second-heat');
     await wait(page,()=>templeNormalReview().travel===-1);
     await wait(page,()=>rpgActive?.id==='c35:returned');
     await snap(page,'14-well-ascent');
+    await stopHeat();
     await page.keyboard.up('KeyZ');
     await finishDialogue(page);
     assert.equal((await status(page)).scene,'hall');
@@ -422,7 +463,9 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     await page.evaluate(()=>{
       window.templeEntranceSteps=[];
       function sample(){
-        if(gameState==='temple-entry')templeEntranceSteps.push({x:player.x,feet:player.y+player.h,ground:player.onGround});
+        if(gameState==='temple-entry'||(gameState==='playing'&&c34Is()&&player.x>=FINISH_X-220)){
+          templeEntranceSteps.push({x:player.x,feet:player.y+player.h,ground:player.onGround});
+        }
         if(!document.querySelector('.c35-active'))requestAnimationFrame(sample);
       }
       requestAnimationFrame(sample);
@@ -618,3 +661,114 @@ for(const fallback of [false,true]){
     }finally{await browser.close();}
   });
 }
+
+
+test('Patch 2B captures all official balloon silhouettes and a real steering turn',{timeout:90000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    await walk(page,1500);
+    await page.locator('#btn-pause-ingame:visible, #btn-pause:visible').first().click();
+    // The flight threshold precludes 1–6 balloons in normal flight. Observe the actual
+    // canvas renderer at those display counts without changing the physics model.
+    for(const gas of ['H','He','U'])for(let count=1;count<=6;count++){
+      if(process.env.TEMPLE_EVIDENCE){
+        const png=await page.evaluate(([gas,count])=>{
+          templeBundleReview(gas,count);
+          const paused=gameState;
+          gameState='playing';
+          window.draw();
+          const image=document.getElementById('gameCanvas').toDataURL('image/png').split(',')[1];
+          gameState=paused;
+          return image;
+        },[gas,count]);
+        await mkdir(process.env.TEMPLE_EVIDENCE,{recursive:true});
+        await writeFile(join(process.env.TEMPLE_EVIDENCE,'bundle-'+gas+'-'+count+'.png'),Buffer.from(png,'base64'));
+      }
+    }
+    await page.reload();
+    await page.locator('#btn-start-gate-go').click({timeout:65000});
+    await wait(page,()=>document.querySelector('.c35-active')&&Boolean(window.templeNormalReview));
+    await normalFall(page);
+    await walk(page,1500);
+    await openResourceQa(page);
+    await fillQa(page,{He:16});
+    await page.locator('[data-qa="res"][data-k="He"]').click();
+    await resumeResourceQa(page);
+    await page.keyboard.press('Digit7');
+    const stop=await record(page,'patch2b-balloon-steering');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().attached&&templeNormalReview().flightCount===16);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(680);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.down('ArrowLeft');
+    await page.waitForTimeout(850);
+    await page.keyboard.up('ArrowLeft');
+    await snap(page,'bundle-16-helium-steering');
+    await page.keyboard.up('KeyZ');
+    await stop();
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Patch 2B leaves both continents’ existing dog treasure and reward paths working',{timeout:80000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    for(const continent of [1,2]){
+      const directory=continent===1?'rpg-continent1-universe':'rpg-dual-continent-test';
+      const page=await browser.newPage({viewport:{width:1280,height:720}});
+      await page.route('**/*',route=>serveCheckout(route,origin));
+      await page.goto(origin+'/'+directory+'/?guest=1&sandbox=1');
+      await page.evaluate(()=>{window.advIntroShouldPlay=()=>false;});
+      await page.locator('#btn-start-gate-go').click({timeout:65000});
+      await page.waitForFunction(()=>!assetGateActive&&!gameStartGateActive);
+      await page.evaluate(continent=>{
+        if(rpgActive)rpgClose('reset');
+        rpgOnAttemptStart();rpgSetMode('first');advIntroChecked=true;
+        currentLevelIndex=getLevelIndexByStageId(continent===1?'2-3':'3-4');
+        loadLevel(currentLevelIndex);
+        bringBalloonDog=true;gameState='playing';elapsedSec=1;lastTime=0;
+        if(continent===1){
+          player.x=currentHiddenTreasure.x-138;
+          player.y=GROUND_Y-player.h;player.onGround=true;
+          cameraX=player.x-380;
+        }else{
+          const chest=chapter3TreasureSpots('3-4')[0];
+          resetDiceRewardAttempt();
+          playerInventory.unlockedRecipes.balloonDice=true;
+          playerInventory.craftedItems.balloonDice=1;
+          player.x=chest.x-player.w/2;
+          player.y=chest.y-player.h/2;
+          cameraX=player.x-380;
+          checkChapter3Treasure();
+        }
+      },continent);
+      if(continent===1){
+        await page.waitForFunction(()=>dogNoseLevel>=1);
+        await snap(page,'c1-dog-discovery');
+        await finishDialogue(page);
+        await page.keyboard.down('ArrowRight');
+        await page.waitForFunction(()=>currentHiddenTreasure?.found);
+        await page.keyboard.up('ArrowRight');
+        await snap(page,'c1-note-found');
+        assert.equal(await page.evaluate(()=>currentRunStats.pendingKeyItems.orangeKingWeaknessNote01.id),'orangeKingWeaknessNote01');
+      }else{
+        await page.waitForFunction(()=>rpgActive?.pages.some(p=>p.text?.includes('是一個寶箱')));
+        await snap(page,'c2-treasure-chest');
+        assert.equal(await page.evaluate(()=>v395Count('balloonDice')),1);
+        const decline=page.getByRole('button',{name:'否',exact:true});
+        for(let i=0;i<10&&!await decline.isVisible();i++){
+          await page.waitForFunction(()=>rpgTypeDone);
+          await page.keyboard.press('Enter');
+        }
+        await decline.click();
+        assert.equal(await page.evaluate(()=>diceRewardAttempt.claims.has(chapter3TreasureSpots('3-4')[0].id)),true);
+        assert.equal(await page.evaluate(()=>v395Count('balloonDice')),1);
+      }
+      await page.close();
+    }
+  }finally{await browser.close();}
+});
