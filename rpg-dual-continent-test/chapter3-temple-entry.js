@@ -22,11 +22,13 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6.1'
         }),
-        Object.assign(document.createElement('script'), {
-          src: 'chapter3-temple.js?v=chapter3-temple-it3-rev6'
-        })
+        ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple'].map(script=>
+          Object.assign(document.createElement('script'), {
+            async:false,src:script+'.js?v=chapter3-temple-it3-rev6.1'
+          }))
+
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
         el.onload = resolve;
@@ -141,7 +143,8 @@
     const distance = run.to-run.from;
     run.progress = Math.min(1,run.progress+(dtMs || 1000/60)/580);
     player.x = run.from+distance*run.progress;
-    const climb = Math.max(0,Math.min(1,(run.progress-.16)/.32));
+    const frontFoot=player.x+player.w*.66;
+    const climb=Math.max(0,Math.min(1,(frontFoot-run.stepStart)/(run.stepEnd-run.stepStart)));
     player.y = run.floor-player.h-17*climb;
     player.vx = run.progress<1 ? 3.8 : 0;
     player.vy = 0;
@@ -180,8 +183,10 @@
     const carriedDog = bringBalloonDog || c34.dev;
     const load = loadTemple().then(() => true, () => false);
     const run = new Promise(resolve => {
-      entranceRun = { from:player.x, to:Math.max(player.x+55, FINISH_X+94),
-        floor:C34_LAY.y(C34_LAY.bank.h), progress:0, resolve };
+      const portal=portalFrame(0);
+      entranceRun = { from:player.x, to:Math.max(player.x+55,FINISH_X+94),
+        floor:portal.ground,stepStart:portal.x+portal.width*.137,
+        stepEnd:portal.x+portal.width*.31,progress:0,resolve };
     });
     advClearHeldInput();
     if (!returningFromTreatment) c34Complete('3-4');

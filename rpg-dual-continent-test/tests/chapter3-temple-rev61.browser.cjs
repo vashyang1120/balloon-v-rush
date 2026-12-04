@@ -1,0 +1,404 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {readFile,mkdir,writeFile}=require('node:fs/promises');
+const {join}=require('node:path');
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const {serveCheckout}=require('./chapter3-static-fixture.cjs');
+
+const origin='http://127.0.0.1:8561';
+const url=origin+'/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-5';
+const probe=`
+window.templeAudioReview=()=>[...templeMusic.values()];
+window.templeNormalReview=()=>({
+  x:p.x,y:p.y,ground:p.ground,scene,mode,gameState,held:Boolean(keys.float),dialogue:rpgActive?.id,stock:{...stock},
+  unlocked:{...unlocked},tankGas:{...tankGas},sizes:structuredClone(sizes),charge,inflating,
+  rounds,attached,flightCount,wellFlying,wellHits:wellHeatSeen.size,
+  travel:wellTravel?.direction, note:templeState().gasNoteRead,
+  trap:templeState().wellOpened,landing:templeState().firstLandingSeen,
+  guide:WELL_BOARD_X, wellBottom:START,wellLeft:HALL_TRAP,wellRight:HALL_EXIT,
+  rightEnd:HALL_END,shop:SHOP,firstWall:WALLS[0].x,
+  song:currentTempleTrack ? [...templeMusic].map(([key,a])=>({
+    key,current:a.currentTime,paused:a.paused,volume:a.volume,ready:a.readyState
+  })) : [],
+});
+`;
+const status=page=>page.evaluate(()=>window.templeNormalReview());
+const wait=(page,expr,arg)=>page.waitForFunction(expr,arg,{timeout:18000});
+async function open(browser,options={}){
+  const page=await browser.newPage(options);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/*',async route=>{
+    if(new URL(route.request().url()).pathname.endsWith('/chapter3-temple.js')){
+      const body=await readFile(require.resolve('../chapter3-temple.js'),'utf8');
+      return route.fulfill({contentType:'application/javascript',
+        body:body.replace('window.startTempleIntegration=begin;',probe+'window.startTempleIntegration=begin;')});
+    }
+    return serveCheckout(route,origin);
+  });
+  await page.goto(url);
+  await page.locator('#btn-start-gate-go').click({timeout:65000});
+  await wait(page,()=>!!window.templeNormalReview&&document.querySelector('.c35-active'));
+  return {page,errors};
+}
+async function snap(page,name){
+  if(!process.env.TEMPLE_EVIDENCE)return;
+  await mkdir(process.env.TEMPLE_EVIDENCE,{recursive:true});
+  await page.screenshot({path:join(process.env.TEMPLE_EVIDENCE,name+'.png')});
+}
+async function record(page,name,audio=false){
+  const directory=process.env.TEMPLE_VIDEO;
+  if(!directory)return async()=>{};
+  const path=join(directory,name);
+  await mkdir(path,{recursive:true});
+  const cdp=await page.context().newCDPSession(page);
+  const frames=[];
+  const writes=[];
+  cdp.on('Page.screencastFrame',frame=>{
+    const file=String(frames.length).padStart(5,'0')+'.jpg';
+    frames.push({file,at:frame.metadata.timestamp});
+    writes.push(writeFile(join(path,file),Buffer.from(frame.data,'base64')));
+    cdp.send('Page.screencastFrameAck',{sessionId:frame.sessionId}).catch(()=>{});
+  });
+  const audioState=audio?await page.evaluate(async()=>{
+    const ctx=new AudioContext();
+    await ctx.resume();
+    const stream=ctx.createMediaStreamDestination();
+    const elements=new Set();
+    let recorder;
+    const tap=()=>{
+      for(const element of templeAudioReview()){
+        if(elements.has(element))continue;
+        elements.add(element);
+        const source=ctx.createMediaElementSource(element);
+        source.connect(stream);
+        source.connect(ctx.destination);
+      }
+    };
+    tap();
+    const interval=setInterval(tap,35);
+    const data=[];
+    recorder=new MediaRecorder(stream.stream,{mimeType:'audio/webm;codecs=opus'});
+    recorder.ondataavailable=event=>data.push(event.data);
+    recorder.start();
+    window.stopTempleAudioReview=()=>new Promise(resolve=>{
+      recorder.onstop=async()=>{
+        clearInterval(interval);
+        const bytes=new Uint8Array(await new Blob(data).arrayBuffer());
+        let binary='';
+        for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+        resolve(btoa(binary));
+      };
+      recorder.stop();
+    });
+    return (performance.timeOrigin+performance.now())/1000;
+  }):null;
+  await cdp.send('Page.startScreencast',{format:'jpeg',quality:67,maxWidth:800,maxHeight:570,everyNthFrame:3});
+  return async()=>{
+    await cdp.send('Page.stopScreencast');
+    await Promise.all(writes);
+    await writeFile(join(path,'frames.json'),JSON.stringify({frames,audioState}));
+    if(audio){
+      const contents=await page.evaluate(()=>stopTempleAudioReview());
+      await writeFile(join(path,'audio.webm'),Buffer.from(contents,'base64'));
+    }
+    await cdp.detach();
+  };
+}
+
+async function finishDialogue(page){
+  for(let i=0;i<48&&await page.evaluate(()=>Boolean(rpgActive));i++){
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(80);
+  }
+  assert.equal(await page.evaluate(()=>rpgActive?.id),undefined);
+}
+async function walk(page,target){
+  for(let i=0;i<12;i++){
+    const from=await status(page);
+    if(Math.abs(target-from.x)<8)return;
+    const right=target>from.x,key=right?'ArrowRight':'ArrowLeft';
+    await page.keyboard.down(key);
+    try {
+      await wait(page,({target,right})=>{
+        const pos=templeNormalReview().x;
+        return (right?pos>=target-3:pos<=target+3)||Boolean(rpgActive);
+      },{target,right});
+    }catch(error){throw new Error('Walking to '+target+' stopped at '+JSON.stringify(await status(page)),{cause:error});}
+    finally{await page.keyboard.up(key);}
+    if(await page.evaluate(()=>Boolean(rpgActive)))await finishDialogue(page);
+  }
+  assert.fail('Walking did not reach '+target);
+}
+async function normalFall(page,recording=false){
+  if(recording)await walk(page,(await status(page)).wellLeft-72);
+  const stop=recording?await record(page,'02-walk-and-drop'):async()=>{};
+  await page.keyboard.down('ArrowRight');
+  await wait(page,()=>rpgActive?.id==='c35:trap');
+  await page.keyboard.up('ArrowRight');
+  const falling=await status(page);
+  assert.equal(falling.ground,false);
+  assert.ok(falling.y>470&&falling.trap);
+  await snap(page,'02-first-trap');
+  await finishDialogue(page);
+  await wait(page,()=>templeNormalReview().travel===1);
+  await snap(page,'03-well-descent');
+  await wait(page,()=>rpgActive?.id==='c35:landing');
+  await snap(page,'04-well-hurt');
+  await finishDialogue(page);
+  await stop();
+}
+async function nextPage(page){
+  await page.keyboard.press('Enter');await page.keyboard.press('Enter');
+}
+async function track(page,key){
+  await wait(page,key=>{
+    const songs=templeNormalReview().song;
+    return songs.some(a=>a.key===key&&!a.paused&&a.ready>=2&&a.current>0)&&songs.filter(a=>!a.paused).length===1;
+  },key);
+}
+
+test('Normal rightward jump crosses the dry hay gap on the surface', {timeout:50000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    const start=await status(page);
+    await walk(page,start.wellLeft-20);
+    const stop=await record(page,'01-jump-across');
+    await page.keyboard.down('ArrowRight');
+    await page.keyboard.press('Space');
+    await wait(page,()=>templeNormalReview().x>templeNormalReview().wellRight+24);
+    await page.keyboard.up('ArrowRight');
+    await wait(page,()=>templeNormalReview().ground);
+    const right=await status(page);
+    assert.equal(right.scene,'hall');
+    assert.equal(Boolean(right.trap),false);
+    assert.equal(Boolean(right.landing),false);
+    await snap(page,'01-jump-right-bank');
+    await walk(page,right.rightEnd-72);
+    await stop();
+    assert.equal(await page.evaluate(()=>rpgActive),null);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Normal note, four-page plan and vendor audio work without QA travel', {timeout:120000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1024,height:768},hasTouch:true});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page,true);
+    const entry=await status(page);
+    assert.deepEqual(entry.unlocked,{H:false,He:false});
+    await walk(page,entry.guide);
+    await page.keyboard.press('KeyE');
+    const board=page.locator('#c35-flight-guide');
+    await board.waitFor();
+    for(let i=1;i<=3;i++){
+      await snap(page,'05-guide-'+i);
+      if(i===3)assert.doesNotMatch(await board.innerText(),/17/);
+      await board.getByRole('button',{name:'下一頁'}).click();
+    }
+    await board.getByRole('textbox').fill('23');
+    await board.getByRole('button',{name:'計算機',exact:true}).click();
+    for(const key of ['1','5','0','÷','1','0','='])await board.locator('[data-key="'+key+'"]').click();
+    assert.equal(await board.locator('[data-answer]').innerText(),'＝ 15');
+    await snap(page,'06-calculator');
+    await board.getByRole('button',{name:'返回告示牌'}).click();
+    assert.equal(await board.getByRole('textbox').inputValue(),'23');
+    await snap(page,'07-flight-plan');
+    await board.getByRole('button',{name:'計算機',exact:true}).click();
+    assert.equal(await board.locator('[data-expression]').innerText(),'150÷10');
+    assert.equal(await board.locator('[data-answer]').innerText(),'＝ 15');
+    await board.getByRole('button',{name:'關閉'}).click();
+    await wait(page,()=>templeNormalReview().mode==='play');
+    assert.deepEqual((await status(page)).stock,{H:0,He:0,U:0});
+    await walk(page,1630);
+    assert.equal((await status(page)).unlocked.H,true);
+    await page.keyboard.press('KeyE');
+    await wait(page,()=>rpgActive?.id==='c35-gas-note'&&document.querySelector('.rpg-showcase-img')?.naturalWidth===1448);
+    await snap(page,'08-world-note');
+    await page.getByRole('button',{name:'看完了'}).click();
+    assert.equal((await status(page)).note,true);
+    await page.keyboard.press('KeyE');
+    await wait(page,()=>rpgActive?.id==='c35-gas-note');
+    await page.getByRole('button',{name:'看完了'}).click();
+    await track(page,'under');
+    await walk(page,1940);
+    const stop=await record(page,'03-vendor-music',true);
+    await page.keyboard.down('ArrowRight');
+    await wait(page,()=>rpgActive?.id==='c35:vendor-first');
+    await page.keyboard.up('ArrowRight');
+    await track(page,'merchant');
+    await snap(page,'09-vendor-normal');
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(1100);
+    for(let i=0;i<8&&await page.evaluate(()=>rpgPageIdx<3);i++)await nextPage(page);
+    await wait(page,()=>rpgActive?.pages[rpgPageIdx]?.face==='c35MerchantHolding');
+    await snap(page,'10-vendor-holding');
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(900);
+    const before=(await status(page)).song.find(a=>a.key==='merchant').current;
+    await finishDialogue(page);
+    await page.locator('#c35-shop').waitFor();
+    assert.ok((await status(page)).song.find(a=>a.key==='merchant').current>=before);
+    await track(page,'merchant');
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(950);
+    await page.getByRole('button',{name:/返回探索/}).click();
+    await track(page,'under');
+    await page.keyboard.press('KeyE');
+    await wait(page,()=>rpgActive?.id==='c35:vendor-return');
+    await track(page,'merchant');
+    await finishDialogue(page);
+    await track(page,'merchant');
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(950);
+    await page.getByRole('button',{name:/返回探索/}).click();
+    await track(page,'under');
+    if(process.env.TEMPLE_VIDEO)await page.waitForTimeout(750);
+    await stop();
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Charge the helium from the normal shop and fly out after both torch losses', {timeout:215000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    const entry=await status(page);
+    await walk(page,108);
+    assert.equal((await status(page)).unlocked.He,true);
+    await walk(page,1973);
+    await page.locator('#c35-shop').waitFor();
+    const refill=page.getByRole('button',{name:'領取本關練習補給'});
+    if(await refill.isVisible())await refill.click();
+    assert.ok((await status(page)).rounds>=17);
+    await page.getByRole('button',{name:/返回探索/}).click();
+    await page.keyboard.press('Digit5');
+    await walk(page,entry.wellBottom);
+    for(let i=0;i<17;i++){
+      await page.keyboard.down('KeyZ');
+      await page.evaluate(()=>new Promise(resolve=>{
+        function waitForStandard(){
+          const state=templeNormalReview();
+          if(!state.inflating||state.charge<34){requestAnimationFrame(waitForStandard);return;}
+          // Use the same key-release handler at the standard tick without a round trip through CDP.
+          window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyZ',key:'z'}));
+          resolve();
+        }
+        requestAnimationFrame(waitForStandard);
+      }));
+      await page.keyboard.up('KeyZ');
+      try {await wait(page,n=>templeNormalReview().stock.He===n,i+1);}
+      catch(error){throw new Error('Balloon '+(i+1)+' '+JSON.stringify(await status(page)),{cause:error});}
+    }
+    const ready=await status(page);
+    assert.deepEqual(ready.sizes.He,Array(17).fill(1));
+    await page.keyboard.press('Digit7');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().wellFlying&&templeNormalReview().wellHits===1);
+    const firstTorch=await status(page);
+    assert.equal(firstTorch.stock.He,16);
+    try{
+      await wait(page,()=>templeNormalReview().wellHits===2);
+    }catch(error){
+      await snap(page,'12b-well-failure');
+      throw new Error('Well after first torch '+JSON.stringify(await status(page)),{cause:error});
+    }
+    assert.equal((await status(page)).stock.He,15);
+    await wait(page,()=>templeNormalReview().travel===-1);
+    await wait(page,()=>rpgActive?.id==='c35:returned');
+    await snap(page,'14-well-ascent');
+    await page.keyboard.up('KeyZ');
+    await finishDialogue(page);
+    assert.equal((await status(page)).scene,'hall');
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Buy 40 foil balloons, meet real well heat, and return with the same cylinders', {timeout:150000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:844,height:390},hasTouch:true,isMobile:true});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    const entry=await status(page);
+    await walk(page,108);
+    assert.equal((await status(page)).unlocked.He,true);
+    await walk(page,1973);
+    const shop=page.locator('#c35-shop');
+    await shop.waitFor();
+    const refill=page.getByRole('button',{name:'領取本關練習補給'});
+    if(await refill.isVisible())await refill.click();
+    for(let i=0;i<3;i++)await shop.locator('[data-h2-act="qty"][data-key="0"][data-d="1"]').tap();
+    await shop.locator('[data-key="0"]:not([data-h2-act="qty"])').tap();
+    assert.equal((await status(page)).stock.U,40);
+    await shop.getByRole('button',{name:/返回探索/}).tap();
+    await page.keyboard.press('Digit4');
+    await walk(page,entry.wellBottom);
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().inflating&&templeNormalReview().charge>=33.65);
+    await page.keyboard.up('KeyZ');
+    await wait(page,()=>templeNormalReview().stock.H===1);
+    const cylinders=await status(page);
+    assert.deepEqual(cylinders.unlocked,{H:true,He:true});
+    await page.keyboard.press('Digit8');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().flightCount===40&&templeNormalReview().attached);
+    await snap(page,'15-six-visible-40-in-use');
+    await page.locator('#c35-medical').waitFor();
+    await page.keyboard.up('KeyZ');
+    await snap(page,'16-accident-countdown');
+    assert.equal(await page.evaluate(()=>c2Flow().temple.accidents.U),1);
+    assert.deepEqual((await status(page)).tankGas,cylinders.tankGas);
+    try{
+      await page.waitForFunction(()=>document.querySelector('#c35-medical').dataset.phase==='portal',null,{timeout:24000});
+      await snap(page,'16b-recovery-complete');
+      await page.getByRole('button',{name:'回到神殿入口'}).click({timeout:5000});
+    }catch(error){
+      await snap(page,'16c-recovery-failure');
+      throw new Error(JSON.stringify(await page.evaluate(()=>({
+        phase:document.querySelector('#c35-medical').dataset.phase,
+        display:getComputedStyle(document.querySelector('#c35-medical .recovery-actions')).display,
+        state:c2Flow().temple.recovery,now:Date.now()
+      }))),{cause:error});
+    }
+    await wait(page,()=>advCurrentStageId()==='3-4'&&gameState==='playing'||Boolean(rpgActive));
+    await finishDialogue(page);
+    const stopPortal=await record(page,'04-portal-reentry');
+    await page.keyboard.down('ArrowRight');
+    await wait(page,()=>document.querySelector('.c35-active')&&templeNormalReview().scene==='hall');
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.down('ArrowRight');
+    await stopPortal();
+    await wait(page,()=>templeNormalReview().travel===1);
+    await page.keyboard.up('ArrowRight');
+    await wait(page,()=>templeNormalReview().scene==='under'&&!templeNormalReview().travel);
+    assert.equal(await page.evaluate(()=>rpgActive),null);
+    await page.keyboard.down('ArrowRight');
+    try{await wait(page,()=>rpgActive?.id==='c35:vendor-incident');}
+    catch(error){
+      await snap(page,'17b-incident-failure');
+      throw new Error('Vendor approach '+JSON.stringify(await status(page)),{cause:error});
+    }finally{await page.keyboard.up('ArrowRight');}
+    await track(page,'merchant');
+    for(let i=0;i<2;i++){
+      await wait(page,()=>rpgTypeDone);
+      await page.locator('#rpg-overlay .rpg-next').click({force:true});
+    }
+    await wait(page,()=>rpgActive?.pages[rpgPageIdx]?.face==='c35MerchantDisguised');
+    await snap(page,'17-accident-vendor');
+    await finishDialogue(page);
+    await shop.waitFor();
+    assert.equal(await shop.getByText('空飄氣球',{exact:true}).count(),0);
+    assert.deepEqual((await status(page)).tankGas,cylinders.tankGas);
+    await page.reload();
+    await page.locator('#btn-start-gate-go').click({timeout:65000});
+    await wait(page,()=>document.querySelector('.c35-active')&&Boolean(window.templeNormalReview));
+    const saved=await status(page);
+    assert.deepEqual(saved.unlocked,cylinders.unlocked);
+    assert.deepEqual(saved.tankGas,cylinders.tankGas);
+    assert.ok(saved.landing);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});

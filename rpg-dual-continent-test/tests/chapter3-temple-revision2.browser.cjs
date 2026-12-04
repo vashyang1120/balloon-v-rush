@@ -94,7 +94,7 @@ test('fresh bag walks into the well, discovers hydrogen, and reaches the vendor'
     await page.waitForFunction(()=>c2EventSeen('c35-charge-tutorial'),undefined,{timeout:3500});
     await page.keyboard.down('ArrowRight');
     await scene('c35:vendor-first',[
-      'c35Merchant','c35MerchantConcerned','balloonv_confused','c35Merchant','c35Merchant','balloonv_happy','c35Merchant','c35Merchant'
+      'c35Merchant','c35MerchantConcerned','balloonv_confused','c35MerchantHolding','c35Merchant','balloonv_happy','c35Merchant','c35Merchant'
     ]);
     await page.keyboard.up('ArrowRight');
     await finish('c35:vendor-first');

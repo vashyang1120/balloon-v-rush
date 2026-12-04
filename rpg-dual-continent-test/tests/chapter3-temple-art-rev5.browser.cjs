@@ -28,7 +28,7 @@ window.templeArtReview = {
   },
   nearVendor(){return Math.abs(p.x-SHOP)<100;},
   renderedMerchant() {
-    const variants=['merchant','merchantNormal','merchantDisguised'];
+    const variants=['merchant','merchantPortrait','disguisedPortrait'];
     const drawImage=g.drawImage;
     const rendered=[];
     g.drawImage=function(image,...args){
@@ -49,7 +49,7 @@ async function snap(page, name) {
   await page.screenshot({ path:join(evidence,name+'.png'),animations:'disabled' });
 }
 
-test('The temple uses separate merchant art in world and RPG, with terrain review shots', { timeout:85000 }, async () => {
+test('The temple uses the same official merchant in world and RPG, with terrain review shots', { timeout:85000 }, async () => {
   const browser=await chromium.launch({args:['--no-sandbox']});
   try {
     const page=await browser.newPage({viewport:{width:1280,height:720}});
@@ -64,10 +64,10 @@ test('The temple uses separate merchant art in world and RPG, with terrain revie
         assert.ok(body.includes(entry));
         return route.fulfill({contentType:'application/javascript',body:body.replace(entry,probe+entry)});
       }
-      if(/\/temple_merchant_(?:normal|disguised_v2)\.png$/.test(path)){
+      if(/\/temple_merchant_rpg_(?:normal_v2|disguised_v1)\.webp$/.test(path)){
         const count=(attempts.get(path)||0)+1;
         attempts.set(path,count);
-        if(count===1&&path.endsWith('_disguised_v2.png'))return route.fulfill({status:503});
+        if(count===1&&path.endsWith('_disguised_v1.webp'))return route.fulfill({status:503});
       }
       return serveCheckout(route,origin);
     });
@@ -88,8 +88,8 @@ test('The temple uses separate merchant art in world and RPG, with terrain revie
       await snap(page,name);
     }
     for(const [afterAccident,kind,key,face,w,h] of [
-      [false,'vendor-first','merchantNormal','c35Merchant',816,1020],
-      [true,'vendor-return','merchantDisguised','c35MerchantDisguised',816,1020]
+      [false,'vendor-first','merchantPortrait','c35Merchant',816,1020],
+      [true,'vendor-return','disguisedPortrait','c35MerchantDisguised',816,1020]
     ]){
       await page.evaluate(afterAccident=>templeArtReview.approach(afterAccident),afterAccident);
       if(afterAccident)await snap(page,'08-disguised-stall');
