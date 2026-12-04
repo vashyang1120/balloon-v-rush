@@ -27,9 +27,9 @@ window.createTempleFlightGuide=function(wrapper,wellHeat,closeGuide){
     ['氣球怎麼讓小V浮起來？','<div class="c35-guide-figures">'+gas('He','遊戲氦氣球','× 1')+
       '<b>≈</b>'+gas('He','現實氦氣球','× '+model.equivalent.toLocaleString('zh-TW'))+'</div>'+
       '<div class="c35-guide-summary">'+icon('hero','小V抓住氣球浮空')+
-      '<p>遊戲簡化模型：1 顆遊戲氣球就能浮空。顆數越多，浮空越久。</p></div>'],
+      '<p>遊戲簡化設定：標準氫氣球 '+model.count('H',model.minimum)+' 顆、氦氣球 '+model.count('He',model.minimum)+' 顆、金色星形 '+model.count('U',model.minimum)+' 顆可起飛。</p></div>'],
     ['古井有多高？','<div class="c35-guide-route">'+shaft+'<strong>地面 ↑</strong><i aria-hidden="true"></i>'+
-      '<strong>井底</strong></div><div class="c35-guide-baseline"><p>井道無障礙時，飛到地面的基準</p>'+
+      '<strong>井底</strong></div><div class="c35-guide-baseline"><p>井道無障礙時，飛到地面需要：</p>'+
       '<div class="c35-guide-figures">'+gas('H','氫 ㄑㄧㄥ',model.count('H',model.well)+' 顆')+
       gas('He','氦 ㄏㄞˋ',model.count('He',model.well)+' 顆')+'</div></div></div>'],
     ['你要準備幾顆氣球？',shaft+'<strong>地面 ↑</strong>'+heatRows+'</div>'+

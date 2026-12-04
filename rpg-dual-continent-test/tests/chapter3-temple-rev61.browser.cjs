@@ -10,6 +10,22 @@ const origin='http://127.0.0.1:'+(process.env.TEMPLE_PORT||8561);
 const url=origin+'/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-5';
 const probe=`
 window.templeAudioReview=()=>[...templeMusic.values()];
+window.templeSeedLift=(gas,values)=>{
+  moveToSafe(1420);
+  sizes[gas]=values;
+  stock[gas]=values.length;
+  selectedCount[gas]=values.length;
+};
+window.templeAccidentReview=()=>({
+  shot:accidentShot&&structuredClone(accidentShot),
+  recovery:templeState().recovery,accidents:templeState().accidents,
+  phase:medical.dataset.phase, vendorIncident,
+  source:recoveryArt.getAttribute('src'),
+  soundAt:SFX.lastPlay.c35Explosion,
+  art:Object.fromEntries(Object.keys(accidentModel.files).map(key=>[
+    key,[img[key]?.naturalWidth,img[key]?.naturalHeight]
+  ]))
+});
 window.templeWallReview=(index,gas,count,offset=50)=>{
   moveToSafe(index===null?START:WALLS[index].x-offset);
   cam=p.x-520;
@@ -78,9 +94,10 @@ async function record(page,name,audio=false){
     cdp.send('Page.screencastFrameAck',{sessionId:frame.sessionId}).catch(()=>{});
   });
   const audioState=audio?await page.evaluate(async()=>{
-    const ctx=new AudioContext();
+    const ctx=SFX.ctx||new AudioContext();
     await ctx.resume();
     const stream=ctx.createMediaStreamDestination();
+    SFX.master?.connect(stream);
     const elements=new Set();
     let recorder;
     const tap=()=>{
@@ -101,6 +118,7 @@ async function record(page,name,audio=false){
     window.stopTempleAudioReview=()=>new Promise(resolve=>{
       recorder.onstop=async()=>{
         clearInterval(interval);
+        try{SFX.master?.disconnect(stream);}catch{}
         const bytes=new Uint8Array(await new Blob(data).arrayBuffer());
         let binary='';
         for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
@@ -893,25 +911,143 @@ test('Patch 2C releases in orange and pops on entering red during ordinary infla
 });
 
 
-test('Patch 2C real hydrogen contact triggers the well accident and preserves the torch rules',{timeout:85000},async()=>{
+test('Patch 2D normal hydrogen fire records the complete accident and safe return',{timeout:175000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    const entry=await status(page);
+    await walk(page,108);
+    await walk(page,entry.shop-105);
+    const refill=page.getByRole('button',{name:'領取本關練習補給'});
+    if(await refill.isVisible())await refill.click();
+    assert.ok((await status(page)).rounds>=10);
+    await page.getByRole('button',{name:/返回探索/}).click();
+    assert.equal((await status(page)).unlocked.H,true);
+    await page.keyboard.press('Digit4');
+    await walk(page,entry.wellBottom);
+    for(let i=0;i<10;i++){
+      await page.keyboard.down('KeyZ');
+      await page.waitForFunction(()=>{
+        const state=templeNormalReview();
+        if(!state.inflating||state.charge<34)return false;
+        window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyZ',key:'z'}));
+        return true;
+      },null,{timeout:6500});
+      await page.keyboard.up('KeyZ');
+      await wait(page,n=>templeNormalReview().stock.H===n,i+1);
+    }
+    assert.deepEqual((await status(page)).sizes.H,Array(10).fill(1));
+    const art=await page.evaluate(()=>templeAccidentReview().art);
+    assert.deepEqual(art.accidentSheet,[2048,1024]);
+    for(const tag of ['accidentFlash','accidentWave','accidentSparks'])assert.deepEqual(art[tag],[512,512]);
+    for(const tag of Object.keys(art).filter(key=>key.startsWith('ambulance')))assert.deepEqual(art[tag],[1536,1024]);
+    assert.deepEqual(art.transportArt,[1920,1080]);
+    assert.deepEqual(art.recoveryArt,[1920,1080]);
+    const stop=await record(page,'patch2d-full-hydrogen-accident',true);
+    await page.keyboard.press('Digit6');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().wellFlying);
+    await wait(page,()=>templeAccidentReview().phase==='blast');
+    const first=await page.evaluate(()=>templeAccidentReview());
+    assert.equal(first.accidents.H,1);
+    assert.ok(first.soundAt>0);
+    assert.notEqual(first.shot.contact.x,entry.wellBottom);
+    assert.equal(first.recovery.reason,'H');
+    assert.equal((await status(page)).stock.H,0);
+    await page.keyboard.up('KeyZ');
+    await page.keyboard.press('Escape');
+    assert.equal((await status(page)).mode,'recovery');
+    for(const phase of ['hurt','arrival','loading','departure','transport','room']){
+      await wait(page,phase=>templeAccidentReview().phase===phase,phase);
+      if(phase==='loading')await wait(page,()=>templeAccidentReview().shot.step.progress>.32);
+      if(['loading','transport','room'].includes(phase))await snap(page,'patch2d-'+phase);
+    }
+    assert.ok((await page.locator('.recovery-art').evaluate(i=>i.naturalWidth))===1920);
+    await track(page,'recovery');
+    const safe=await page.locator('#c35-medical .recovery-caption').evaluate(el=>{
+      const art=el.parentElement.getBoundingClientRect();
+      const r=el.getBoundingClientRect();
+      return [(r.x-art.x)/art.width,(r.y-art.y)/art.height,r.width/art.width,r.height/art.height];
+    });
+    assert.ok(safe.every((v,i)=>Math.abs(v-[420/1920,950/1080,1080/1920,90/1080][i])<.006),JSON.stringify(safe));
+    await wait(page,()=>templeAccidentReview().phase==='portal');
+    assert.equal((await status(page)).hp,3);
+    await page.getByRole('button',{name:'回到神殿入口'}).click();
+    await wait(page,()=>advCurrentStageId()==='3-4'&&gameState==='playing'||Boolean(rpgActive));
+    await finishDialogue(page);
+    await stop();
+    assert.equal(await page.evaluate(()=>c2Flow().temple.accidents.H),1);
+    assert.equal(await page.evaluate(()=>c2Flow().temple.recovery),undefined);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Patch 2D common lift minimum works for standard and partly filled balloons',{timeout:75000},async()=>{
   const browser=await chromium.launch();
   try{
     const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
     await page.evaluate(()=>rpgSetMode('off'));
     await normalFall(page);
     await wait(page,()=>templeNormalReview().readyToSwitch);
-    // Use an exact ten-balloon bundle to isolate the well entrance threshold.
+    for(const [gas,slot,values,flies] of [
+      ['H','Digit6',[1,1],false],['H','Digit6',[1,1,1],true],
+      ['He','Digit7',[1,1,1],false],['He','Digit7',[1,1,1,1],true],
+      ['U','Digit8',[1,1],false],['U','Digit8',[1,1,1],true],
+      ['He','Digit7',[.84,.84,.84,.84],false],['He','Digit7',[1.25,1.25,.9],true],
+      ['H','Digit6',[1.4,1.4],false],['H','Digit6',[1.42,1.42],true]
+    ]){
+      await page.evaluate(({gas,values})=>templeSeedLift(gas,values),{gas,values});
+      await page.keyboard.press(slot);
+      await page.keyboard.down('KeyZ');
+      if(flies)await wait(page,()=>templeNormalReview().attached&&templeNormalReview().y<465);
+      else {
+        await page.waitForTimeout(220);
+        assert.equal((await status(page)).attached,false);
+      }
+      await page.keyboard.up('KeyZ');
+      await wait(page,()=>!templeNormalReview().attached);
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Patch 2D reloading during treatment retains the accident and does not replay the blast',{timeout:85000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    await wait(page,()=>templeNormalReview().readyToSwitch);
     await page.evaluate(()=>templeWallReview(null,'H',10));
     await page.keyboard.press('Digit6');
     await page.keyboard.down('KeyZ');
-    await wait(page,()=>templeNormalReview().wellFlying);
-    await wait(page,()=>templeNormalReview().mode==='recovery');
+    await wait(page,()=>templeAccidentReview().phase==='blast');
+    const before=await page.evaluate(()=>templeAccidentReview());
     await page.keyboard.up('KeyZ');
-    const result=await status(page);
-    assert.equal(result.wellHits,1);
-    assert.ok(result.stock.H<9);
-    assert.equal(result.travel,undefined);
-    await snap(page,'well-hydrogen-accident');
+    // Backgrounding suspends the presentation clock while the original recovery deadline is kept.
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(320);
+    assert.equal(await page.evaluate(()=>templeAccidentReview().phase),'blast');
+    await page.evaluate(()=>{
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await wait(page,()=>templeAccidentReview().phase==='room');
+    await page.reload();
+    await page.locator('#btn-start-gate-go').click({timeout:65000});
+    await wait(page,()=>window.templeAccidentReview&&['room','portal'].includes(templeAccidentReview().phase));
+    const after=await page.evaluate(()=>templeAccidentReview());
+    assert.equal(after.recovery.until,before.recovery.until);
+    assert.equal(after.accidents.H,1);
+    assert.equal(after.shot,undefined);
+    assert.equal((await status(page)).stock.H,0);
+    await wait(page,()=>templeAccidentReview().phase==='portal');
+    assert.equal((await status(page)).hp,3);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

@@ -176,7 +176,7 @@ test('Temple gas tutorial, touch shop, heat and reload-safe medical recovery', {
     await boot();
     assert.equal((await state()).state.recovery.until, until);
     assert.equal(await page.evaluate(() => templeQA.stageCoinAfterReset()), 22);
-    await page.locator('#c35-medical[data-phase="dark"]').waitFor();
+    await page.locator('#c35-medical[data-phase="room"]').waitFor();
     await snap(page, 'mobile-medical-dark');
     assert.equal(await page.getByRole('button', { name: '回到神殿入口' }).isVisible(), false);
     await page.locator('#c35-medical[data-phase="portal"]').waitFor();

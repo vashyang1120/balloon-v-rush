@@ -21,6 +21,7 @@ const guide=window.createTempleFlightGuide(wrapper,WELL_HEAT,()=>{
 const qaDebug=new URLSearchParams(location.search).get('templedebug')==='1'&&advDevMode();
 const templeState = () => c2Flow().temple ??= {};
 const RECOVERY_MS=13500;
+const accidentModel=window.c35Accident;
 const media=window.c35TempleMedia||{};
 const templeTracks={
   hall:media.bgm||'chapter3-temple-assets/bgm_temple_ruins.mp3',
@@ -56,7 +57,7 @@ function syncFallScream(playing){
 function syncTempleMusic(){
   let track;
   if(active&&!document.hidden&&SFX.enabled!==false){
-    if(mode==='recovery'&&!medical.hidden)track='recovery';
+    if(mode==='recovery'&&!medical.hidden&&['room','portal'].includes(medical.dataset.phase))track='recovery';
     else if(gameState==='playing'||(rpgIsActive()&&mode.startsWith('vendor-'))){
       track=mode==='shop'||mode.startsWith('vendor-')?'merchant':scene;
     }
@@ -78,20 +79,48 @@ function syncTempleMusic(){
   }
 }
 document.addEventListener('visibilitychange',syncTempleMusic);
-let recoveryTimer, freeRounds=0;
+let recoveryTimer, recoveryFrame, accidentShot, freeRounds=0;
 const collectedCoins = new Map();
 const medical=document.createElement('section');
 medical.id='c35-medical';
 medical.hidden=true;
 medical.setAttribute('aria-label','神殿療養');
-medical.innerHTML='<div class="recovery-illustration" aria-hidden="true">✚</div><h2 tabindex="-1"></h2><p role="status"></p><div class="recovery-actions" hidden><button type="button">回到神殿入口</button><button type="button">回小V之家補給</button></div>';
+medical.innerHTML='<div class="recovery-frame"><img class="recovery-art" alt="">'+
+  '<div class="recovery-caption"><h2 tabindex="-1"></h2><p role="status"></p>'+
+  '<div class="recovery-actions" hidden><button type="button">回到神殿入口</button>'+
+  '<button type="button">回小V之家補給</button></div></div></div>';
 wrapper.append(medical);
 const recoveryActions=medical.querySelector('.recovery-actions');
 const recoveryHeading=medical.querySelector('h2');
 const recoveryStatus=medical.querySelector('p');
-
+const recoveryArt=medical.querySelector('.recovery-art');
+// The approved siren can be supplied through the temple media manifest when delivered.
+const ambulanceSiren=media.ambulanceSiren?new Audio(media.ambulanceSiren):null;
+if(ambulanceSiren){ambulanceSiren.loop=true;ambulanceSiren.volume=.48;}
+let sirenPending=false;
+function syncAmbulanceSound(){
+  if(!ambulanceSiren)return;
+  const phase=accidentShot?.step.name;
+  const audible=!document.hidden&&SFX.enabled!==false&&
+    (phase==='arrival'||phase==='loading'||phase==='departure');
+  if(!audible){
+    ambulanceSiren.pause();
+    if(!phase||phase==='transport'||phase==='room')ambulanceSiren.currentTime=0;
+  }else if(ambulanceSiren.paused&&!sirenPending){
+    sirenPending=true;
+    ambulanceSiren.play().then(()=>{
+      sirenPending=false;
+      if(document.hidden||!['arrival','loading','departure'].includes(accidentShot?.step.name)){
+        ambulanceSiren.pause();
+      }
+    },()=>{sirenPending=false;});
+  }
+}
 function dismissRecovery(){
   clearInterval(recoveryTimer);
+  cancelAnimationFrame(recoveryFrame);
+  accidentShot=null;
+  syncAmbulanceSound();
   medical.hidden=true;
   wrapper.classList.remove('c35-recovering');
 }
@@ -99,23 +128,49 @@ function renderRecovery(){
   const entry=templeState().recovery;
   if(!entry)return;
   const remaining=Math.max(0,entry.until-Date.now());
-  const phase=!remaining?'portal':remaining>RECOVERY_MS-850?'blast':remaining>4500?'room':'dark';
-  medical.dataset.phase=phase;
-  const artwork=phase==='room'?media.medicalRoom:phase==='blast'?media.explosionVisual:phase==='portal'?media.portal:undefined;
-  medical.style.backgroundImage=artwork?'url("'+artwork+'")':'';
-  medical.style.backgroundSize=artwork?'cover':'';
-  medical.style.backgroundPosition=artwork?'center':'';
-  medical.querySelector('.recovery-illustration').style.opacity=artwork?'0':'';
-  recoveryHeading.textContent={blast:'空飄氣球燃燒爆炸',room:media.medicalRoom?'小V正在醫療室療養':'小V正在療養（暫用畫面）',dark:'療養中',portal:'風之峽谷 · 神殿入口'}[phase];
-  recoveryStatus.textContent=remaining?'請等小V休息一下 · '+Math.ceil(remaining/1000)+' 秒':'體力已恢復。回到風之峽谷的神殿入口，或回小V之家補給。';
-  recoveryActions.hidden=Boolean(remaining);
-  if(!remaining){
+  const shotPhase=accidentShot?.step.name;
+  const phase=shotPhase&&shotPhase!=='room'?shotPhase:remaining?'room':'portal';
+  const world=['blast','hurt','arrival','loading','departure'].includes(phase);
+  if(medical.dataset.phase!==phase){
+    medical.dataset.phase=phase;
+    medical.classList.toggle('recovery-world',world);
+    const art=phase==='transport'?img.transportArt:phase==='room'?img.recoveryArt:null;
+    if(assetReady(art)){
+      recoveryArt.src=art.src;
+      recoveryArt.alt=phase==='transport'?'小V與氣球小狗乘救護車送醫':'包紮後的小V在氣球小狗陪伴下療養';
+      recoveryArt.hidden=false;
+    }else recoveryArt.hidden=true;
+    recoveryHeading.textContent=phase==='portal'?'風之峽谷 · 神殿入口':
+      phase==='transport'?'送醫途中':phase==='room'?'小V正在醫療室療養':'';
+    syncAmbulanceSound();
+    syncTempleMusic();
+  }
+  recoveryStatus.textContent=phase==='portal'?'體力已恢復。回到神殿入口，或回小V之家補給。':
+    phase==='room'?'小V休息中 · '+Math.ceil(remaining/1000)+' 秒':'';
+  recoveryActions.hidden=phase!=='portal';
+  if(phase==='portal'){
     player.hp=player.maxHp;
     clearInterval(recoveryTimer);
+    recoveryHeading.focus();
   }
 }
-function showRecovery(){
+function animateAccident(now){
+  if(!accidentShot||medical.hidden)return;
+  const shot=accidentShot;
+  if(!document.hidden&&shot.last!==undefined)shot.elapsed+=Math.min(80,now-shot.last);
+  shot.last=now;
+  const next=accidentModel.stage(shot.elapsed);
+  if(next.name!==shot.step.name){
+    if(next.name==='hurt')sound('player_hurt');
+    shot.step=next;
+    renderRecovery();
+  }else shot.step=next;
+  if(next.name!=='room')recoveryFrame=requestAnimationFrame(animateAccident);
+}
+function showRecovery(shot){
   clearInterval(recoveryTimer);
+  cancelAnimationFrame(recoveryFrame);
+  accidentShot=shot;
   gameState='failed';
   mode='recovery';
   hideResultButtons();
@@ -124,9 +179,10 @@ function showRecovery(){
   if(typeof window.hidePauseBtn==='function')window.hidePauseBtn();
   wrapper.classList.add('c35-recovering');
   medical.hidden=false;
+  delete medical.dataset.phase;
   renderRecovery();
-  recoveryHeading.focus();
-  if(recoveryActions.hidden)recoveryTimer=setInterval(renderRecovery,160);
+  if(shot)recoveryFrame=requestAnimationFrame(animateAccident);
+  if(recoveryActions.hidden)recoveryTimer=setInterval(renderRecovery,120);
 }
 function retryDialogue(reason, mixed){
   const pages=mixed?[
@@ -142,7 +198,7 @@ function retryDialogue(reason, mixed){
 }
 function proceedAfterRecovery(toHome){
   const data=templeState(), recovery=data.recovery;
-  if(!recovery||Date.now()<recovery.until)return;
+  if(!recovery||Date.now()<recovery.until||(!medical.hidden&&recoveryActions.hidden))return;
   player.hp=player.maxHp;
   if(toHome){
     data.recovery={...recovery,atHome:true};
@@ -168,7 +224,11 @@ addEventListener('keydown',event=>{
   if(event.altKey||event.ctrlKey||event.metaKey)return;
   event.preventDefault();event.stopImmediatePropagation();
 },true);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!medical.hidden)renderRecovery()});
+document.addEventListener('visibilitychange',()=>{
+  if(accidentShot)accidentShot.last=undefined;
+  syncAmbulanceSound();
+  if(!document.hidden&&!medical.hidden)renderRecovery();
+});
 let swordVisual=0,hammerVisual=0;
 let previousStage=-1;
 let previousCombatSlot;
@@ -223,6 +283,7 @@ for(const [key,src] of Object.entries(ASSETS)){
   image.src=src;
 }
 const officialArt={
+  ...accidentModel.files,
   mysteryBalloon:'item_mystery_floating_balloon.png',
   wallTorch:'temple_wall_torch.png',
   torchFlame:'temple_torch_flame_sheet.png',
@@ -256,12 +317,12 @@ const officialArt={
 // These images are also assigned to DOM <img> elements after decoding.
 const templeDomArt=new Set([
   'mysteryBalloon','hydrogenBalloon','heliumBalloon',
-  'merchantPortrait','concernedPortrait','disguisedPortrait','hurtPortrait','gasNoteArt'
+  'merchantPortrait','concernedPortrait','disguisedPortrait','hurtPortrait','gasNoteArt','transportArt','recoveryArt'
 ]);
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev6.1-patch2c');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev6.1-patch2d');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -767,25 +828,32 @@ function drawWellTravel(){
   }
   drawTempleDog({x:center,y:feet+9*(1-ending),face:1,ground:false,vx:0,vy:wellTravel.direction*4},false);
 }
-function injury(k){
+function injury(k,contact={x:p.x,y:p.y-105},preview=false){
+  const state=templeState();
+  if(state.recovery&&!state.recovery.atHome)return;
+  const shot=preview?undefined:{
+    contact, x:p.x, y:p.y, face:p.face, elapsed:0, step:accidentModel.stage(0),
+    parking:accidentModel.parking(scene==='hall'?hallPlatforms:underground,p.x,cam,W)
+  };
   flash=35;
-  burst=26;
-  burstX=p.x;burstY=Math.max(28,p.y-105);burstType='H';
+  burst=0;
+  toastEnd=0;
   sizes[k].splice(0,flightCount);
   stock[k]=sizes[k].length;
   releaseFlight();
   releaseEquip(false);releaseAction();
   player.hp=0;
-  if(SFX.status.c35Explosion==='loaded')sfxPlay('c35Explosion');
-  else sound('pop');
-  sound('player_hurt');
-  const state=templeState(), accidents=state.accidents??={};
+  if(shot){
+    if(SFX.status.c35Explosion==='loaded')sfxPlay('c35Explosion');
+    else sound('pop');
+  }
+  const accidents=state.accidents??={};
   const first=!accidents[k];
   accidents[k]=(accidents[k]||0)+1;
   vendorIncident=vendorDisguised(accidents);
   state.recovery={reason:k,mixed:Boolean(accidents.H&&accidents.U),showRpg:first,until:Date.now()+RECOVERY_MS};
   persistTemple();
-  showRecovery();
+  showRecovery(shot);
 }
 
 function flameFrame(phase){
@@ -800,18 +868,26 @@ function torchFlameBounds({x,y,phase}){
     top:y-bowlOffset+(top-anchorY)*scale, bottom:y-bowlOffset+(bottom-anchorY)*scale
   };
 }
-function balloonTouchesTorch(torch,oldY,oldX){
+function balloonTorchContact(torch,oldY,oldX){
   const flame=torchFlameBounds(torch);
   const halfWidth=flightCount>1?45:22;
-  return Math.min(oldX,p.x)-halfWidth<=flame.right&&Math.max(oldX,p.x)+halfWidth>=flame.left&&
-    Math.min(oldY,p.y)-123-30<=flame.bottom&&Math.max(oldY,p.y)-123+22>=flame.top;
+  const left=Math.max(flame.left,Math.min(oldX,p.x)-halfWidth);
+  const right=Math.min(flame.right,Math.max(oldX,p.x)+halfWidth);
+  const top=Math.max(flame.top,Math.min(oldY,p.y)-153);
+  const bottom=Math.min(flame.bottom,Math.max(oldY,p.y)-101);
+  return left<=right&&top<=bottom?{x:(left+right)/2,y:(top+bottom)/2}:null;
+}
+function wellTorchContact(level,side){
+  const x=START+side*WELL_TORCH_INSET;
+  const bounds=torchFlameBounds({x,y:level-82,phase:side<0?1:4});
+  return {x:x-side*((bounds.left+bounds.right)/2-x),y:(bounds.top+bounds.bottom)/2};
 }
 function heatCheck(oldY,oldX){
   if(wellFlying){
-    for(const {level} of WELL_HEAT){
+    for(const {level,side} of WELL_HEAT){
       if(oldY>level&&p.y<=level&&!wellHeatSeen.has(level)){
         wellHeatSeen.add(level);
-        if(flight.heatLoss[flightGas]==='accident'){injury(flightGas);return}
+        if(flight.heatLoss[flightGas]==='accident'){injury(flightGas,wellTorchContact(level,side));return}
         popFlightBalloon();
         if(!flight.enough(capacity('He',flightCount),flight.well)){
           releaseFlight();notify('浮力不足，落回乾草區再準備');return;
@@ -821,9 +897,10 @@ function heatCheck(oldY,oldX){
     if(p.y<=75)wellReturn();
     return;
   }
-  if(attached&&!fireSeen.has(FIRE_TORCH)&&balloonTouchesTorch(FIRE_TORCH,oldY,oldX)){
+  const firstContact=attached&&!fireSeen.has(FIRE_TORCH)&&balloonTorchContact(FIRE_TORCH,oldY,oldX);
+  if(firstContact){
     fireSeen.add(FIRE_TORCH);
-    if(flightGas!=='He'){injury(flightGas);return}
+    if(flightGas!=='He'){injury(flightGas,firstContact);return}
     passedTorch=true;
     popFlightBalloon();
     if(!flightCount)releaseFlight();
@@ -840,9 +917,9 @@ function heatCheck(oldY,oldX){
     return;
   }
   if(!attached)return;
-  const touchFlame=flames.some(f=>balloonTouchesTorch(f,oldY,oldX));
+  const touchFlame=flames.map(f=>balloonTorchContact(f,oldY,oldX)).find(Boolean);
   if(!touchFlame||hitTimer>0)return;
-  if(flightGas!=='He'){injury(flightGas);return}
+  if(flightGas!=='He'){injury(flightGas,touchFlame);return}
   popFlightBalloon();
   hitTimer=30;
   if(!flightCount)releaseFlight();
@@ -1765,17 +1842,56 @@ function drawPracticeSigns(){
   }else txt('地下神殿 →',directionX,floor-44,13);
   sprite('noticeBoard',WELL_BOARD_X,floor,70);
   txt('飛出古井',WELL_BOARD_X,floor-27,16,'#51321d');
+
+}
+function drawWallMarkers(){
+  const sign=img.directionSign;
   WALLS.forEach(({x,height},index)=>{
-    const center=x-114;
-    if(assetReady(img.noticeBoard))sprite('noticeBoard',center,floor,112);
-    else rect(center-84,floor-88,168,76,'#f5d198');
-    txt('練習牆 '+(index+1)+' →',center,floor-69,14,'#51321d');
-    txt('試跑建議 · 待核定',center,floor-54,11,'#51321d');
-    for(const [gas,dx,label] of [['H',-43,'氫 ㄑㄧㄥ'],['He',43,'氦 ㄏㄞˋ']]){
-      txt(label,center+dx,floor-37,14,'#3c2114');
-      sprite('ball_'+gas,center+dx-18,floor-22,17);
-      txt(String(flight.wallCount(gas,height)),center+dx+10,floor-22,21,'#3c2114');
+    const center=x-120, top=floor-231, left=center-110;
+    // Crop the wide cap and extend only the post so touch controls stay below the numbers.
+    if(assetReady(sign)){
+      g.drawImage(sign,0,113,788,280,left,top,220,81);
+      g.drawImage(sign,0,393,788,69,left,top+81,220,119);
+      g.drawImage(sign,0,462,788,108,left,top+200,220,31);
     }
+    txt((index+1)+' →',center-73,top+28,22,'#432512');
+    for(const [gas,dx] of [['H',-20],['He',46]]){
+      sprite('ball_'+gas,center+dx-10,top+40,35);
+      txt(String(flight.wallCount(gas,height)),center+dx+18,top+34,31,'#432512');
+    }
+  });
+}
+function drawAccidentHero(){
+  const shot=accidentShot;
+  const {step,parking}=shot;
+  if(step.name==='blast'){drawFloatPose(shot.x,shot.y,shot.face);return;}
+  if(step.name==='departure'||step.name==='transport'||step.name==='room'||
+     step.name==='loading'&&step.progress>=.72)return;
+  if(step.name==='loading'&&step.progress>.15)return;
+  const settle=step.name==='hurt'?step.progress:1;
+  const x=shot.x+(parking.rear-shot.x)*settle;
+  const y=shot.y+(parking.y-shot.y)*settle;
+  drawHeroPose('hero_hurt',x,y,shot.face);
+}
+function drawAccidentEffects(){
+  if(!accidentShot)return;
+  const {step,parking,elapsed,contact,face}=accidentShot;
+  if(step.name==='blast'){accidentModel.drawBlast(g,img,contact,step.ms);return;}
+  if(!['arrival','loading','departure'].includes(step.name))return;
+  accidentModel.drawVehicle(g,img,parking,step,cam,W,elapsed,(rear,progress)=>{
+    if(progress>=.72)return;
+    const load=Math.max(0,(progress-.28)/.44);
+    const along=Math.min(1,load);
+    const x=rear+parking.face*96*along;
+    const feet=parking.y-25*Math.min(1,load*3);
+    g.save();
+    g.beginPath();
+    const edge=rear+parking.face*26;
+    if(parking.face>0)g.rect(edge-150,0,150,H);
+    else g.rect(edge,0,150,H);
+    g.clip();
+    drawHeroPose('hero_hurt',x,feet,face);
+    g.restore();
   });
 }
 function drawUndergroundProps(){
@@ -1869,7 +1985,9 @@ if(attached){
   drawBalloonBundle(p.x,p.y,p.face,flightGas,flightCount);
   txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,p.y-12,14,'#fff');
 }
-if(inflating){
+if(accidentShot){
+  drawAccidentHero();
+}else if(inflating){
   if(!drawHeroPose('inflatePose',p.x,p.y,p.face))withNativePose(()=>drawPlayer(0));
 }else if(attached){
   drawFloatPose(p.x,p.y,p.face);
@@ -1880,7 +1998,9 @@ if(inflating){
 }else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
 drawTempleDog(p,p.ground);
 g.filter='none';
-if(!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
+if(scene==='under')drawWallMarkers();
+drawAccidentEffects();
+if(!accidentShot&&!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
 if(inflating){let k=inflateGas;const outlet=inflateOutlet();tank(p.x+p.face*42,p.y,k,p.face);drawInflationBalloon(outlet.x,outlet.y,k,.22+.78*charge/FULL_CHARGE);txt(charge>GOOD_MAX?'偏大，現在可放開！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}
 if(finishedBalloon){
   const {x,y,type,age,size}=finishedBalloon;
@@ -2205,7 +2325,7 @@ if(advDevMode()&&window.c35LaunchQa){
       'vendor-first':SHOP-120,'vendor-return':SHOP-120,fireH:FIRE_TORCH.x,
       fireU:FIRE_TORCH.x,fireMixed:FIRE_TORCH.x,portal:START,surface:START,mobile:SHOP-120,
       'terrain-west':530,'practice-walls':WALLS[0].x-155,'fire-pits':3060,'terrain-east':4310,
-      'flight-guide':WELL_BOARD_X,
+      'flight-guide':WELL_BOARD_X,'base-lift':START+320,'well-accident':START,
       'inflate-art':START+185,'float-hydrogen':SHOP+50,'float-helium':SHOP+50,'float-foil':SHOP+50,
       'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290};
     moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:floor);
@@ -2229,16 +2349,24 @@ if(advDevMode()&&window.c35LaunchQa){
       freeRounds+=Math.max(0,5-availableRounds());
       gear='tankH';
     }
-    const previewGas={'float-hydrogen':'H','float-helium':'He','float-foil':'U','well-helium':'He'}[scenario];
+    const previewGas={'float-hydrogen':'H','float-helium':'He','float-foil':'U','well-helium':'He','well-accident':'H'}[scenario];
     if(previewGas){
       if(scenario!=='well-helium')templeState().vendorMet=true;
       if(scenario==='well-helium'){
         for(const type of ['H','He']){unlocked[type]=true;tankGas[type]=TANK_MAX;}
       }
-      const count=scenario==='well-helium'?HELIUM_PREPARATION:11;
+      const count=scenario==='well-helium'?HELIUM_PREPARATION:scenario==='well-accident'?flight.count('H',flight.well):11;
       stock[previewGas]=count;
       sizes[previewGas]=Array(count).fill(1);
       gear='ball'+previewGas;
+    }
+    if(scenario==='base-lift'){
+      for(const type of ['H','He','U']){
+        const count=flight.count(type,flight.minimum);
+        sizes[type]=Array(count).fill(1);
+        stock[type]=count;
+      }
+      gear='ballH';
     }
     if(scenario==='vendor-disguised'){
       templeState().accidents={U:1};
@@ -2258,7 +2386,7 @@ if(advDevMode()&&window.c35LaunchQa){
       const type=scenario==='fireH'||scenario==='portal'?'H':'U';
       if(scenario==='fireMixed')templeState().accidents={H:1};
       flightCount=2;sizes[type]=[1,1];stock[type]=2;
-      injury(type);
+      injury(type,undefined,scenario==='portal');
       if(scenario==='portal'){templeState().recovery.until=Date.now();persistTemple();renderRecovery();}
     }else persistTemple();
     if(scenario==='flight-guide')openFlightGuide();

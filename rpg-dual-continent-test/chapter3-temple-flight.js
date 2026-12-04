@@ -1,8 +1,7 @@
 'use strict';
 (function (root) {
   const pointsPerBalloon = Object.freeze({H:12, He:10, U:12});
-  // Even the smallest playable helium balloon (24 / 34 of a standard fill) can lift.
-  const minimum = 7;
+  const minimum = 34;
   const well = 120;
   const equivalent = 1000;
   const enough = (points, threshold) => points + 1e-7 >= threshold;

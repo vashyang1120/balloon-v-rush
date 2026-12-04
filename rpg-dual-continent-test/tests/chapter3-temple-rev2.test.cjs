@@ -58,12 +58,17 @@ test('One lift model sets basic float, all three signs and well preparation',()=
   assert.equal(flight.equivalent,1000);
   const standard=(gas,n)=>flight.lift(gas,Array(n).fill(1),n);
   for(const gas of ['H','He','U']){
-    assert.equal(flight.enough(standard(gas,0),flight.minimum),false);
-    assert.equal(flight.enough(standard(gas,1),flight.minimum),true);
-    assert.ok(flight.flightFrames(standard(gas,2))>flight.flightFrames(standard(gas,1)));
+    const minimum=gas==='He'?4:3;
+    assert.equal(flight.count(gas,flight.minimum),minimum);
+    assert.equal(flight.enough(standard(gas,minimum-1),flight.minimum),false);
+    assert.equal(flight.enough(standard(gas,minimum),flight.minimum),true);
+    assert.ok(flight.flightFrames(standard(gas,minimum+1))>flight.flightFrames(standard(gas,minimum)));
   }
   assert.equal(flight.lift('H',[1.2,.8,1.1],2),24);
-  assert.equal(flight.enough(flight.lift('He',[24/34],1),flight.minimum),true);
+  assert.equal(flight.enough(flight.lift('He',[1.25,1.25,.9],3),flight.minimum),true);
+  assert.equal(flight.enough(flight.lift('He',Array(4).fill(.84),4),flight.minimum),false);
+  assert.equal(flight.enough(flight.lift('H',[1.4,1.4],2),flight.minimum),false);
+  assert.equal(flight.enough(flight.lift('H',[1.42,1.42],2),flight.minimum),true);
   assert.deepEqual([135,170,219].map(height=>['H','He'].map(gas=>flight.wallCount(gas,height))),
     [[4,5],[6,7],[8,10]]);
   assert.equal(flight.count('H',flight.well),10);
@@ -118,7 +123,7 @@ test('A previous ledge cannot bypass the next wall, and each torch applies the s
   }
   const hits=[];
   Object.assign(scope,{wellFlying:true,wellHeatSeen:new Set(),WELL_HEAT:[{level:358},{level:237}],
-    p:{y:355},flightGas:'H',injury:gas=>hits.push(gas),popFlightBalloon:()=>{scope.flightCount--;},
+    p:{y:355},flightGas:'H',wellTorchContact:()=>({x:1000,y:246}),injury:gas=>hits.push(gas),popFlightBalloon:()=>{scope.flightCount--;},
     releaseFlight:()=>hits.push('released'),notify:()=>{}});
   vm.runInNewContext(source.slice(source.indexOf('function heatCheck('),source.indexOf('function rpgLine(')),scope);
   scope.heatCheck(360,1050);
@@ -185,4 +190,24 @@ test('A09 cover scale uses the A02 visible opening rather than the collision gap
   painted.length=0;
   scope.drawHallGround(1285,470,0,1830,false);
   assert.ok(painted.every(draw=>draw[0]===well));
+});
+
+
+test('Approved accident timing covers the eight frames and medical sequence',()=>{
+  const model=require('../chapter3-temple-accident.js');
+  assert.equal(model.blastMs,1040);
+  assert.deepEqual([0,55,120,195,300,430,600,800].map(model.frameAt),[0,1,2,3,4,5,6,7]);
+  assert.deepEqual([0,1040,1480,2730,4230,5330,7080].map(t=>model.stage(t).name),
+    ['blast','hurt','arrival','loading','departure','transport','room']);
+  for(const x of [905,1050,3240,4580]){
+    const options=[{x:0,y:470,w:2840},{x:3370,y:470,w:540},{x:4690,y:470,w:720}];
+    const car=model.parking(options,x,x-380,960);
+    const floor=options.find(surface=>car.center>=surface.x&&car.center<=surface.x+surface.w);
+    assert.ok(floor);
+    for(const axle of [434,1152]){
+      const wheel=car.center+(axle-768)*.23*car.face;
+      assert.ok(wheel>=floor.x&&wheel<=floor.x+floor.w);
+    }
+    assert.equal(car.y,floor.y);
+  }
 });

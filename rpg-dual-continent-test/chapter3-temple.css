@@ -26,17 +26,22 @@
 #game-wrapper.c35-active #rpg-overlay .rpg-options{flex-wrap:wrap;gap:4px}
 #game-wrapper.c35-active #rpg-overlay .rpg-options .rpg-next{flex:0 1 auto;min-width:0;font-size:clamp(10px,1.25vw,18px)}
 
-#c35-medical:not([hidden]){position:absolute;inset:0;z-index:1000;display:grid;place-content:center;text-align:center;padding:4%;background:#11172c;color:white;transition:background .4s}
-#c35-medical h2{font-size:clamp(18px,4vw,36px);margin:.5em 0}
-#c35-medical p{font-size:clamp(13px,2vw,19px);margin:.3em 0 1em}
-#c35-medical .recovery-illustration{font-size:clamp(30px,9vw,90px);color:#86d4d5;text-shadow:0 0 25px #58a7b9}
-#c35-medical[data-phase="blast"]{background:radial-gradient(ellipse,#fdb57118,#a1332644 55%,#17112285)}
-#c35-medical[data-phase="dark"]{background:#08080c}
-#c35-medical[data-phase="dark"] .recovery-illustration{visibility:hidden}
+#c35-medical:not([hidden]){position:absolute;inset:0;z-index:1000;display:grid;place-items:center;container-type:size;text-align:center;background:#1c2437;color:white}
+#c35-medical .recovery-frame{position:relative;width:min(100cqw,177.778cqh);aspect-ratio:16/9}
+#c35-medical .recovery-art{display:block;width:100%;height:100%;object-fit:contain}
+#c35-medical [hidden]{display:none!important}
+#c35-medical .recovery-caption{position:absolute;inset:87.963% 21.875% 3.704%;display:grid;place-items:center;background:#25192be8;border-radius:5px;padding:0 3px}
+#c35-medical h2,#c35-medical p{margin:0;line-height:1.25}
+#c35-medical h2{font-size:clamp(13px,2.9cqh,25px)}
+#c35-medical p{font-size:clamp(10px,2.5cqh,21px)}
+#c35-medical.recovery-world{background:transparent}
+#c35-medical.recovery-world .recovery-frame,#c35-medical[data-phase="transport"] .recovery-caption,#c35-medical[data-phase="room"] h2{display:none}
 #c35-medical[data-phase="portal"]{background:linear-gradient(#241721a0,#171524df),url('chapter3-temple-assets/chapter3_temple_bg_far.webp') center/cover}
+#c35-medical[data-phase="portal"] .recovery-caption{inset:18% 8%;padding:12px;align-content:center;gap:10px}
 #c35-medical .recovery-actions:not([hidden]){display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 #c35-medical button{padding:.6em 1em;color:white;background:#32466e;border-radius:10px;border:1px solid #99c0e7}
 
+body:has(#game-wrapper.c35-recovering) #qa-tool-btn,
 .c35-recovering #mobile-controls,.c35-recovering #btn-pause-ingame,.c35-recovering #c35-ui{visibility:hidden!important}
 
 #game-wrapper.c35-active #rpg-overlay .rpg-options button{min-height:40px;min-width:9em}
