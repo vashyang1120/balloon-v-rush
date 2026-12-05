@@ -4,7 +4,7 @@ window.createTempleFlightGuide=function(wrapper,wellHeat,closeGuide){
   const model=window.c35FlightModel;
   const base='chapter3-temple-assets/';
   const art={
-    H:'balloon_hydrogen_red.webp',He:'balloon_helium_blue.webp',
+    H:'balloon_hydrogen_red.webp',He:'balloon_helium_blue.webp',U:'item_mystery_floating_balloon.png',
     hero:'xiaov_balloon_float_v1.webp',well:'well-wall.webp',torch:'temple_wall_torch.png'
   };
   const icon=(key,alt='')=>'<img src="'+base+art[key]+'" alt="'+alt+'" draggable="false">';
@@ -31,7 +31,8 @@ window.createTempleFlightGuide=function(wrapper,wellHeat,closeGuide){
     ['古井有多高？','<div class="c35-guide-route">'+shaft+'<strong>地面 ↑</strong><i aria-hidden="true"></i>'+
       '<strong>井底</strong></div><div class="c35-guide-baseline"><p>井道無障礙時，飛到地面需要：</p>'+
       '<div class="c35-guide-figures">'+gas('H','氫 ㄑㄧㄥ',model.count('H',model.well)+' 顆')+
-      gas('He','氦 ㄏㄞˋ',model.count('He',model.well)+' 顆')+'</div></div></div>'],
+      gas('He','氦 ㄏㄞˋ',model.count('He',model.well)+' 顆')+
+      gas('U','金色星形',model.count('U',model.well)+' 顆')+'</div></div></div>'],
     ['你要準備幾顆氣球？',shaft+'<strong>地面 ↑</strong>'+heatRows+'</div>'+
       '<p>每處火把會弄破 1 顆氦氣球。</p><p class="c35-guide-safety">現實安全：氫氣易燃，氣球請遠離明火。</p>'],
     ['計算機',calculator]

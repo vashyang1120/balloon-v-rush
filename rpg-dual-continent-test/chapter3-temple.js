@@ -354,7 +354,7 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev7-batch-b');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev8');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -421,7 +421,15 @@ const HALL_TRAP=1227, HALL_EXIT=1343, HALL_RETURN=1445, HALL_END=hallArt.extent;
 const ORIGINAL_WELL_OPENING=170;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
 const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:HALL_END-HALL_EXIT}];
-const START=1050, SHOP=1880, END=5290, WELL_HAY_TOP=floor-25;
+const START=1050, SHOP=1880, WELL_HAY_TOP=floor-25;
+const EXIT_SHAFT={left:5000,right:5410,ledgeY:245,goalX:5290};
+const exitSummary=document.createElement('h2');
+exitSummary.className='c35-exit-summary';
+exitSummary.textContent='已抵達出口天井 · 後續通往 3-6';
+const exitPlatforms=[
+  {x:5060,y:413,w:122},{x:5244,y:357,w:147},
+  {x:5060,y:301,w:122},{x:5244,y:EXIT_SHAFT.ledgeY,w:147},
+];
 const FIRE_START=2840, FIRE_END=3550, FIRE_RETRY=2750;
 const WALLS=[{x:2280,height:135},{x:2490,height:170},{x:2710,height:219}];
 const WALL_WIDTH=28;
@@ -445,14 +453,18 @@ const underground=[
   {x:3970,y:420,w:160},{x:4220,y:365,w:150},{x:4460,y:310,w:155},{x:4690,y:470,w:720},
   {x:160,y:370,w:180},{x:420,y:325,w:150},{x:690,y:380,w:160},
   ...WALLS.map(({x,height})=>({x,y:floor-height,w:WALL_WIDTH})),
+  ...exitPlatforms,
   ...[[3910,454],[4140,397],[4390,341],[4620,410]].map(([x,y])=>({x,y,w:66}))
 ];
 const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:420,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
-// PR #50 will wire the shared collectible here. Keep the authored text
-// without creating a parallel unlock or collection system.
-// The surface redesign will add a second location for this same permanent note.
-const gasNotePlaces=Object.freeze({under:{x:1630,y:420},hall:null});
-const gasNoteId='c35-gas-note';
+// Both route locations share one collection ID. Keep the future note tied to the
+// same interface so a second route cannot award a second copy.
+const templeNotePlaces=Object.freeze({
+  gas:{id:'c35-gas-note',under:{x:1630,y:420},hall:null},
+  bossWeakness:{id:null,under:{x:5230,y:EXIT_SHAFT.ledgeY-38},hall:null}
+});
+const gasNotePlaces=templeNotePlaces.gas;
+const gasNoteId=gasNotePlaces.id;
 const WELL_BOARD_X=913;
 for(const item of items.filter(item=>item.type!=='coin')){
   item.name=item.type==='H'?'氫氣瓶':'氦氣瓶';
@@ -461,7 +473,7 @@ for(const item of items.filter(item=>item.type!=='coin')){
 let discoveries;
 const flames=[[3890,245],[4170,220],[4405,160],[4650,215],[4910,240]]
   .map(([x,y],index)=>({x,y,phase:index+1}));
-let stock,unlocked,inflating,inflateGas,attached,landed,burst,burstX,burstY,burstType,hitTimer,gateA,gateB,roomRoof,landingDialog,flights;
+let stock,unlocked,inflating,inflateGas,attached,landed,burst,burstX,burstY,burstType,hitTimer,roomRoof,landingDialog,flights;
 function ceiling(x){return x>=FIRE_START&&x<FIRE_END?130:x>=3910&&x<4690?125:155}
 const GAS_NAMES={H:'H₂ 氫氣',He:'He 氦氣',U:'攤販空飄氣球'};
 const HELIUM_PREPARATION=flight.count('He',flight.well)+WELL_HEAT.length;
@@ -477,8 +489,8 @@ track.style.setProperty('--standard',(FULL_CHARGE/METER_MAX*100)+'%');
 for(const [band,mid] of [['small',GOOD_MIN/2],['good',(GOOD_MIN+GOOD_MAX)/2],['over',(GOOD_MAX+BURST_CHARGE)/2],['burst',(BURST_CHARGE+METER_MAX)/2]]){
   meter.querySelector('[data-band="'+band+'"]').style.bottom=(mid/METER_MAX*100)+'%';
 }
-let chargeTicks, standardHold, fireCheckpoint, passedTorch;
-let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, clearedA, returned;
+let chargeTicks, standardHold, fireCheckpoint;
+let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, returned;
 let vendorIncident=false;
 function vendorDisguised(accidents){return Boolean(accidents?.U);}
 function exploredBeforeRecovery(accidents){return Boolean(accidents?.H||accidents?.U);}
@@ -782,8 +794,6 @@ function moveToSafe(x,y=floor){
 function retryFire(){
   player.hp=player.maxHp;
   saveQaHp();
-  clearedA=false;
-  passedTorch=false;
   checkpoint={x:FIRE_RETRY,y:floor};
   moveToSafe(FIRE_RETRY);
   cam=FIRE_RETRY-380;
@@ -935,7 +945,6 @@ function heatCheck(oldY,oldX){
   if(firstContact){
     fireSeen.add(FIRE_TORCH);
     if(flightGas!=='He'){injury(flightGas,firstContact);return}
-    passedTorch=true;
     popFlightBalloon();
     if(!flightCount)releaseFlight();
   }
@@ -973,7 +982,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();actionFlash=0;vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;passedTorch=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;clearedA=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;gateA=false;gateB=false;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();actionFlash=0;vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -1316,8 +1325,14 @@ function win(){
   try{populateResultPanel()}finally{currentRunStats=prior}
   const retry=document.getElementById('btn-play-again');
   retry._nextLevel=false;
+  retry.disabled=false;
+  retry.style.opacity='';
+  retry.firstChild.textContent='重玩神殿';
+  retry.querySelector('.result-btn-sub').textContent='Replay Temple';
   delete retry.dataset.lockedReason;
-  showResultButtons();
+  // Keep the shaft and its result visible at this test's handoff point.
+  document.getElementById('result-panel-body').prepend(exitSummary);
+  document.getElementById('result-overlay').style.display='flex';
 }
 
 function horizontalInput(){
@@ -1359,7 +1374,9 @@ function update(){
     p.ground=false;
   }else p.vy=Math.min(12,p.vy+.55);
   p.x=Math.max(wellFlying?START-86:24,Math.min(wellFlying?START+86:scene==='hall'?HALL_END-30:5400,p.x+p.vx));
-  const top=scene==='hall'?69:wellFlying?65:attached?(p.x>=2150&&p.x<FIRE_START?225:ceiling(p.x)+145):nearWell()?75:ceiling(p.x)+75;
+  const inExit=scene==='under'&&p.x>=EXIT_SHAFT.left;
+  const top=scene==='hall'?69:wellFlying?65:inExit?105:
+    attached?(p.x>=2150&&p.x<FIRE_START?225:ceiling(p.x)+145):nearWell()?75:ceiling(p.x)+75;
   const liftLimit=wear&&!wellFlying?Math.max(top,floor-flight.normalHeight(capacity(flightGas,flightCount))):top;
   const nextY=p.y+p.vy;
   if(wear&&!wellFlying&&p.y<liftLimit){
@@ -1442,12 +1459,10 @@ function update(){
         sound('coin');
       }
       if(mode!=='play'||gameState!=='playing')return;
-      if(p.x>=FIRE_END&&passedTorch)clearedA=true;
-      if(p.x>=3550&&p.x<3910&&p.ground&&clearedA){
+      if(p.x>=3550&&p.x<3910&&p.ground){
         checkpoint={x:3700,y:470};
-        gateA=true;
       }
-      if(p.x>=4690&&p.ground){checkpoint={x:4780,y:470};gateB=true}
+      if(p.x>=4690&&p.ground){checkpoint={x:4780,y:470}}
       const atVendor=Math.abs(p.x-SHOP)<110&&p.y>350;
       const automaticVendor=!templeState().vendorMet||(templeState().accidents?.U&&!templeState().vendorConfronted);
       if(atVendor&&(pressed.KeyE||automaticVendor))merchant();
@@ -1460,10 +1475,7 @@ function update(){
           play();
         }],['繼續探索',play]]);
       }
-      else if(p.x>END&&p.ground){
-        if(clearedA&&gateA&&gateB)win();
-        else notify('先到中段石台落腳，再探索出口！');
-      }
+      else if(p.x>=EXIT_SHAFT.goalX&&p.ground&&p.y===EXIT_SHAFT.ledgeY)win();
     }
   }
   dog.x+=(p.x-p.face*46-dog.x)*.12;
@@ -1724,7 +1736,6 @@ if(assetReady(art)){
   }
 }else{g.globalAlpha=.94;layer(img.dungeon_bg?'dungeon_bg':'chapter3_temple_bg_mid',.24)}
 g.restore();if(!img.dungeon_bg)for(let x=-(cam*.55)%240-240;x<1100;x+=240){rect(x+10,0,220,460,'#2a2e3b55');g.strokeStyle='#8d76504d';g.lineWidth=10;g.beginPath();g.moveTo(x+30,410);g.lineTo(x+30,180);g.quadraticCurveTo(x+120,62,x+210,180);g.lineTo(x+210,410);g.stroke();rect(x+20,410,30,40,'#61503b');rect(x+199,410,30,40,'#61503b');}if(!img.dungeon_bg)for(let x=-(cam*.35)%100-100;x<1050;x+=100)for(let y=15;y<520;y+=52){line(x+(y%2)*20,y,x+100,y,'#85704b24');line(x,y,x,y+52,'#80735520')}let fog=g.createLinearGradient(0,420,0,540);fog.addColorStop(0,'#131f2900');fog.addColorStop(1,'#111622bb');rect(0,420,960,120,fog)}
-function coin(x,y){let bob=Math.sin(t*.08+x*.03)*3;ellipse(x,y+bob,10,12,'#a96920');ellipse(x-1,y+bob-1,8,10,'#ffce67');ellipse(x-1,y+bob-1,5,7,'#e7a73f');txt('V',x-1,y+bob+4,11,'#fff0b2')}
 function balloon(x,y,color,tether=true){if(tether)line(x,y+21,x-3,y+50,'#d5c6a7',1.3);let gr=g.createRadialGradient(x-5,y-8,2,x,y,23);gr.addColorStop(0,'#fff4e1');gr.addColorStop(.22,color);gr.addColorStop(1,'#66394a');ellipse(x,y,18,23,gr);ellipse(x-7,y-9,4,6,'#ffffff88');g.fillStyle=color;g.beginPath();g.moveTo(x,y+20);g.lineTo(x-4,y+27);g.lineTo(x+4,y+27);g.fill()}
 function mysteryBalloon(x,y){
   if(!assetReady(img.mysteryBalloon)){balloon(x,y,'#d5a46f');return;}
@@ -1960,6 +1971,20 @@ function drawAccidentEffects(){
     g.restore();
   });
 }
+function drawExitShaft(){
+  const {left,right}=EXIT_SHAFT;
+  const light=g.createLinearGradient(0,0,0,floor);
+  light.addColorStop(0,'#ffe7b9');light.addColorStop(.38,'#b68552');light.addColorStop(1,'#2b1c2c');
+  rect(left,0,right-left,floor,light);
+  drawTorchSupport(left,440);
+  drawTorchSupport(right-TORCH_SUPPORT_WIDTH,440);
+  const ray=g.createLinearGradient(0,0,0,floor);
+  ray.addColorStop(0,'#fff2b58c');ray.addColorStop(1,'#ffee9500');
+  g.fillStyle=ray;
+  g.beginPath();
+  g.moveTo(left+95,0);g.lineTo(right-85,0);
+  g.lineTo(right-20,floor);g.lineTo(left+43,floor);g.closePath();g.fill();
+}
 function drawUndergroundProps(){
 drawWellShaft(START,WELL_DEPTH,floor);
 g.save();g.fillStyle='#170f1890';g.fillRect(START-WELL_COLUMN_WIDTH/2,0,WELL_COLUMN_WIDTH,floor);g.restore();
@@ -1985,6 +2010,7 @@ if(scene==='hall'){
   if(qaDebug)txt('古老神殿',360,440,18,'#815a32');
 }
 else{
+  if(cam+W>=EXIT_SHAFT.left)drawExitShaft();
   for(const a of underground){
     if(a.art===false)continue;
     if(a.y===floor){
@@ -2010,7 +2036,7 @@ for(const a of items){
   }
   if(a.type==='coin'){
     const amount=coinValue(a);
-    if(amount){coin(a.x,a.y);if(amount>1)txt('+'+amount,a.x,a.y-19,12)}
+    if(amount){drawCoin(a.x,a.y);if(amount>1)txt('+'+amount,a.x,a.y-19,12)}
   }
   else if(discoveries.has(a)){
     const elapsed=t-(discoveries.get(a)-30);
@@ -2023,7 +2049,10 @@ for(const a of items){
     finally{bringBalloonDog=oldDog;dogNoseLevel=oldLevel;dogNoseGlow=oldGlow}
   }
 }
-drawAdventureItemIcon('goalFlag',END+ADVENTURE_ITEM_ICON.goalFlagOffsetX,470+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,1);
+if(cam+W>EXIT_SHAFT.left){
+  drawAdventureItemIcon('goalFlag',EXIT_SHAFT.goalX+ADVENTURE_ITEM_ICON.goalFlagOffsetX,
+    EXIT_SHAFT.ledgeY+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,ADVENTURE_ITEM_ICON.goalFlagAlpha);
+}
 for(const {x,height} of WALLS){
   if(assetReady(img.trainingPillar)){
     const pillar=img.trainingPillar;
@@ -2109,6 +2138,7 @@ const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devP
 const native=(name,make)=>{window[name]=make(window[name])};
 
 function begin(fresh=false){
+  exitSummary.remove();
   if(!active){
     previousStage=currentLevelIndex;
     previousCombatSlot=activeSlot;
@@ -2177,6 +2207,7 @@ function begin(fresh=false){
 
 function leave(){
   if(!active)return;
+  exitSummary.remove();
   guide.close();
   collectInflatedBalloon();
   dismissRecovery();
@@ -2401,8 +2432,10 @@ if(advDevMode()&&window.c35LaunchQa){
       'terrain-west':530,'practice-walls':WALLS[0].x-155,'fire-pits':3060,'terrain-east':4310,
       'flight-guide':WELL_BOARD_X,'base-lift':START+320,'well-accident':START,'well-foil-accident':START,
       'inflate-art':START+185,'float-hydrogen':SHOP+50,'float-helium':SHOP+50,'float-foil':SHOP+50,
-      'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290};
-    moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:floor);
+      'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290,
+      'dungeon-start':START,'vendor-notes':gasNotePlaces.under.x-185,'fire-route':FIRE_RETRY,
+      'exit-shaft':EXIT_SHAFT.left+32};
+    moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:scenario==='dungeon-start'?WELL_HAY_TOP:floor);
     cam=Math.max(0,p.x-380);
     if(scenario==='teach'){
       unlocked.H=true;tankGas.H=TANK_MAX;tutorialTank='H';tutorialShown=true;
@@ -2416,6 +2449,14 @@ if(advDevMode()&&window.c35LaunchQa){
       unlocked.He=true;
       tankGas.He=TANK_MAX;
       freeRounds+=Math.max(0,18-availableRounds());
+    }
+    if(scenario==='fire-route'||scenario==='exit-shaft'){
+      unlocked.He=true;
+      tankGas.He=TANK_MAX;
+      sizes.He=Array(14).fill(1);
+      stock.He=sizes.He.length;
+      gear='ballHe';
+      checkpoint={x:p.x,y:p.y};
     }
     if(scenario==='inflate-art'){
       unlocked.H=true;

@@ -19,7 +19,8 @@
   const direct = query.get('devtools') === '1' && query.get('ch3test') === '3-5';
   const directQa = direct && query.get('guest') === '1' && query.get('sandbox') === '1' && [
     'practice-walls','base-lift','well-accident','well-foil-accident','well-helium','hall-art',
-    'vendor-first','vendor-disguised','fireMixed'
+    'vendor-first','vendor-disguised','fireMixed','dungeon-start','flight-guide',
+    'vendor-notes','fire-route','exit-shaft'
   ].includes(query.get('qago')) ? query.get('qago') : null;
   window.c35HandlesQaAtGate=Boolean(directQa);
   let loading;
@@ -27,14 +28,14 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev7-batch-b'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev8'
         }),
         ...(!window.AdvNotes ? [Object.assign(document.createElement('script'), {
           async:false,src:'../assets/adventure/adventure-notes.js?v=temple-patch2b'
         })] : []),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=chapter3-temple-it3-rev7-batch-b'
+            async:false,src:script+'.js?v=chapter3-temple-it3-rev8'
           }))
 
       ];

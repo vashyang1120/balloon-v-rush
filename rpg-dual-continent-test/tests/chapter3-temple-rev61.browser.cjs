@@ -1303,3 +1303,214 @@ test('Batch B twelve standard helium balloons reach the well exit without torch 
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
+
+async function glideTo(page, target){
+  await page.keyboard.down('KeyZ');
+  await page.keyboard.down('ArrowRight');
+  try{
+    await wait(page,x=>templeNormalReview().x>=x,target);
+  }catch(error){throw new Error('Flight towards '+target+': '+JSON.stringify(await status(page)),{cause:error});}
+  finally{
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('KeyZ');
+  }
+  await wait(page,()=>templeNormalReview().ground);
+}
+
+async function jumpExit(page){
+  for(const [target,landing] of [[5140,413],[5272,357],[5140,301],[5290,245]]){
+    const from=(await status(page)).x;
+    const key=target>from?'ArrowRight':'ArrowLeft';
+    await page.keyboard.down(key);
+    await page.keyboard.press('Space');
+    try{
+      await wait(page,({target,from})=>from<target?templeNormalReview().x>=target:templeNormalReview().x<=target,{target,from});
+    }finally{await page.keyboard.up(key);}
+    await wait(page,y=>templeNormalReview().ground&&templeNormalReview().y===y,landing);
+  }
+  await wait(page,()=>templeNormalReview().mode==='clear');
+}
+
+test('Revision 8 traverses the dungeon from the hall to the exit using normal supplies', {timeout:240000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await wait(page,()=>Boolean(getAdventureItemIconImg('coin')));
+    const stop=await record(page,'r8-normal-exploration',true);
+    await normalFall(page);
+    const entry=await status(page);
+    await walk(page,202);
+    await snap(page,'r8-temple-coin');
+    await walk(page,108);
+    assert.equal((await status(page)).unlocked.He,true);
+    assert.ok((await status(page)).inventory.coins>(await status(page)).carriedCoins);
+    await walk(page,1490);
+    assert.equal((await status(page)).unlocked.H,true);
+    await page.keyboard.down('ArrowRight');
+    await wait(page,()=>rpgActive?.id==='rpg020_find:c35-gas-note');
+    await page.keyboard.up('ArrowRight');
+    await wait(page,()=>rpgTypeDone);
+    await page.keyboard.press('Enter');
+    await wait(page,()=>rpgActive?.id==='advnote_read:c35-gas-note');
+    await page.getByRole('button',{name:'看完了'}).click();
+    assert.equal((await status(page)).note,true);
+
+    await walk(page,entry.shop-105);
+    const shop=page.locator('#c35-shop');
+    await shop.waitFor();
+    assert.match(await shop.innerText(),/空飄氣球/);
+    const refill=shop.getByRole('button',{name:'領取本關練習補給'});
+    if(await refill.isVisible())await refill.click();
+    await shop.getByRole('button',{name:/返回探索/}).click();
+    await walk(page,2085);
+    await page.keyboard.press('Digit5');
+    for(let i=1;i<=14;i++){
+      await page.keyboard.down('KeyZ');
+      await wait(page,()=>{
+        const state=templeNormalReview();
+        if(!state.inflating||state.charge<34)return false;
+        window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyZ',key:'z'}));
+        return true;
+      });
+      await page.keyboard.up('KeyZ');
+      await wait(page,n=>templeNormalReview().stock.He===n,i);
+    }
+    await page.keyboard.press('Digit7');
+    await glideTo(page,2760);
+    await snap(page,'r8-practice-cleared');
+    await glideTo(page,3545);
+    await snap(page,'r8-pits-cleared');
+    assert.ok((await status(page)).stock.He<14,'First heat challenge consumed helium');
+    await walk(page,3865);
+    await glideTo(page,4755);
+    await snap(page,'r8-east-cleared');
+    await walk(page,5040);
+    await snap(page,'r8-shaft-floor');
+    const stopExit=await record(page,'r8-exit-jump');
+    await jumpExit(page);
+    await page.getByRole('heading',{name:/已抵達出口天井/}).waitFor();
+    await snap(page,'r8-exit-jump-complete');
+    await stopExit();
+    await stop();
+    assert.deepEqual(errors,[]);
+    assert.equal(await page.evaluate(()=>c2Flow().stage35?.claimed),true);
+  }finally{await browser.close();}
+});
+
+test('Revision 8 exit shaft accepts balloon ascent from the QA entry', {timeout:65000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:844,height:390},hasTouch:true,isMobile:true},false,'exit-shaft');
+    const {x,stock}=await status(page);
+    assert.equal(x,5032);
+    assert.equal(stock.He,14);
+    await snap(page,'r8-exit-phone');
+    await walk(page,5198);
+    const stop=await record(page,'r8-exit-float');
+    const cdp=await page.context().newCDPSession(page);
+    const point=async(selector,id)=>{
+      const box=await page.locator(selector).boundingBox();
+      return {x:box.x+box.width/2,y:box.y+box.height/2,id};
+    };
+    const lift=await point('#btn-attack',1);
+    const right=await point('#btn-right',2);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[lift]});
+    await wait(page,()=>templeNormalReview().y<244);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[lift,right]});
+    await wait(page,()=>templeNormalReview().x>=5300);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await wait(page,()=>templeNormalReview().mode==='clear');
+    await page.getByRole('heading',{name:/已抵達出口天井/}).waitFor();
+    await snap(page,'r8-exit-float-complete');
+    await stop();
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Revision 8 opens all exploration shortcuts and displays three well quantities', {timeout:110000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    for(const [width,height] of [[1280,720],[1024,768],[844,300]]){
+      const {page,errors}=await open(browser,{viewport:{width,height},hasTouch:width<1280,isMobile:width===844},false,'flight-guide');
+      const board=page.locator('#c35-flight-guide');
+      await board.waitFor();
+      await board.getByRole('button',{name:'下一頁'}).click();
+      assert.deepEqual(await board.locator('.c35-guide-number').allTextContents(),['10 顆','12 顆','10 顆']);
+      assert.equal(await board.locator('img').count(),3);
+      await board.locator('img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())));
+      assert.equal(await board.evaluate(el=>el.scrollHeight<=el.clientHeight+1),true);
+      await snap(page,'r8-well-'+width);
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+    for(const [key,x] of [['dungeon-start',1050],['vendor-notes',1445],['fire-route',2750]]){
+      const {page,errors}=await open(browser,{viewport:{width:1280,height:720}},false,key);
+      const state=await status(page);
+      assert.equal(state.x,x);
+      assert.equal(state.scene,'under');
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+  }finally{await browser.close();}
+});
+
+test('Revision 8 ground fire respawns on supported ground and the first wall torch ignites hydrogen', {timeout:75000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}},false,'fire-route');
+    const initial=await status(page);
+    await page.keyboard.down('ArrowRight');
+    await wait(page,hp=>templeNormalReview().hp<hp,initial.hp);
+    await page.keyboard.up('ArrowRight');
+    const safe=await status(page);
+    assert.equal(safe.ground,true);
+    assert.ok(safe.x>=2810&&safe.x<2840);
+    assert.equal(safe.y,470);
+    await page.evaluate(()=>c35QaResources.apply({H:14}));
+    await wait(page,()=>templeNormalReview().readyToSwitch);
+    await page.keyboard.press('Digit6');
+    await page.keyboard.down('KeyZ');
+    await page.keyboard.down('ArrowRight');
+    try{
+      await wait(page,()=>templeAccidentReview().phase==='blast');
+      const {shot,recovery}=await page.evaluate(()=>templeAccidentReview());
+      assert.equal(recovery.reason,'H');
+      assert.ok(Math.abs(shot.contact.x-3240)<30);
+    }finally{
+      await page.keyboard.up('ArrowRight');
+      await page.keyboard.up('KeyZ');
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Revision 8 merchant purchases preserve prices, pack sizes and repeat visits', {timeout:75000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}},false,'vendor-first');
+    await page.evaluate(()=>c35QaResources.apply({coins:100,round:4,tankH:1,tankHe:1,gasH:1,gasHe:1}));
+    await wait(page,()=>rpgActive?.id==='c35:vendor-first');
+    await finishDialogue(page);
+    const shop=page.locator('#c35-shop');
+    await shop.waitFor();
+    for(const [index,price,field,increase] of [[0,5,'U',10],[1,2,'rounds',3],[2,1,'H',102],[3,30,'He',102]]){
+      const row=shop.locator('[data-shop-row="'+index+'"]');
+      assert.match(await row.innerText(),new RegExp('合計 \\$'+price+'(?:\\D|$)'));
+      const before=await status(page);
+      await row.getByRole('button',{name:'購買',exact:true}).click();
+      const after=await status(page);
+      assert.equal(after.inventory.coins,before.inventory.coins-price);
+      const amount=s=>field==='rounds'?s.rounds:field==='U'?s.stock.U:s.tankGas[field];
+      assert.equal(amount(after),amount(before)+increase);
+    }
+    await shop.getByRole('button',{name:/返回探索/}).click();
+    await walk(page,(await status(page)).shop-75);
+    await page.keyboard.press('KeyE');
+    await wait(page,()=>rpgActive?.id==='c35:vendor-return');
+    await finishDialogue(page);
+    await shop.waitFor();
+    assert.equal((await status(page)).stock.U,10);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});

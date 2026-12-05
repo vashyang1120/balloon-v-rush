@@ -75,7 +75,11 @@ body:has(#game-wrapper.c35-recovering) #qa-tool-btn,
 .c35-guide-route .c35-guide-well{flex:0 0 clamp(82px,23%,155px);margin:0;display:grid;justify-items:center}
 .c35-guide-route .c35-guide-well i{height:clamp(32px,20dvh,130px);border-inline-start:3px dashed #fff0c9}
 .c35-guide-baseline{min-width:0}
-.c35-guide-baseline .c35-guide-gas img{width:clamp(27px,6vw,62px)}
+.c35-guide-baseline .c35-guide-figures{gap:clamp(7px,2vw,20px)}
+.c35-guide-baseline .c35-guide-gas{flex-direction:column;text-align:center;gap:4px}
+.c35-guide-baseline .c35-guide-gas img{width:clamp(34px,7vw,62px);height:clamp(36px,17dvh,80px)}
+.c35-guide-baseline .c35-guide-gas strong{white-space:nowrap}
+.c35-guide-baseline .c35-guide-number{font-size:clamp(22px,7dvh,43px)}
 .c35-guide-heat{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;min-height:clamp(36px,13dvh,70px)}
 .c35-guide-torch{position:relative;grid-column:1;grid-row:1;width:clamp(30px,7vw,62px);line-height:0;text-align:left}
 .c35-guide-torch::after{content:"";position:absolute;width:54%;aspect-ratio:1;left:42%;top:-51%;background:url("chapter3-temple-assets/temple_torch_flame_sheet.png") left top / 300% 200% no-repeat}
@@ -126,3 +130,5 @@ body:has(#game-wrapper.c35-recovering) #qa-tool-btn,
 }
 
 #c35-ui .chargeStandard{position:absolute;inset:auto -4px var(--standard);border-bottom:2px dashed #ffe380}
+
+.c35-exit-summary{margin:.4em 0 .65em;color:#ffe5a4;font:700 clamp(17px,2.8vw,26px)/1.25 system-ui,sans-serif}
