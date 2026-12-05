@@ -1147,14 +1147,11 @@ test('Revision 7 mixed RPG is independent in first mode and survives the home ro
       if(home){
         await page.getByRole('button',{name:'回小V之家補給'}).click();
         await wait(page,()=>h2IsOpen()&&c2Flow().temple.recovery?.atHome);
-        await page.locator('#h2-depart-btn:visible, #h2-go:visible, [data-h2-act="go"]:visible').first().count()
-          .then(async count=>{
-            if(count)await page.locator('#h2-depart-btn:visible, #h2-go:visible, [data-h2-act="go"]:visible').first().click();
-            else await page.evaluate(()=>h2Go());
-          });
+        await page.locator('#h2-nav-go').click();
       }else await page.getByRole('button',{name:'回到神殿入口'}).click();
       if(expected){
-        await wait(page,()=>rpgActive?.id==='c35:retry-mixed');
+        await wait(page,()=>rpgActive?.id==='c35:retry-mixed'&&rpgTypeDone);
+        assert.equal(await page.locator('#home-screen').isVisible(),false);
         await snap(page,'r7-mixed-'+gas);
         await finishDialogue(page);
         assert.equal(await page.evaluate(()=>rpgIsSeen('c35:retry-mixed')),true);

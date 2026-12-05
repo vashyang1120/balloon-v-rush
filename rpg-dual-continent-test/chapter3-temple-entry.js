@@ -69,6 +69,10 @@
   window.c35RestorePortal = function (ready) {
     const index = getLevelIndexByStageId('3-4');
     runWithAssetGate(getAssetGroupsForLevel(index), '返回神殿入口…', () => {
+      if (h2IsOpen()) {
+        h2MapClose();
+        closeHomeScreen();
+      }
       currentLevelIndex = index;
       loadLevel(index);
       // The canyon has already been settled. Its endpoint is a retry corridor.
