@@ -37,6 +37,10 @@ window.templeBundleReview=(gas,count,face=1)=>{
   p.face=face;p.y=454;p.vx=0;p.vy=0;p.ground=false;
   attached=true;flightGas=gas;flightCount=count;
 };
+window.templeFlightStart=(offset)=>moveToSafe(WALLS[0].x-offset);
+window.templeLiftPoints=gas=>capacity(gas,stock[gas]);
+window.templeNoHeatFixture=()=>{WELL_HEAT.length=0;};
+window.templeHallFilesReady=()=>Object.keys(hallArt.files).every(key=>assetReady(img[key]));
 window.templeNormalReview=()=>({
   x:p.x,y:p.y,ground:p.ground,scene,mode,gameState,held:Boolean(keys.float),dialogue:rpgActive?.id,stock:{...stock},
   readyToSwitch:canSwitch(),pose:inflating?'inflate':attached?'float':flash>26?'hurt':p.run?'run':'idle',
@@ -55,7 +59,7 @@ window.templeNormalReview=()=>({
 `;
 const status=page=>page.evaluate(()=>window.templeNormalReview());
 const wait=(page,expr,arg)=>page.waitForFunction(expr,arg,{timeout:18000});
-async function open(browser,options={},missingDogArt=false){
+async function open(browser,options={},missingDogArt=false,shortcut){
   const page=await browser.newPage(options);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -69,7 +73,7 @@ async function open(browser,options={},missingDogArt=false){
     }
     return serveCheckout(route,origin);
   });
-  await page.goto(url);
+  await page.goto(shortcut?url+'&qago='+shortcut:url);
   await page.locator('#btn-start-gate-go').click({timeout:65000});
   await wait(page,()=>!!window.templeNormalReview&&document.querySelector('.c35-active'));
   return {page,errors};
@@ -1160,5 +1164,142 @@ test('Revision 7 mixed RPG is independent in first mode and survives the home ro
       assert.deepEqual(errors,[]);
       await page.close();
     }
+  }finally{await browser.close();}
+});
+
+test('Batch B real helium inflation gives five-balloon clearance with mobile input', {timeout:160000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:844,height:390},hasTouch:true,isMobile:true});
+    await page.evaluate(()=>rpgSetMode('off'));
+    await normalFall(page);
+    const entry=await status(page);
+    await walk(page,108);
+    await walk(page,entry.shop-105);
+    const refill=page.getByRole('button',{name:'領取本關練習補給'});
+    if(await refill.isVisible())await refill.click();
+    await page.getByRole('button',{name:/返回探索/}).click();
+    await page.keyboard.press('Digit5');
+    const meterValues=[];
+    for(const [i,limit] of [24,28,34,38,43.5].entries()){
+      const before=(await status(page)).rounds;
+      await page.keyboard.down('KeyZ');
+      const amount=await page.waitForFunction(limit=>{
+        const state=templeNormalReview();
+        if(!state.inflating||state.charge<limit)return false;
+        window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyZ',key:'z'}));
+        return state.charge;
+      },limit,{polling:'raf'});
+      await page.keyboard.up('KeyZ');
+      await wait(page,n=>templeNormalReview().stock.He===n,i+1);
+      const sampled=await amount.jsonValue();
+      assert.ok(sampled>=24&&sampled<=44);
+      meterValues.push(sampled);
+      assert.equal((await status(page)).rounds,before-1);
+      assert.equal(await page.evaluate(()=>templeLiftPoints('He')),10*(i+1));
+    }
+    assert.equal(new Set(meterValues).size,5);
+    const beforeReload=await status(page);
+    await page.reload();
+    await page.locator('#btn-start-gate-go').click({timeout:65000});
+    await wait(page,()=>window.templeNormalReview&&document.querySelector('.c35-active'));
+    assert.deepEqual((await status(page)).sizes.He,beforeReload.sizes.He);
+    assert.equal((await status(page)).rounds,beforeReload.rounds);
+    assert.equal(await page.evaluate(()=>templeLiftPoints('He')),50);
+    await normalFall(page);
+
+    const cdp=await page.context().newCDPSession(page);
+    const point=async(selector,id)=>{
+      const box=await page.locator(selector).boundingBox();
+      assert.ok(box);
+      return {x:box.x+box.width/2,y:box.y+box.height/2,id};
+    };
+    const lift=await point('#btn-attack',1), right=await point('#btn-right',2);
+    const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const stop=await record(page,'batch-b-mobile-five-helium');
+    for(const [label,offset,verticalFirst] of [['together',110,false],['rise-first',65,true],['near-wall',13,false]]){
+      await page.evaluate(offset=>templeFlightStart(offset),offset);
+      await wait(page,()=>templeNormalReview().readyToSwitch);
+      await page.keyboard.press('Digit7');
+      if(verticalFirst){
+        await touch('touchStart',[lift]);
+        await wait(page,()=>templeNormalReview().y<=337);
+      }
+      await touch('touchStart',[lift,right]);
+      await wait(page,()=>templeNormalReview().x>templeNormalReview().walls[0].x+43);
+      await touch('touchEnd',[]);
+      await wait(page,()=>templeNormalReview().ground&&!templeNormalReview().attached);
+      assert.equal((await status(page)).stock.He,5);
+      await snap(page,'batch-b-helium-'+label);
+    }
+    await stop();
+    assert.deepEqual(errors,[]);
+    console.log('Green helium meter values:',JSON.stringify(meterValues));
+  }finally{await browser.close();}
+});
+
+test('Batch B hall loads the installed modules and preserves the walking and well routes', {timeout:130000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}},false,'hall-art');
+    await wait(page,()=>templeHallFilesReady()&&templeNormalReview().x===260);
+    assert.equal((await status(page)).scene,'hall');
+    await snap(page,'batch-b-hall-left');
+    const stop=await record(page,'batch-b-hall-traverse');
+    const entry=await status(page);
+    await walk(page,entry.wellLeft-20);
+    await snap(page,'batch-b-well-covered');
+    await page.keyboard.down('ArrowRight');
+    await page.keyboard.press('Space');
+    await wait(page,()=>templeNormalReview().x>templeNormalReview().wellRight+24);
+    await page.keyboard.up('ArrowRight');
+    await wait(page,()=>templeNormalReview().ground);
+    await walk(page,1630);
+    await snap(page,'batch-b-hall-center');
+    await walk(page,entry.rightEnd-213);
+    await snap(page,'batch-b-hall-right');
+    assert.equal(Boolean((await status(page)).trap),false);
+    await stop();
+    assert.deepEqual(errors,[]);
+    await page.close();
+
+    for(const [width,height] of [[844,390],[1024,768]]){
+      const result=await open(browser,{viewport:{width,height},hasTouch:true,isMobile:true},false,'hall-art');
+      await wait(result.page,()=>templeHallFilesReady());
+      await snap(result.page,'batch-b-hall-'+width);
+      assert.deepEqual(result.errors,[]);
+      await result.page.close();
+    }
+
+    for(const [key,expected] of [['practice-walls','under'],['well-helium','under']]){
+      const result=await open(browser,{viewport:{width:1280,height:720}},false,key);
+      await wait(result.page,scene=>templeNormalReview().scene===scene,expected);
+      const state=await status(result.page);
+      if(key==='practice-walls')assert.equal(state.x,state.firstWall-155);
+      else assert.equal(state.stock.He,14);
+      assert.deepEqual(result.errors,[]);
+      await result.page.close();
+    }
+  }finally{await browser.close();}
+});
+
+test('Batch B twelve standard helium balloons reach the well exit without torch loss', {timeout:65000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}},false,'well-helium');
+    await page.evaluate(()=>{
+      templeNoHeatFixture();
+      c35QaResources.apply({He:12});
+    });
+    await wait(page,()=>templeNormalReview().readyToSwitch);
+    await page.keyboard.press('Digit7');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().wellFlying&&templeNormalReview().flightCount===12);
+    await wait(page,()=>templeNormalReview().travel===-1);
+    assert.equal((await status(page)).stock.He,12);
+    await page.keyboard.up('KeyZ');
+    await wait(page,()=>templeNormalReview().scene==='hall');
+    await finishDialogue(page);
+    assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });

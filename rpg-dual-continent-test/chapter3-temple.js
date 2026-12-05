@@ -14,6 +14,7 @@ let tutorialTank, tutorialShown;
 let finishedBalloon;
 const controls=window.adventureEquipmentKeyboard;
 const flight=window.c35FlightModel;
+const hallArt=window.c35HallArt;
 const WELL_HEAT=[{level:358,side:-1},{level:237,side:1}];
 const guide=window.createTempleFlightGuide(wrapper,WELL_HEAT,()=>{
   if(active&&mode==='flight-guide')play();
@@ -277,7 +278,6 @@ const ASSETS={
   "hero_run_v3_04": "chapter3-temple-assets/hero_run_v3_04.webp",
   "hero_hurt": "chapter3-temple-assets/hero_hurt.webp",
   "tank_H": "chapter3-temple-assets/tank_H.webp",
-  "chapter3_temple_bg_far": "chapter3-temple-assets/chapter3_temple_bg_far.webp",
   "dog_run_02": "chapter3-temple-assets/dog_run_02.webp",
   "hero_run_v3_03": "chapter3-temple-assets/hero_run_v3_03.webp",
   "hero_run_v3_02": "chapter3-temple-assets/hero_run_v3_02.webp",
@@ -285,7 +285,6 @@ const ASSETS={
   "hero_inflate": "chapter3-temple-assets/hero_inflate.webp",
   "hero_idle": "chapter3-temple-assets/hero_idle.webp",
   "dungeon_bg": "chapter3-temple-assets/dungeon_bg.webp",
-  "chapter3_temple_bg_near": "chapter3-temple-assets/chapter3_temple_bg_near.webp",
   "hero_float": "chapter3-temple-assets/hero_float.webp",
   "hero_fall": getAssetSourceCandidates('assets/adventure/hero/hero_fall.png')[0].url,
   "ball_H": "chapter3-temple-assets/balloon-H.webp",
@@ -316,6 +315,7 @@ for(const [key,src] of Object.entries(ASSETS)){
 }
 const officialArt={
   ...accidentModel.files,
+  ...hallArt.files,
   mysteryBalloon:'item_mystery_floating_balloon.png',
   wallTorch:'temple_wall_torch.png',
   torchFlame:'temple_torch_flame_sheet.png',
@@ -354,7 +354,7 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev7-batch-a');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev7-batch-b');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -417,7 +417,7 @@ window.c35TempleMediaReady=Promise.all([
 ]).then(prepareMerchantBalloonPortrait);
 const g=ctx,$=id=>document.getElementById('c35-'+id);let keys={},pressed={},t=0,scene='hall',cam=0,mode='title';let p,dog,balloons,gas,seen,done,checkpoint,flash,particles,toast,toastEnd,trapTime,fireHit,merchantVisited,exitReady,wear,score;const W=960,H=540, floor=470;
 // Keep a full-width walking trap and a generous jump window within the normal jump arc.
-const HALL_TRAP=1227, HALL_EXIT=1343, HALL_RETURN=1445, HALL_END=1830;
+const HALL_TRAP=1227, HALL_EXIT=1343, HALL_RETURN=1445, HALL_END=hallArt.extent;
 const ORIGINAL_WELL_OPENING=170;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
 const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:HALL_END-HALL_EXIT}];
@@ -1973,14 +1973,14 @@ drawCeiling(FIRE_START,FIRE_END-FIRE_START,ceiling(FIRE_START));
 drawCeiling(3910,780,ceiling(3910));
 drawPracticeSigns();
 }
-function draw(){g.clearRect(0,0,W,H);if(wellTravel){drawWellTravel();return;}if(scene==='hall'){rect(0,0,W,H,'#d2ae83');layer('chapter3_temple_bg_far',.15);layer('chapter3_temple_bg_near',.75)}else dungeon();g.save();g.translate(-cam,0);
+function draw(){g.clearRect(0,0,W,H);if(wellTravel){drawWellTravel();return;}
 if(scene==='hall'){
-  const statues=img.chapter3_temple_bg_mid;
-  if(assetReady(statues))g.drawImage(statues,0,0,W,H);
-  sprite('companion_bubble',930,470,284);
-  sprite('companion_curl',1090,470,284);
-}
+  rect(0,0,W,H,'#9d703f');
+  hallArt.backdrop(g,img,cam,W);
+}else dungeon();
+g.save();g.translate(-cam,0);
 if(scene==='hall'){
+  hallArt.architecture(g,img,cam,W);
   drawHallGround(WELL_MOUTH,floor,0,HALL_END,!templeState().wellOpened);
   if(qaDebug)txt('古老神殿',360,440,18,'#815a32');
 }
@@ -2065,6 +2065,7 @@ if(accidentShot){
 }else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
 drawTempleDog(p,p.ground);
 g.filter='none';
+if(scene==='hall')hallArt.foreground(g,img);
 drawAccidentEffects();
 if(!accidentShot&&!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
 if(inflating){let k=inflateGas;const outlet=inflateOutlet();tank(p.x+p.face*42,p.y,k,p.face);drawInflationBalloon(outlet.x,outlet.y,k,.22+.78*charge/FULL_CHARGE);txt(charge>GOOD_MAX?'偏大，現在可放開！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}
@@ -2379,6 +2380,10 @@ if(advDevMode()&&window.c35LaunchQa){
   window.c35ApplyQa=async function(scenario){
     c2Flow().temple={};
     begin(true);
+    if(scenario==='hall-art'){
+      moveToSafe(260);
+      return;
+    }
     if(scenario==='well-first'){
       p.x=HALL_TRAP-120;cam=p.x-380;
       return;
