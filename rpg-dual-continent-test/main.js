@@ -44,7 +44,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 // ── 版本資訊 ──────────────────────────────────
 const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
-const GAME_BUILD_REVISION = 'Asset Loading Stability Release 1｜第二大陸開發基準';
+const GAME_BUILD_REVISION = 'Temple Integration Test 3 · Revision 8';
 const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 
@@ -7934,13 +7934,19 @@ function checkHiddenTreasure() {
     // 必須帶狗才能觸發隱藏物
     if (!bringBalloonDog) return;
     if (!currentHiddenTreasure || currentHiddenTreasure.found) return;
-    if (currentRunStats.foundHiddenTreasure) return; // 本輪已取得，不重複
+    if (currentRunStats.foundHiddenTreasure && !currentHiddenTreasure.onDiscover) return; // 特殊關卡可各自登記獨立道具
     if (typeof currentHiddenTreasure.x !== 'number') return;
     const t = currentHiddenTreasure;
     const R = 50;
     if (!rectsOverlap(player.x, player.y, player.w, player.h, t.x-R, t.y-R, R*2, R*2)) return;
 
     t.found = true;
+    if (t.onDiscover) {
+      sfxPlay('secretDiscovered');
+      spawnTreasurePickupEffect('找到' + t.name + '！', '');
+      t.onDiscover(t);
+      return;
+    }
     currentRunStats.foundHiddenTreasure = true;
     try { advNoteExplore(t); } catch (e) {} // v0.3.63：本趟探索（和永久解鎖分開）
     try { sfxPlay('secretDiscovered'); } catch (e) {} // v0.3.64：真的找到隱藏寶藏 / 秘笈（鼻子發光不播）
@@ -14226,7 +14232,7 @@ function getDogArtMode() {
   }
   return dogArtModeLock;
 }
-function drawCompanionDog(cx) {
+function drawCompanionDog(cx, pose) {
   const a = getDogWorldAnchor();
   const mode = getDogArtMode();
   if (mode === 'none') return;
@@ -14236,7 +14242,7 @@ function drawCompanionDog(cx) {
     dogLastDraw = { mode: 'vector', x: a.x - cx, y: a.y };
     return;
   }
-  const pose = getDogPoseKey();
+  pose ??= getDogPoseKey();
   if (pose.state === 'hurt' && isPlayerHurtBlinkHidden()) { // 小V閃爍消失的那幾幀，狗也一起消失
     dogLastDraw = { mode: 'sprite', pose: pose.key, state: 'hurt', hiddenBlink: true };
     return;
@@ -15030,7 +15036,7 @@ function drawHudHeart(cx, cy, size, kind) {
   ctx.lineWidth = 1.6; ctx.strokeStyle = kind === 'full' ? '#ffd0dc' : '#ff8fb0'; ctx.stroke();
   ctx.restore();
 }
-function drawHUD() {
+function drawHUD(resources) {
   const timeLeft = Math.max(0, LEVEL_DURATION - Math.floor(elapsedSec));
   const pad = 10;
 
@@ -15051,12 +15057,12 @@ function drawHUD() {
   // ── 左上：HP 心心條 ──
   // v0.3.57：HUD 愛心改成清楚的滿心 / 半心 / 空心（和結算頁、小V的家同一套規則），數字放大
   const heartY = 22;
-  const heartSize = 22;
+  const heartSize = 32;
   const _healBounce = getHealHudBounceScale(); // v0.3.55：補血時心心短暫放大回彈
   const _kinds = getHeartKinds(Math.max(0, Math.min(player.maxHp, Number(player.hp) || 0)), player.maxHp);
-  _kinds.forEach((kind, i) => drawHudHeart(pad + 11 + i * (heartSize + 5), heartY, heartSize * _healBounce, kind));
+  _kinds.forEach((kind, i) => drawHudHeart(pad + 16 + i * (heartSize + 5), heartY, heartSize * _healBounce, kind));
   ctx.globalAlpha = 1.0;
-  ctx.font = 'bold 13px sans-serif';
+  ctx.font = 'bold 17px sans-serif';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
   ctx.fillStyle = player.hp % 1 > 0 ? '#FDCB6E' : '#ffd6e2';
   const _hpTxt = (Number(player.hp) || 0) + ' / ' + player.maxHp;
@@ -15066,8 +15072,8 @@ function drawHUD() {
   // ── 右上：收集資料（金幣、氣球） ──
   ctx.textAlign = 'right';
   ctx.font = 'bold 13px sans-serif';
-  const showRound  = roundBalloons.length > 0;
-  let rx = CANVAS_W - pad;
+  const showRound  = resources || roundBalloons.length > 0;
+  let rx = CANVAS_W * 0.79;
   // v0.3.50：HUD 圖示改用正式道具圖（約 18px，數字在右邊）；圖沒載好 → 原本 emoji
   const hudIcon = (key, emoji, num, color) => {
     ctx.fillStyle = color;
@@ -15083,12 +15089,12 @@ function drawHUD() {
     }
   };
   if (showRound) {
-    hudIcon('round', '⚪', currentRunStats.roundBalloon, '#A29BFE');
-    rx -= 56;
+    hudIcon('round', '⚪', resources?.round ?? currentRunStats.roundBalloon, '#A29BFE');
+    rx -= 43;
   }
-  hudIcon('b260', '🎈', player.balloonsCollected, '#FF6B9D');
-  rx -= 60;
-  hudIcon('coin', '🪙', player.coinsCollected, '#FFD93D');
+  hudIcon('b260', '🎈', resources?.b260 ?? player.balloonsCollected, '#FF6B9D');
+  rx -= 43;
+  hudIcon('coin', '🪙', resources?.coins ?? player.coinsCollected, '#FFD93D');
 
   // ── 中央：關卡名稱 + 計時器（正式 UI，非 debug）──
   ctx.textAlign = 'center';
@@ -15511,7 +15517,7 @@ function drawVersionInfo() {
 
     if (compactUi) {
       // 手機版：短版版本號放在左側，避開右側按鈕
-      ctx.fillText('[TEST] ' + getShortVersionLabel(), 8, 44);
+      ctx.fillText('[TEST] ' + getShortVersionLabel(), 8, 49);
     } else {
       ctx.textAlign = 'right';
       ctx.fillText(
@@ -15532,8 +15538,8 @@ function drawVersionInfo() {
   const tw  = ctx.measureText(vText).width;
 
   // 手機版：避開右側按鈕（約佔 120px），改放左側上方
-  const px = compactUi ? 8 : CANVAS_W - tw - 10;
-  const py = compactUi ? 4 : 4;
+  const px = 8;
+  const py = 56;
 
   ctx.fillStyle = 'rgba(0,0,0,0.65)';
   ctx.fillRect(px - 4, py, tw + 8, 18);
@@ -19882,6 +19888,9 @@ function rpgBuildScene(id, extra) {
     // 狗狗陪伴次數用完、消氣 → 星靈一生只提醒一次（顯示模式「全部關閉」也會提醒）（事件 ID 沿用，保護舊觀看紀錄）
     'rpg010_dog_left': { title: '氣球小狗消氣了', policy: 'oncePerPlayer', saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.dogLeft.map(t => ({ sp: 'spirit', face: 'star_spirit_normal', text: t })) },
     // 1-2：真的做出氣球槌（一般教學，三段模式）
+    'rpg011_equipment_controls': { title: '做出氣球槌', modeControlled: true, requirePages: true, saveHistory: true,
+      left: null, right: 'star_spirit_normal',
+      pages: window.adventureEquipmentKeyboard.hammerLesson(rpgIsSeen('rpg011_hammer_crafted'), RPG_TEXT.hammerCrafted.slice(1)) },
     'rpg011_hammer_crafted': { title: '做出氣球槌', modeControlled: true, saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.hammerCrafted.map((t, i, a) => ({ sp: 'spirit', face: 'star_spirit_normal', text: t, focusHud: i === a.length - 1 })) },
     // 2-4：撿到金色油管環、變成王權劍之後（一般教學，三段模式）
     'rpg013_golden_ring': { title: '金色油管環', modeControlled: true, saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.goldenRing.map(t => ({ sp: 'spirit', face: 'star_spirit_normal', text: t })) },
@@ -19954,7 +19963,7 @@ const RPG_NOTE_DEFS = {
   dogTurns:      { title: '氣球小狗會消氣', summary: '氣球小狗會隨著冒險逐漸耗損、消氣。要留意陪伴次數，好好珍惜牠！', from: ['rpg010_dog_left'] },
   dogStart:      { title: '氣球小狗', summary: '你一開始就有一隻氣球小狗，可以帶牠一起冒險；有牠陪伴，每次通關都能恢復 0.5 點 HP，還能幫你發現隱藏的寶物。', from: ['rpg001_stage11_intro'] },
   hammerSwitch:  { title: '使用氣球槌', summary: '找到氣球槌秘笈、做出氣球槌後：電腦按 2，手機按換武器鍵（🔁），就能切換成槌子。', from: ['rpg007_recipe:basicHammer'] },
-  hammer:        { title: '氣球槌', summary: '氣球槌不只能攻擊，還可以把氣球蠍子打飛。', from: ['rpg011_hammer_crafted'] },
+  hammer:        { title: '氣球槌', summary: '氣球槌不只能攻擊，還可以把氣球蠍子打飛。', from: ['rpg011_hammer_crafted', 'rpg011_equipment_controls'] },
   royalSword:    { title: '王權劍', summary: '金色油管環的力量能讓氣球劍變成王權劍；其他氣球武器（例如氣球槌）沒有這種保護。', from: ['rpg013_golden_ring'] },
   popOrangeOil:  { title: '武器碰到橘子怪', summary: '橘子怪的橘子皮油會把氣球武器弄爆。', from: ['rpg003_weapon_pop:orangeOil'] },
   popSpike:      { title: '武器碰到尖刺', summary: '尖刺會把氣球武器刺破，武器一碰到就會爆掉。', from: ['rpg003_weapon_pop:spike'] }, // v0.3.70
@@ -20258,6 +20267,35 @@ function rpgUpdate() {
       rpgRequest('rpg005_first_orange', () => orangeNemeses.some(o => rpgEntityAheadOnScreen(o.x, o.w, 640)),
         { target: () => orangeNemeses.filter(o => rpgEntityAheadOnScreen(o.x, o.w, 640)).sort((a, b) => a.x - b.x)[0] });
   }
+  rpgCheckDogTreasure();
+  // v0.3.61：rpg013 金色油管環 — 掉落演出完成、落地並清楚出現在畫面上（還沒被撿起）時播放；不會幫玩家撿
+  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss && orangeKingBoss.phase !== 'defeated'
+      && orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive && !rpgWasShownThisAttempt('rpg013_golden_ring')) {
+    const rg = orangeKingBoss.ring, rsx = rg.x - cameraX;
+    if (rsx > 20 && rsx < CANVAS_W - 20)
+      rpgRequest('rpg013_golden_ring', () => !!orangeKingBoss && !!orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive,
+        { target: () => (orangeKingBoss && orangeKingBoss.ring) ? { x: orangeKingBoss.ring.x - 30, y: orangeKingBoss.ring.y - 30, w: 60, h: 50 } : null });
+  }
+  // v0.3.60：2-4 橘子王登場互嗆 — 橘子王落地吼叫（introRoar）時、正式開打之前
+  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss
+      && orangeKingBoss.phase === 'introRoar' && orangeKingBoss.phaseMs >= 300 && !rpgWasShownThisAttempt('rpg014_boss_taunt')) {
+    rpgRequest('rpg014_boss_taunt', () => !!orangeKingBoss && orangeKingBoss.phase === 'introRoar');
+  }
+  rpgPlayQueued();
+}
+function rpgPlayQueued() {
+  // 依序播放佇列（素材還沒載好就等；條件已不成立就取消，且不記成已觀看）
+  while (rpgQueue.length) {
+    const q = rpgQueue[0];
+    let ok = false; try { ok = q.valid(); } catch (e) { ok = false; }
+    if (!ok) { rpgQueue.shift(); rpgAttempt.queued.delete(q.scene.id); continue; }
+    if (!rpgSceneAssetsSettled(q.scene)) return;
+    rpgQueue.shift();
+    rpgOpen(q.scene);
+    return;
+  }
+}
+function rpgCheckDogTreasure() {
   // 006：小狗尋寶（沿用 dogNoseLevel：L1 = 400px 內就觸發）
   const sensing = bringBalloonDog && dogNoseLevel >= 1 && !!dogScentTarget();
   if (sensing && !rpgAttempt.dogInRange) {
@@ -20274,29 +20312,6 @@ function rpgUpdate() {
         rpgQueue = rpgQueue.filter(q => q.scene.id !== id);
       }
     });
-  }
-  // v0.3.61：rpg013 金色油管環 — 掉落演出完成、落地並清楚出現在畫面上（還沒被撿起）時播放；不會幫玩家撿
-  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss && orangeKingBoss.phase !== 'defeated'
-      && orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive && !rpgWasShownThisAttempt('rpg013_golden_ring')) {
-    const rg = orangeKingBoss.ring, rsx = rg.x - cameraX;
-    if (rsx > 20 && rsx < CANVAS_W - 20)
-      rpgRequest('rpg013_golden_ring', () => !!orangeKingBoss && !!orangeKingBoss.ring && orangeKingBoss.ring.state === 'grounded' && !orangeKingBoss.ringActive,
-        { target: () => (orangeKingBoss && orangeKingBoss.ring) ? { x: orangeKingBoss.ring.x - 30, y: orangeKingBoss.ring.y - 30, w: 60, h: 50 } : null });
-  }
-  // v0.3.60：2-4 橘子王登場互嗆 — 橘子王落地吼叫（introRoar）時、正式開打之前
-  if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive() && orangeKingBoss
-      && orangeKingBoss.phase === 'introRoar' && orangeKingBoss.phaseMs >= 300 && !rpgWasShownThisAttempt('rpg014_boss_taunt')) {
-    rpgRequest('rpg014_boss_taunt', () => !!orangeKingBoss && orangeKingBoss.phase === 'introRoar');
-  }
-  // 依序播放佇列（素材還沒載好就等；條件已不成立就取消，且不記成已觀看）
-  while (rpgQueue.length) {
-    const q = rpgQueue[0];
-    let ok = false; try { ok = q.valid(); } catch (e) { ok = false; }
-    if (!ok) { rpgQueue.shift(); rpgAttempt.queued.delete(q.scene.id); continue; }
-    if (!rpgSceneAssetsSettled(q.scene)) return;
-    rpgQueue.shift();
-    rpgOpen(q.scene);
-    return;
   }
 }
 // 007 / 008：checkHiddenTreasure() 真的取得寶物後呼叫（回傳 true = 會播 RPG，可省略重複的舊文字）
@@ -20510,7 +20525,7 @@ function rpgShowPage(i) {
   nm.dataset.sp = p.sp;
   const next = ov.querySelector('.rpg-next');
   const options = ov.querySelector('.rpg-options');
-  next.hidden = !!p.options;
+  next.hidden = !!p.options || !!p.equipmentStep;
   next.textContent = (i >= scene.pages.length - 1) ? '結束 ▼' : '繼續 ▼';
   options.hidden = !p.options?.length;
   options.classList.toggle('rpg-options--choice', p.options?.length === 2);
@@ -20531,8 +20546,8 @@ function rpgShowPage(i) {
   ov.querySelector('.rpg-box').classList.remove('rpg-box--done');
   cancelAnimationFrame(rpgRaf);
   const segs = rpgParseMarkup(rpgPageText(p));
-  rpgSetButtonFocus(p.focusSwitchBtn && rpgIsTouchControlsShown() ? 'btn-switch-weapon' : null); // v0.3.62：只在這一頁圈出換武器鍵
-  try { rpgSetHudFocus(!!p.focusHud && !scene.ui); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
+  rpgSetButtonFocus(rpgIsTouchControlsShown() ? (p.focusSwitchBtn ? 'btn-switch-weapon' : p.focusUseBtn ? 'btn-attack' : null) : null); // v0.3.62：只在這一頁圈出換武器鍵
+  try { rpgSetHudFocus(!scene.ui && (typeof p.focusHud === 'function' ? p.focusHud() : p.focusHud)); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
   const total = segs.reduce((a, sg) => a + sg.chars.length, 0);
   const tick = () => {
     if (!rpgActive) return;
@@ -20569,6 +20584,7 @@ function rpgHandleAction(act) {
     ov.querySelector('.rpg-box').classList.add('rpg-box--done');
     return;
   }
+  if (page.equipmentStep) return;
   if (rpgPageIdx < rpgActive.pages.length - 1) rpgShowPage(rpgPageIdx + 1);
   else rpgClose('finished');
 }
@@ -22298,16 +22314,19 @@ function h2ResTiles() {
   if (keys.length) list.push({ key: 'keyItems', name: '重要物品', label: '重要物品', icon: keys[0].type === 'bossNote' ? 'bossNote' : 'bossNote', count: keys.length, tab: 'key' });
   return list;
 }
+function h2HeartPatchSupply(hp, maxHp, coins) {
+  const full = hp >= maxHp;
+  return { key: 'heartPatch', name: '愛心貼布', icon: 'heartPatch', price: BANDAGE_PRICE, heal: BANDAGE_HEAL, buyNow: true,
+    desc: '價格 $' + BANDAGE_PRICE + '（冒險金幣）：買了立即使用，恢復 ' + BANDAGE_HEAL + ' HP（不放進背包）',
+    act: full ? '生命已滿' : coins < BANDAGE_PRICE ? '金幣不足' : '購買並使用', off: full || coins < BANDAGE_PRICE };
+}
 function h2SupplyItems() {
   ensureInventoryItems();
   const maxHp = player.maxHp || CONFIG.PLAYER_MAX_HP || 3;
   const full = (Number(player.hp) || 0) >= maxHp;
   const coins = playerInventory.coins || 0;
   const it = playerInventory.items || {};
-  const list = [];
-  list.push({ key: 'heartPatch', name: '愛心貼布', icon: 'heartPatch', price: BANDAGE_PRICE, buyNow: true,
-    desc: '價格 $' + BANDAGE_PRICE + '（冒險金幣）：買了立即使用，恢復 ' + BANDAGE_HEAL + ' HP（不放進背包）',
-    act: full ? '生命已滿' : coins < BANDAGE_PRICE ? '金幣不足' : '購買並使用', off: full || coins < BANDAGE_PRICE });
+  const list = [h2HeartPatchSupply(Number(player.hp) || 0, maxHp, coins)];
   ['bandage', 'firstAidKit'].forEach(id => {
     const item = SHOP_ITEMS[id]; if (!item) return;
     const n = it[id] || 0;
@@ -22863,8 +22882,8 @@ function h2RowHtml(o) {
     + (o.desc ? '<div class="h2-row-desc">' + o.desc + '</div>' : '') + (o.extra || '') + '</div>'
     + '<div class="h2-row-side">' + (o.side || '') + '</div></div>';
 }
-function h2CoinBar(withV) {
-  let html = '<div class="h2-coinbar"><span>' + h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (playerInventory.coins || 0) + '</span>';
+function h2CoinBar(withV, coins = playerInventory.coins) {
+  let html = '<div class="h2-coinbar"><span>' + h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (coins || 0) + '</span>';
   if (withV) { const w = ensurePlayerWallet(); html += '<span>' + h2Icon('vCoins', 'adv-currency-icon') + ' V 幣 ' + ((w && w.vCoins) || 0) + '</span>'; }
   return html + '</div>';
 }
@@ -22878,6 +22897,18 @@ function h2SupplyRowsHtml() {
     })).join('') + '</div>'
     + '<div class="h2-sub" style="margin-top:0.7em">補血不會超過生命上限；生命已滿時不會消耗道具。</div>';
 }
+function h2ShopRow({id,name,price,have,room,q,maxQty,poor,desc,iconHtml,fullLabel='已達攜帶上限'}) {
+  const total = price * q;
+  const qtyHtml = '<span class="h2-qty"><button type="button" data-h2-act="qty" data-key="' + id + '" data-d="1" aria-label="增加數量"' + (room <= 0 || q >= maxQty ? ' disabled' : '') + '>▲</button>'
+    + '<b>' + (room <= 0 ? 0 : q) + '</b><button type="button" data-h2-act="qty" data-key="' + id + '" data-d="-1" aria-label="減少數量"' + (room <= 0 || q <= 1 ? ' disabled' : '') + '>▼</button></span>';
+  const btn = room <= 0 ? '<button type="button" class="h2-pill h2-pill--green" disabled>' + h2Esc(fullLabel) + '</button>'
+    : '<button type="button" class="h2-pill h2-pill--green" data-h2-act="buy" data-key="' + id + '"' + (poor ? ' disabled' : '') + '>' + (poor ? '金幣不足' : '購買') + '</button>';
+  return h2RowHtml({iconHtml, badge:'<span class="h2-count' + (have <= 0 ? ' is-zero' : '') + '">' + have + '</span>',
+    name, price, full:room <= 0, attr:' data-shop-row="' + id + '"',
+    state:room <= 0 ? fullLabel : poor ? '金幣不足' : '', desc,
+    side:qtyHtml + '<span class="h2-price">合計 $' + (room <= 0 ? 0 : total) + '</span>' + btn});
+}
+
 function h2PanelBody(kind, tab) {
   const inv = playerInventory;
   if (kind === 'recipes') {
@@ -22905,7 +22936,11 @@ function h2PanelBody(kind, tab) {
   if (kind === 'supply' || (kind === 'bag' && tab === 'supply')) return (kind === 'bag' ? h2CoinBar() : '') + h2SupplyRowsHtml();
   if (kind === 'bag' && tab === 'weapon') {
     const ws = h2WeaponRecipes();
-    if (!ws.length && !h2DiceBagRowHtml()) return h2CoinBar() + '<div class="h2-empty">還沒有武器。</div>';
+    const gas = inv.c2Flow?.temple;
+    const cylinders = [['H','氫氣瓶'],['He','氦氣瓶']].filter(([id]) => gas?.unlocked?.[id])
+      .map(([id,name]) => h2RowHtml({name, badge:'<span class="h2-count">1</span>',
+        desc: (gas.tankGas?.[id] || 0) > 0 ? '氣瓶已收進背包，剩餘氣量可在關卡內查看' : '氣量已用完 · 瓶身保留'})).join('');
+    if (!ws.length && !h2DiceBagRowHtml() && !cylinders) return h2CoinBar() + '<div class="h2-empty">還沒有武器。</div>';
     const ci = inv.craftedItems || {};
     return h2CoinBar() + '<div class="h2-list">' + ws.map(r => {
       const n = ci[r.id] || 0;
@@ -22914,7 +22949,7 @@ function h2PanelBody(kind, tab) {
       return h2RowHtml({ iconHtml: h2Icon(r.id), badge: '<span class="h2-count">' + n + '</span>', name: r.name, zero: n <= 0,
         desc: '持有 ' + n + (isFinite(cap) ? ' / 上限 ' + cap : '') + '　｜　耐久：可攻擊 ' + r.durability + ' 次' + (eq > 0 ? '　｜　裝備中剩餘耐久 ' + eq : ''),
         side: '<button type="button" class="h2-pill h2-pill--yellow h2-pill--sm" onclick="h2_openGuidebook(\'' + r.id + '\')">去秘笈製作</button>' });
-    }).join('') + h2DiceBagRowHtml() + '</div><div class="h2-sub" style="margin-top:0.7em">武器在冒險中用暫停選單或 🔁 切換；這裡只顯示持有數量。</div>';
+    }).join('') + h2DiceBagRowHtml() + cylinders + '</div><div class="h2-sub" style="margin-top:0.7em">武器在冒險中用暫停選單或 🔁 切換；這裡只顯示持有數量。</div>';
   }
   if (kind === 'bag' && tab === 'mat') {
     return h2CoinBar() + '<div class="h2-list">'
@@ -22936,14 +22971,8 @@ function h2PanelBody(kind, tab) {
     return h2CoinBar() + '<div class="h2-list">' + Object.values(SHOP_ITEMS).map(item => {
       const have = inv.items[item.id] || 0, room = Math.max(0, item.maxCarry - have);
       const q = h2ShopQty(item.id), total = item.priceCoins * q, poor = (inv.coins || 0) < total;
-      const qtyHtml = '<span class="h2-qty"><button type="button" data-h2-act="qty" data-key="' + item.id + '" data-d="1" aria-label="增加數量"' + (room <= 0 || q >= h2ShopRoom(item.id) ? ' disabled' : '') + '>▲</button>'
-        + '<b>' + (room <= 0 ? 0 : q) + '</b><button type="button" data-h2-act="qty" data-key="' + item.id + '" data-d="-1" aria-label="減少數量"' + (room <= 0 || q <= 1 ? ' disabled' : '') + '>▼</button></span>';
-      const btn = room <= 0 ? '<button type="button" class="h2-pill h2-pill--green" disabled>已達攜帶上限</button>'
-        : '<button type="button" class="h2-pill h2-pill--green" data-h2-act="buy" data-key="' + item.id + '"' + (poor ? ' disabled' : '') + '>' + (poor ? '金幣不足' : '購買') + '</button>';
-      return h2RowHtml({ iconHtml: h2Icon(item.id), badge: '<span class="h2-count' + (have <= 0 ? ' is-zero' : '') + '">' + have + '</span>', name: item.name, full: room <= 0, attr: ' data-shop-row="' + item.id + '"',
-        price: item.priceCoins, state: room <= 0 ? '已達攜帶上限' : poor ? '金幣不足' : '',
-        desc: h2Esc(item.description) + '<br>持有 ' + have + ' / 攜帶上限 ' + item.maxCarry,
-        side: qtyHtml + '<span class="h2-price">合計 $' + (room <= 0 ? 0 : total) + '</span>' + btn });
+      return h2ShopRow({id:item.id,name:item.name,price:item.priceCoins,have,room,q,maxQty:h2ShopRoom(item.id),poor,
+        desc:h2Esc(item.description) + '<br>持有 ' + have + ' / 攜帶上限 ' + item.maxCarry,iconHtml:h2Icon(item.id)});
     }).join('') + ((typeof v395ShopRowsHtml === 'function') ? v395ShopRowsHtml() : '') + '</div><div class="h2-sub" style="margin-top:0.7em">最多只能買到攜帶上限；冒險金幣只能用冒險中撿到的金幣，沒有儲值。</div>';
   }
   if (kind === 'challenge') {
@@ -23552,7 +23581,7 @@ function p2RenderPause() {
     const pid = h2$('p2-pid'); if (pid) pid.textContent = p.id || 'Player';
     const hearts = h2$('p2-hearts'); if (hearts) { const html = buildHpHeartsHtml(); if (hearts.dataset.html !== html) { hearts.dataset.html = html; hearts.innerHTML = html; } hearts.classList.toggle('is-many', (player.maxHp || 3) > 4); }
     const stage = h2$('p2-stage'); if (stage) stage.textContent = getChapterDisplayTitle(currentLevelIndex);
-    const coins = h2$('p2-coins'); if (coins) coins.innerHTML = h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (playerInventory.coins || 0);
+    const coins = h2$('p2-coins'); if (coins) coins.innerHTML = h2Icon('coins', 'h2-coin-ico') + ' 冒險金幣 ' + (window.c35ResourceView?.()?.coins ?? (playerInventory.coins || 0));
     const pr = h2OfficialProgress(); const fill = h2$('p2-progress-fill'); if (fill) fill.style.width = (pr.total ? pr.done / pr.total * 100 : 0).toFixed(2) + '%';
     p2RelabelPrep(); p2RelabelMode();
   } catch (e) { console.warn('[Pause2]', e); }
@@ -23934,7 +23963,7 @@ function rpgBuildPopScene(id, extra) {
 function rpgHammerTutorialDue() {
   if (typeof adventureTestLoadoutActive !== 'undefined' && adventureTestLoadoutActive) return false;
   if (!(((playerInventory.craftedItems || {}).basicHammer || 0) > 0 || (equippedHammer && equippedHammer.id))) return false;
-  if (rpgIsSeen('rpg011_hammer_crafted')) return false;                    // 只在第一次做出氣球槌時教一次（之後再做不重播）
+  if (advCurrentStageId() !== '1-3' || rpgIsSeen('rpg011_equipment_controls')) return false;                    // 只在第一次做出氣球槌時教一次（之後再做不重播）
   if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive()) return false;
   return elapsedSec >= 0.8;
 }
@@ -23945,7 +23974,8 @@ function rpgSetHudFocus(on) {
   ov.classList.toggle('rpg--hudfocus', !!on);
   if (!on) { if (el) el.style.display = 'none'; return; }
   if (!el) { el = document.createElement('div'); el.className = 'rpg-hudfocus'; el.innerHTML = '<div class="rpg-hudfocus-ring"></div><div class="rpg-hudfocus-arrow">➜</div>'; ov.appendChild(el); }
-  const r = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const hud = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const r = on === 'durability' ? {x:hud.x+82,y:hud.y+4,w:hud.w-88,h:hud.h-8} : hud;
   el.style.setProperty('--hx', r.x); el.style.setProperty('--hy', r.y); el.style.setProperty('--hw', r.w); el.style.setProperty('--hh', r.h);
   el.style.display = 'block';
   ov.dataset.hudfocus = Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.w) + ',' + Math.round(r.h);
@@ -23957,9 +23987,9 @@ function rpgSetHudFocus(on) {
 const HUD_WPN_SCALE = 1.4;
 const HUD_WPN_W = Math.round(206 * HUD_WPN_SCALE), HUD_WPN_H = Math.round(50 * HUD_WPN_SCALE), HUD_WPN_Y = 46, HUD_DOG_H = Math.round(32 * HUD_WPN_SCALE);
 const hudFx = { slot: null, id: null, dur: null, dog: null, t: 0, kind: '' };
-function drawWeaponDogHud(pad) {
-  const slot = activeSlot === 'hammer' ? 'hammer' : 'sword';
-  const it = slot === 'hammer' ? equippedHammer : equippedSword;
+function drawWeaponDogHud(pad, equipment) {
+  const slot = equipment?.id ?? (activeSlot === 'hammer' ? 'hammer' : 'sword');
+  const it = equipment ?? (slot === 'hammer' ? equippedHammer : equippedSword);
   const has = !!(it && it.id);
   const royal = has && slot === 'sword' && (typeof isRoyalSwordActive === 'function') && isRoyalSwordActive();
   const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
@@ -23995,23 +24025,33 @@ function drawWeaponDogHud(pad) {
     ctx.fillStyle = royal ? 'rgba(255,214,90,0.28)' : 'rgba(255,255,255,0.16)';
     ctx.beginPath(); ctx.arc(icX, icy, icR, 0, Math.PI * 2); ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = royal ? 'rgba(255,224,120,0.9)' : 'rgba(255,255,255,0.35)'; ctx.stroke();
-    const img = (typeof weaponHudImg === 'function') ? weaponHudImg(royal ? 'royalSword' : it.id) : null;
+    const img = equipment?.image ?? weaponHudImg(royal ? 'royalSword' : it.id);
     const isz = icR * 2 - 2;
-    if (img) { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, icX - isz / 2, icy - isz / 2, isz, isz); ctx.restore(); }
+    if (img) { ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; const fit = equipment ? Math.min(isz / img.naturalWidth, isz / img.naturalHeight) : 0; const iw = fit ? img.naturalWidth * fit : isz, ih = fit ? img.naturalHeight * fit : isz; ctx.drawImage(img, icX - iw / 2, icy - ih / 2, iw, ih); ctx.restore(); }
     else { ctx.font = Math.round(30 * K) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.fillText(slot === 'hammer' ? '🔨' : royal ? '👑' : '⚔️', icX, icy + 1); }
     const stock = ((playerInventory.craftedItems || {})[it.id]) || 0;
-    const name = royal ? '橙煌王權劍' : (slot === 'hammer' ? '氣球槌' : '氣球劍') + (stock > 1 && !weaponIsTestLoadout(slot) ? ' ×' + stock : '');
+    const name = equipment?.name ?? (royal ? '橙煌王權劍' : (slot === 'hammer' ? '氣球槌' : '氣球劍') + (stock > 1 && !weaponIsTestLoadout(slot) ? ' ×' + stock : ''));
     const tx = icX + icR + 10, ty = y + H * 0.33;
     ctx.textAlign = 'left'; ctx.font = '900 ' + Math.round(17 * K) + 'px sans-serif';
     ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.fillStyle = royal ? '#fff2b8' : '#ffffff';
-    ctx.strokeText(name, tx, ty); ctx.fillText(name, tx, ty);
+    const nameWidth = equipment ? W * 0.48 : W;
+    ctx.strokeText(name, tx, ty, nameWidth); ctx.fillText(name, tx, ty, nameWidth);
     const frac = royal ? 1 : (it.maxDur > 0 ? Math.max(0, Math.min(1, it.currentDur / it.maxDur)) : 0);
     const dcol = royal ? '#ffd23f' : frac > 0.5 ? '#6ff0b0' : frac > 0.25 ? '#ffd166' : '#ff7b7b';
-    const durTxt = royal ? '∞' : it.currentDur + '/' + it.maxDur;
+    const durTxt = equipment?.quantity ?? (royal ? '∞' : it.currentDur + '/' + it.maxDur);
     ctx.textAlign = 'right'; ctx.font = (royal ? '900 ' + Math.round(26 * K) + 'px sans-serif' : 'bold ' + Math.round(18 * K) + 'px monospace');
     ctx.strokeText(durTxt, x + W - 12, ty + (royal ? 1 : 0)); ctx.fillStyle = dcol; ctx.fillText(durTxt, x + W - 12, ty + (royal ? 1 : 0));
     // 耐用度條（王權劍：金色滿條＋流動光澤＝無限耐用）
-    const bx = tx, bw = x + W - 12 - tx, bh = Math.round(9 * K), by = y + H * 0.66 - bh / 2;
+    let bx = tx;
+    if (equipment?.gauge) {
+      const gy = y + H * 0.69, r = 7;
+      ctx.fillStyle = '#f2ead3'; ctx.beginPath(); ctx.arc(bx + r, gy, r, 0, Math.PI * 2); ctx.fill();
+      const angle = (frac * 1.5 + .75) * Math.PI;
+      ctx.strokeStyle = '#263451'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(bx+r, gy); ctx.lineTo(bx+r+Math.cos(angle)*5, gy+Math.sin(angle)*5); ctx.stroke();
+      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = '#e7dbff'; ctx.fillText(equipment.gauge, x + W - 12, gy);
+      bx += 19;
+    }
+    const bw = x + W - 12 - bx - (equipment?.gauge ? 57 : 0), bh = Math.round(9 * K), by = y + H * 0.66 - bh / 2;
     ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
     if (frac > 0) {
       if (royal) { const gg = ctx.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, '#ffb300'); gg.addColorStop(0.5, '#ffe680'); gg.addColorStop(1, '#ffb300'); ctx.fillStyle = gg; }
@@ -24231,8 +24271,8 @@ function advIntroPlay(done) {
       try { if (!rpgActive && advIntroShouldPlay()) { advIntroRunInLevel(); return; } } catch (e) {}
     }
     try {
-      if (gameState === 'playing' && !rpgActive && !rpgWasShownThisAttempt('rpg011_hammer_crafted') && rpgHammerTutorialDue())
-        rpgRequest('rpg011_hammer_crafted', () => gameState === 'playing' || gameState === 'paused');
+      if (gameState === 'playing' && !rpgActive && !rpgWasShownThisAttempt('rpg011_equipment_controls') && rpgHammerTutorialDue())
+        rpgRequest('rpg011_equipment_controls', () => gameState === 'playing' || gameState === 'paused');
     } catch (e) {}
     return o.apply(this, arguments);
   });
@@ -25477,14 +25517,13 @@ function c2DemoStep() {
 // ── ⑪ 風口浮空的小幅上下飄（只影響畫面；碰撞、地面判定、平台、鏡頭都用真正的位置）──
 const C2_HOVER = { ampPx: 3, periodSteps: 96, blend: 0.08 };   // 上下約 ±3px（共 6px 以內）、一次約 1.6 秒
 function c2HoverStep() {
-  const w = player.windInfo;
-  const hovering = !!w && !player.onGround && Math.abs(player.vy) < 2.5 && w.h <= WIND_TUNING.hoverJumpBand;
+  const hovering = c2UmbInVerticalVent();
   player.c2Hover = hovering;
   c2Run.hoverK += ((hovering ? 1 : 0) - c2Run.hoverK) * C2_HOVER.blend;     // 進出風口時漸入漸出，不會突然跳一下
   if (c2Run.hoverK < 0.002) c2Run.hoverK = 0;
 }
 function c2HoverBobY() {
-  if (!c2Run || !c2IsWindStage() || c2Run.hoverK <= 0) return 0;
+  if (!c2Run || (!c2IsWindStage() && !c34Is()) || c2Run.hoverK <= 0) return 0;
   return Math.sin((frameCount || 0) * Math.PI * 2 / C2_HOVER.periodSteps) * C2_HOVER.ampPx * c2Run.hoverK;
 }
 
@@ -25777,10 +25816,10 @@ function c2ResetEvents31() {
   // 每一步更新的最後：尖刺坑 → 浮空 → 示範 → 倒樹 → 秘笈前進限制
   wrapFn('update', o => function () {
     const r = o.apply(this, arguments);
+    if (c2Run && gameState === 'playing' && (c2IsWindStage() || c34Is())) c2HoverStep();
     if (c2Run && gameState === 'playing' && c2IsWindStage()) {
       try { c2PitHazardStep(); } catch (e) { console.warn('[3-1] pit', e); }
       if (gameState === 'playing') {
-        try { c2HoverStep(); } catch (e) {}
         try { c2DemoStep(); } catch (e) { console.warn('[3-1] demo', e); }
         try { c2TreeStep(); } catch (e) { console.warn('[3-1] tree', e); }
         try { c2GateStep(); } catch (e) {}
@@ -26245,10 +26284,14 @@ function c2UmbArtEntries() {
 }
 function c2UmbArtReady(k) { const im = umbImgs[k]; return !!(im && im.naturalWidth > 0); }
 var c2Umb = { runStep: 0, lastKey: null };
+function c2UmbInVerticalVent() {
+  return !player.onGround && !(typeof wd !== 'undefined' && wdActive() && (wd.inFlow > 0 || (wd.attempt && Math.abs(wd.wdVx) > 0.02))) &&
+    windVents.some(vent => vent.enabled && vent.dir === 'up' && (umbEquipped() ? c2UmbWindLiftAt(vent, player) : windLiftAt(vent, player)) > 0);
+}
 function c2UmbArtKey() {
   if (player.popScare > 0 || player.invincible > 0) return 'hurt';
   if (player.c2Block) return 'block';
-  if (!player.onGround) return (player.vy < -0.5 && !player.c2Hover) ? 'jump' : 'fall';
+  if (!player.onGround) return (player.vy < -0.5 && !c2UmbInVerticalVent() && !player.c2Hover) ? 'jump' : 'fall';
   if (Math.abs(player.vx) > 0.5) return 'run' + (1 + (Math.floor(c2Umb.runStep / UMBRELLA_ART.runStepsPerFrame) % 5));   // 01→02→03→04→05→01…
   return 'idle';
 }
@@ -26628,7 +26671,7 @@ function c2CompleteField() {
   wrapFn('update', o => function () {
     if (gameState === 'playing') {
       const was = !!player.c2Block;
-      player.c2Block = umbEquipped() && rawAttack() && player.onGround && !(c2Lock.input && c2Is31());
+      player.c2Block = umbEquipped() && rawAttack() && (player.onGround || c2UmbInVerticalVent()) && !(c2Lock.input && c2Is31());
       if (player.c2Block) { player.vx = 0; if (!was) console.log('[Umbrella] 開始格擋（面向' + (player.facingRight ? '右' : '左') + '）'); }
     }
     const r = o.apply(this, arguments);
@@ -26662,7 +26705,7 @@ function c2CompleteField() {
   // HUD：拿雨傘時顯示雨傘
   wrapFn('drawWeaponDogHud', o => function () {
     try { c2RefreshToolButton(); } catch (e) {}
-    if (activeSlot === 'umbrella' && equippedUmbrella.id) return drawUmbrellaHud(o, arguments);
+    if (!arguments[1] && activeSlot === 'umbrella' && equippedUmbrella.id) return drawUmbrellaHud(o, arguments);
     return o.apply(this, arguments);
   });
   // 雨傘時，武器 HUD 圖示查詢（balloonUmbrella → 正式道具圖）
@@ -30660,7 +30703,7 @@ function v396StarContactStep() {
 }
 // ── #30 冒險中暫停背包 2.0（同一份 playerInventory；同一套木框／分頁／列樣式；使用按鈕沿用原本的使用函式）──
 var v396Bag = { tab: 'supply' };
-function v396BagRows() {
+function v396BagRows(temple) {
   const inv = v395Inv(), it = inv.items || {}, ci = inv.craftedItems || {}, full = (Number(player.hp) || 0) >= (player.maxHp || 3);
   const use = (fn, label, off) => '<button type="button" class="h2-pill h2-pill--green h2-pill--sm" onclick="' + fn + '"' + (off ? ' disabled' : '') + '>' + h2Esc(label) + '</button>';
   if (v396Bag.tab === 'supply') {
@@ -30690,9 +30733,11 @@ function v396BagRows() {
     return h;
   }
   if (v396Bag.tab === 'mat') {
-    return h2RowHtml({ iconHtml: h2Icon('coins'), badge: '<span class="h2-count">' + (inv.coins || 0) + '</span>', name: '冒險金幣', desc: '不限量' })
+    return h2RowHtml({ iconHtml: h2Icon('coins'), badge: '<span class="h2-count">' + (temple?.coins ?? (inv.coins || 0)) + '</span>', name: '冒險金幣', desc: '不限量' })
       + h2RowHtml({ iconHtml: h2Icon('balloon260'), badge: '<span class="h2-count">' + (inv.balloon260 || 0) + '</span>', name: '260 長條氣球', desc: '不限量' })
-      + h2RowHtml({ iconHtml: h2Icon('roundBalloon'), badge: '<span class="h2-count">' + (inv.roundBalloon || 0) + '</span>', name: '圓氣球', desc: '不限量' });
+      + h2RowHtml({ iconHtml: h2Icon('roundBalloon'), badge: '<span class="h2-count">' + (temple?.round ?? (inv.roundBalloon || 0)) + '</span>', name: '圓氣球', desc: '不限量' })
+      + (temple?.extras || []).map(item=>h2RowHtml({iconHtml:item.icon,name:item.name,
+        badge:'<span class="h2-count">'+h2Esc(item.value)+'</span>'})).join('');
   }
   const ks = Object.values(inv.keyItems || {}).filter(k => k && k.id);
   const note = (typeof buildPauseBagNoteHtml === 'function') ? buildPauseBagNoteHtml() : '';
@@ -30704,15 +30749,16 @@ function v396RenderPauseBag() {
   const inv = v395Inv(), dog = (typeof getDogStatusText === 'function') ? getDogStatusText() : { status: '', turns: '' };
   const tabs = [['supply', '補給品'], ['weapon', '武器・裝備'], ['mat', '材料'], ['key', '重要物品']];
   const st = v395EquipHtml();
+  const temple = window.c35ResourceView?.(true);
   panel.classList.add('pb2-on');
   panel.innerHTML = '<div class="h2-skin pb2"><section class="h2-card h2-panel pb2-panel" role="dialog" aria-modal="true">'
     + '<div class="h2-head"><span class="h2-plank h2-plank--static">🎒 冒險背包 LV' + inv.bagLevel + '</span><button type="button" class="h2-pill h2-pill--red h2-pill--sm h2-close" onclick="closePauseBag()">✕ 關閉</button></div>'
     + '<div class="h2-tabs">' + tabs.map(([id, label]) => '<button type="button" class="h2-pill h2-pill--yellow h2-tab' + (v396Bag.tab === id ? ' is-on' : '') + '" onclick="v396Bag.tab=\'' + id + '\';v396RenderPauseBag()">' + label + '</button>').join('') + '</div>'
     + '<div class="h2-panel-body pb2-body">'
-    + '<div class="h2-coinbar pb2-status"><span class="h2-hearts">' + buildHpHeartsHtml() + '</span><span>' + formatHpText() + '</span><span>' + h2Icon('coins', 'h2-coin-ico') + ' ' + (inv.coins || 0) + '</span>'
-    + '<span>' + h2Icon('balloon260', 'h2-coin-ico') + ' ' + (inv.balloon260 || 0) + '</span><span>' + h2Icon('roundBalloon', 'h2-coin-ico') + ' ' + (inv.roundBalloon || 0) + '</span></div>'
+    + '<div class="h2-coinbar pb2-status"><span class="h2-hearts">' + buildHpHeartsHtml() + '</span><span>' + formatHpText() + '</span><span>' + h2Icon('coins', 'h2-coin-ico') + ' ' + (temple?.coins ?? (inv.coins || 0)) + '</span>'
+    + '<span>' + h2Icon('balloon260', 'h2-coin-ico') + ' ' + (inv.balloon260 || 0) + '</span><span>' + h2Icon('roundBalloon', 'h2-coin-ico') + ' ' + (temple?.round ?? (inv.roundBalloon || 0)) + '</span></div>'
     + '<div class="h2-sub pb2-equip">' + st.map(h2Esc).join('　') + (dog.status ? '　' + h2Esc(dog.status) + (dog.turns ? '（' + h2Esc(dog.turns) + '）' : '') : '') + '</div>'
-    + '<div class="h2-list">' + v396BagRows() + '</div>'
+    + '<div class="h2-list">' + v396BagRows(temple) + '</div>'
     + '<div class="h2-sub" style="margin-top:0.6em">⏸ 遊戲暫停中・關閉背包回到暫停選單</div></div></section></div>';
   panel.style.display = 'flex';
 }
@@ -33923,6 +33969,14 @@ function c34PreviewSection() {
 }
 // v0.4.11：3-4 只有一個關卡。section：'start'（起點）／'pool'（開發用：直接放到峽谷頂部的水池區段；同一個關卡、同一套通關狀態）
 //   開發者入口（?devtools=1）：測試用氣球劍＋氣球槌（999）＋測試雨傘（只在記憶體，6／6 ×9）→ 不寫進正式背包、存檔
+function c34DogDeparture() {
+  const dog = playerInventory.balloonDog || {};
+  if (!dog.present || !(dog.turnsLeft > 0)) return { kind: 'blocked', sub: '請先製作氣球小狗',
+    msg: '3-4 需要氣球小狗同行。', fix: { card: 'recipes', focus: 'balloonDog', label: '打開氣球秘笈' } };
+  if (!nextBringDog) return { kind: 'blocked', sub: '請先安排小狗',
+    msg: '請先安排氣球小狗同行，再前往風之峽谷。', fix: { card: 'dog', label: '帶狗出發' } };
+  return { kind: 'go', sub: '🏜️ 前往 3-4 風之峽谷' };
+}
 function c34Start(sid, mode, section) {
   if (!ADV_WORKSPACE) return;
   if (sid === '3-4A' || sid === '3-4B' || !sid) sid = '3-4';   // 舊名稱（v0.4.10）一律進 3-4
@@ -33931,6 +33985,19 @@ function c34Start(sid, mode, section) {
   if ((typeof advIntroActive !== 'undefined' && advIntroActive) || (typeof ocActive !== 'undefined' && ocActive) || (typeof gameStartGateActive !== 'undefined' && gameStartGateActive)) return;
   const idx = getLevelIndexByStageId(sid); if (idx < 0) return;
   if (dev) c34DevBegin(sid);
+  if (!dev && sid === '3-4') {
+    const dog = playerInventory.balloonDog;
+    const flow = c2Flow();
+    const shortfall = CONFIG.DOG_LEASH_COST_BALLOON260 - (playerInventory.balloon260 || 0);
+    if (dog?.present && dog.turnsLeft > 0 && !nextBringDog && shortfall > 0 && !flow.c34DogLeashHelp) {
+      playerInventory.balloon260 += shortfall;
+      flow.c34DogLeashHelp = true;
+      saveInventory();
+      h2RenderAll();
+    }
+    const gate = c34DogDeparture();
+    if (gate.kind === 'blocked') { h2Toast(gate.msg); h2ShowFix(gate.fix); return; }
+  }
   const dog = nextBringDog === true;
   c2HideDone();
   try { const pe = document.getElementById('pause-overlay'); if (pe) { pe.style.display = 'none'; pe.classList.remove('active'); } } catch (e) {}
@@ -34358,12 +34425,12 @@ function c34Complete(sid) {
   });
   // 終點
   wrapFn('checkFinish', o => function () {
-    if (c34Is()) { const lv = c34Lv(); if (gameState === 'playing' && player.x + player.w >= FINISH_X) c34Complete(lv.stageId); return; }
+    if (c34Is()) { const lv = c34Lv(); if (gameState === 'playing' && player.x + player.w >= FINISH_X) { if (window.templePortal) window.templePortal(); else c34Complete(lv.stageId); } return; }
     return o.apply(this, arguments);
   });
   // 小V的家：3-3 通關 → 3-4；3-4 通關 → 再玩一次 3-4（3-5 尚未開放）。v0.4.11：3-4 是一個關卡（中途不回小V之家）
   wrapFn('h2DepartCheck', o => function () {
-    if (typeof c2Is33Clear === 'function' && c2Is33Clear()) return { kind: 'go', c34go: '3-4', sub: '🏜️ 前往 3-4 風之峽谷' };
+    if (typeof c2Is33Clear === 'function' && c2Is33Clear()) return c34DogDeparture();
     if (c2Is34Clear()) return { kind: 'go', c34go: '3-4', sub: '🔁 再玩一次 3-4（3-5 尚未開放）' };
     return o.apply(this, arguments);
   });

@@ -112,6 +112,24 @@
       set: v => { playerInventory.unlockedRecipes.balloonDice = true; playerInventory.craftedItems.balloonDice = v; } },
   ];
 
+  const TEMPLE_RES = [
+    { key:'tankH', label:'氫氣瓶（0 未取得／1 已取得）', max:1 },
+    { key:'gasH', label:'氫氣量（以標準氣球計）', max:24, step:'any' },
+    { key:'tankHe', label:'氦氣瓶（0 未取得／1 已取得）', max:1 },
+    { key:'gasHe', label:'氦氣量（以標準氣球計）', max:24, step:'any' },
+    { key:'H', label:'已充氫氣球（顆）' },
+    { key:'He', label:'已充氦氣球（顆）' },
+    { key:'U', label:'空飄氣球（顆）' }
+  ];
+  const templeQa = () => window.c35QaResources?.read();
+  function resourceRow(resource, value){
+    const {key,label,max,step}=resource;
+    return '<div class="row"><label class="l" for="qa-res-'+key+'">'+esc(label)
+      +'</label><input type="number" min="0" '+(max===undefined?'':'max="'+max+'" ')
+      +'step="'+(step||1)+'" id="qa-res-'+key+'" value="'+esc(value??0)
+      +'"><button type="button" data-qa="res" data-k="'+key+'">套用</button></div>';
+  }
+
   // ── E-05 shortcuts ──────────────────────────────────────────────────────────────
   function startAt(stageId, opts) {
     const o = Object.assign({ dog: false, section: 'start' }, opts);
@@ -152,6 +170,33 @@
         after: () => { playerInventory.unlockedRecipes.balloonDice = true; playerInventory.craftedItems.balloonDice = Math.max(1, v395Count('balloonDice')); } }) }) },
   ];
 
+  if (window.c35LaunchQa) {
+    SHORTCUTS.push(
+      { key:'temple-door',name:'3-4 終點神殿入口',go:()=>startAt('3-4',{dog:true,name:'神殿入口前',
+        place:()=>({x:FINISH_X-220,y:L().y(L().bank.h)})}) },
+      { key:'umbrella-vent',name:'3-4 持傘風口與風刃',go:()=>startAt('3-4',{dog:true,name:'烘乾風口前',
+        place:()=>({x:L().dryingVent.x-110,y:L().y(L().ct.h),after:()=>c2EquipTool('umbrella',true)})}) }
+    );
+    for (const [key,name] of [
+      ['well-first','首次落井（帶狗）'],['hydrogen','先找氫氣瓶'],['helium','先找氦氣瓶'],
+      ['teach','星靈充氣教學'],['empty','空瓶與補充'],['vendor-first','首次見攤販'],
+      ['vendor-return','再次見攤販'],['fireH','氫氣球事故'],['fireU','攤販氣球事故'],
+      ['fireMixed','兩種事故後的神殿外 RPG'],['portal','療養後返回 3-4 入口'],['well-open','已開放的井口'],
+      ['surface','飛回地面'],['mobile','手機切換及互動'],
+      ['terrain-west','西側地下城及平台'],['practice-walls','練習牆和告示牌'],
+      ['dungeon-start','地下城探索起點'],['flight-guide','古井四頁告示牌與計算機'],
+      ['vendor-notes','攤販及知識筆記區'],['fire-route','火把與地火挑戰區'],['exit-shaft','出口天井'],
+      ['fire-pits','地火坑和低天花板'],['terrain-east','東側平台和火把牆'],
+      ['inflate-art','正式充氣動作'],['base-lift','三種氣球基礎起飛'],
+      ['well-accident','井底氫氣碰火（按住浮空）'],['well-foil-accident','井底金色星形碰火（按住浮空）'],['float-hydrogen','氫氣球束'],
+      ['float-helium','氦氣球束'],['float-foil','鋁膜空飄氣球束'],
+      ['well-helium','用 14 顆氦氣球飛回地面'],['hall-art','神殿正式大廳'],['vendor-disguised','事故後偽裝攤販'],
+      ['hurt-art','小V痛苦立繪及受傷動作'],['gas-note-art','氣體知識筆記（小狗尋寶）']
+    ]) {
+      SHORTCUTS.push({key,name,go:()=>window.c35LaunchQa(key).catch(error=>toast(error.message))});
+    }
+  }
+
   // ── UI ──────────────────────────────────────────────────────────────────────────
   const css = document.createElement('style');
   css.textContent = `
@@ -164,7 +209,7 @@
 #qa-tool section{border:1px solid #d8c9a8;border-radius:10px;padding:8px 10px;background:#fff}
 #qa-tool h3{margin:0 0 6px;font-size:14px}
 #qa-tool .row{display:flex;align-items:center;gap:6px;margin:4px 0;flex-wrap:wrap}
-#qa-tool .row span.l{flex:1 1 140px}
+#qa-tool .row .l{flex:1 1 140px}
 #qa-tool button{font:700 13px system-ui,sans-serif;padding:4px 9px;border-radius:8px;border:1px solid #6d4c1f;background:#ffe08a;cursor:pointer}
 #qa-tool button.alt{background:#e7e2ff}
 #qa-tool input{width:70px;font:13px system-ui,sans-serif;padding:3px 5px}
@@ -182,6 +227,7 @@
     const inC34 = (() => { try { return c34Is(); } catch (e) { return false; } })();
     const mode = (() => { try { return rpgGetMode(); } catch (e) { return 'first'; } })();
     const n = umbrellaNumbers();
+    const temple = templeQa();
     box.innerHTML = `<header>🧪 QA 測試工具（Revision 5，只在訪客沙盒＋開發工具顯示）<button type="button" data-qa="close">關閉</button></header>
 <div class="qa-body">
 <section><h3>① RPG 已讀／未讀（E-01）</h3>
@@ -194,7 +240,9 @@ ${RPG_ITEMS.map(item => { const r = rpgItemRead(item); return `<div class="row">
 <small>一鍵載入「3-1 通關、準備前往 3-2」的小V之家。雨傘需要 260 ×${n.required}；商店一包 ${n.pack.n} 條 ${n.pack.price} 金幣（讀取遊戲資料）。</small>
 ${Object.entries(UMB).map(([k, u]) => `<div class="row"><span class="l">${esc(u.label)}<br><small>預期：${esc(u.expect)}</small></span><button type="button" data-qa="umb" data-k="${k}">載入</button></div>`).join('')}</section>
 <section><h3>③ 資源設定（E-04）</h3>
-${RES.map(r => `<div class="row"><span class="l">${esc(r.label)}</span><input type="number" id="qa-res-${r.key}" value="${esc(r.get() ?? 0)}"><button type="button" data-qa="res" data-k="${r.key}">套用</button></div>`).join('')}
+${RES.map(r => resourceRow(r,temple?.[r.key]??r.get())).join('')}
+${temple ? '<h4>神殿資源</h4><small>數量包含本關未結算金幣 '+temple.pendingCoins+' 枚及練習用圓球 '+temple.freeRounds+' 顆。</small>'
+  +TEMPLE_RES.map(r=>resourceRow(r,temple[r.key])).join('') : ''}
 <div class="row"><button type="button" data-qa="res-all">全部套用</button><small>寫入訪客沙盒的測試背包（不影響正式存檔）</small></div></section>
 <section><h3>④ 快速前往（E-05）</h3>
 ${SHORTCUTS.map((s, i) => `<div class="row"><span class="l">${esc(s.name)}</span><button type="button" data-qa="go" data-k="${i}">前往</button></div>`).join('')}
@@ -216,11 +264,23 @@ ${SHORTCUTS.map((s, i) => `<div class="row"><span class="l">${esc(s.name)}</span
     if (act === 'mode') rpgSetMode(k);
     if (act === 'umb') return loadUmbrellaScenario(k);
     if (act === 'res' || act === 'res-all') {
-      for (const r of RES.filter(r => act === 'res-all' || r.key === k)) {
-        const v = Math.max(0, Math.floor(Number(document.getElementById('qa-res-' + r.key).value) || 0));
+      const temple=templeQa(), changes={};
+      const rows=temple?[...RES,...TEMPLE_RES]:RES;
+      for(const r of rows.filter(r=>act==='res-all'||r.key===k)){
+        const raw=Number(document.getElementById('qa-res-'+r.key).value);
+        const value=Number.isFinite(raw)?Math.max(0,Math.min(r.max??Number.MAX_SAFE_INTEGER,raw)):0;
+        const v=r.step==='any'?value:Math.floor(value);
+        // Round-tripping an unchanged bottle flag must not prevent a newly entered positive fill.
+        if(temple&&(r.key==='coins'||r.key==='round'||!r.set)){
+          if(act!=='res-all'||v!==temple[r.key])changes[r.key]=v;
+          continue;
+        }
         r.set(v);
+        if(temple&&r.key==='hp')changes.hp=v;
       }
-      save();
+      if(temple)window.c35QaResources.apply(changes);
+      else save();
+      if(document.getElementById('pause-bag-panel')?.style.display==='flex')openPauseBag();
       try { refreshAllHpDisplays(); } catch (err) {}
       try { if (h2IsOpen()) h2RenderAll(); } catch (err) {}
       try { if (gameState === 'paused') p2RenderPause(); } catch (err) {}
@@ -240,7 +300,7 @@ ${SHORTCUTS.map((s, i) => `<div class="row"><span class="l">${esc(s.name)}</span
   }, 200);
   resumePending();
   // Landing-page links: ?qago=<shortcut key> runs a shortcut once the game is running; ?qaopen=1 opens the panel.
-  const autoGo = query.get('qago'), autoOpen = query.get('qaopen') === '1';
+  const autoGo = window.c35HandlesQaAtGate ? null : query.get('qago'), autoOpen = query.get('qaopen') === '1';
   if (autoGo || autoOpen) {
     const begun = Date.now();
     const timer = setInterval(() => {

@@ -137,9 +137,14 @@
   "contains": [
     {
       "feature": "shared-adventure-asset-loader",
-      "builds": ["continent1", "dualSource"],
+      "builds": [
+        "continent1",
+        "dualSource"
+      ],
       "file": "index.html",
-      "patterns": ["../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-1"],
+      "patterns": [
+        "../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-1"
+      ],
       "source": "Asset Loading Stability Integration Test 1"
     },
     {
@@ -588,6 +593,33 @@
         "waterlineBelowNose: 70,"
       ],
       "source": "Companion Water Animation｜Hotfix 1"
+    },
+    {
+      "feature": "adventure-equipment-input",
+      "file": "index.html",
+      "builds": [
+        "continent1",
+        "dualSource"
+      ],
+      "patterns": [
+        "../assets/adventure/keyboard-weapon-switch.js"
+      ],
+      "assets": [
+        "assets/adventure/keyboard-weapon-switch.js"
+      ]
+    },
+    {
+      "feature": "adventure-equipment-lesson",
+      "file": "main.js",
+      "builds": [
+        "continent1",
+        "dualSource"
+      ],
+      "patterns": [
+        "rpg011_equipment_controls",
+        "adventureEquipmentKeyboard.hammerLesson",
+        "if (page.equipmentStep) return"
+      ]
     }
   ],
   "forbidden": [
@@ -694,6 +726,19 @@
         "Content-Security-Policy"
       ],
       "reason": "The repo-root baseline runs on GitHub Pages paths; the isolated-playtest guard and CSP belong only to playtest-* packages."
+    },
+    {
+      "feature": "temple-runtime-isolation",
+      "files": [
+        "index.html"
+      ],
+      "builds": [
+        "continent1"
+      ],
+      "patterns": [
+        "chapter3-temple.js"
+      ],
+      "reason": "神殿、氣瓶及事故僅由第二大陸測試入口載入"
     }
   ],
   "cacheTags": [
@@ -703,7 +748,6 @@
       "scripts": [
         "main.js",
         "chapter3-umbrella-diversion.js",
-        "chapter3-water-runtime.js",
         "chapter3-treasure-dice.js",
         "chapter3-treasure-interaction.js",
         "umbrella-purchase-guide.js",
@@ -737,7 +781,6 @@
       "build": "continent1",
       "file": "index.html",
       "scripts": [
-        "main.js",
         "balloon-dice.js",
         "balloon-dice-interaction.js",
         "balloon-dice-audio.js"
@@ -751,20 +794,52 @@
       "build": "dualSource",
       "file": "index.html",
       "scripts": [
-        "main.js",
         "chapter3-dog-water.js",
         "chapter3-umbrella-diversion.js",
-        "chapter3-water-runtime.js",
         "chapter3-treasure-dice.js",
         "chapter3-treasure-interaction.js",
         "umbrella-purchase-guide.js",
-        "balloon-dice-audio.js",
-        "qa-test-tool.js"
+        "balloon-dice-audio.js"
       ],
       "styles": [
         "style.css"
       ],
       "expected": "adventure-v0.4.13-asset-loading-stability-release-1"
+    },
+    {
+      "build": "dualSource",
+      "file": "index.html",
+      "scripts": [
+        "chapter3-hero-water.js",
+        "chapter3-water-runtime.js"
+      ],
+      "expected": "chapter3-temple-it3-rev1"
+    },
+    {
+      "build": "dualSource",
+      "file": "index.html",
+      "scripts": ["chapter3-temple-entry.js", "main.js", "qa-test-tool.js"],
+      "expected": "chapter3-temple-it3-rev8"
+    },
+    {
+      "build": "dualSource",
+      "file": "index.html",
+      "scripts": ["../assets/adventure/keyboard-weapon-switch.js"],
+      "expected": "chapter3-temple-it3-rev3"
+    },
+    {
+      "build": "continent1",
+      "file": "index.html",
+      "scripts": [
+        "main.js"
+      ],
+      "expected": "chapter3-temple-it3"
+    },
+    {
+      "build": "continent1",
+      "file": "index.html",
+      "scripts": ["../assets/adventure/keyboard-weapon-switch.js"],
+      "expected": "chapter3-temple-it3-rev3"
     }
   ],
   "secondContinentActive": "dualSource"

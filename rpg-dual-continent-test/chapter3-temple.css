@@ -1,0 +1,134 @@
+#c35-ui #c35-equipment{position:absolute;z-index:4;right:2%;bottom:20%;width:max-content;max-width:96%;max-height:76%;overflow:auto;background:#16233be8;border:1px solid #a6c8f6;border-radius:12px;padding:5px;display:flex;flex-direction:column;color:#fff}
+#c35-ui #c35-equipment.c35-equipment-touch{right:16%;max-width:82%}
+#c35-ui #c35-equipment header{display:flex;justify-content:space-between;align-items:center;padding:0 4px;font-size:clamp(11px,2vw,17px)}
+#c35-ui #c35-equipment header button{padding:0 8px;font-size:18px}
+#c35-ui #c35-cards{min-height:0;flex:1;--gear-size:clamp(52px,10.8cqw,122px);--gear-gap:6px}
+#c35-ui .adv-gear-icon{width:95%}
+#c35-ui .count{display:grid;grid-template-columns:22% 56% 22%;text-align:center;line-height:1.2;background:#10172966;font-size:clamp(8px,1.3vw,13px);align-items:center}
+#c35-ui .count button{font-size:clamp(13px,2vw,19px);line-height:1.1;background:#87afdf38}
+#c35-ui .count output{white-space:nowrap}
+#c35-ui #c35-chargeMeter{position:absolute;z-index:2;inset:20% auto 23% 13%;display:flex;align-items:center;gap:6px;background:#152132e8;border:1px solid #e9d2a2;border-radius:9px;padding:6px;pointer-events:none}
+#c35-ui .chargeTrack{position:relative;height:100%;width:22px;border-radius:4px;background:linear-gradient(to top,#4685b2 0 var(--green-start),#4cbd72 var(--green-start) var(--green-end),#f3a646 var(--green-end) var(--burst-start),#f65c52 var(--burst-start) 100%);border:1px solid #fff9}
+#c35-ui .chargeMark{position:absolute;left:-4px;right:-4px;height:4px;bottom:0;background:#fff;box-shadow:0 0 3px #12191f;transform:translateY(50%)}
+#c35-ui .chargeLabels{position:relative;height:100%;width:4em;font-size:clamp(9px,1.65vw,17px);color:#fff;text-shadow:0 1px 2px #000}
+#c35-ui .chargeLabels span{position:absolute;left:0;white-space:nowrap;transform:translateY(50%);line-height:1}
+#c35-ui .chargeLabels [data-band="good"]{color:#9af3ad;font-weight:bold}
+#c35-ui .chargeLabels [data-band="burst"]{color:#ff9d91}
+#c35-ui .gasGauge{display:inline-flex;align-items:center;justify-content:center;gap:2px;white-space:normal}
+#c35-ui .gasDial{width:clamp(12px,2cqw,21px);height:clamp(12px,2cqw,21px);flex:none}
+#c35-ui[hidden],#c35-ui [hidden],#c35-ui .hidden{display:none!important}
+#c35-ui{position:absolute;inset:0;pointer-events:none;z-index:101}
+#c35-ui #c35-equipment,#c35-ui #c35-interact{pointer-events:auto}
+#c35-ui #c35-interact{position:absolute;right:24%;bottom:23%}
+#game-wrapper.c35-active #btn-switch-tool{display:none}
+
+
+#game-wrapper.c35-active #rpg-overlay .rpg-options{flex-wrap:wrap;gap:4px}
+#game-wrapper.c35-active #rpg-overlay .rpg-options .rpg-next{flex:0 1 auto;min-width:0;font-size:clamp(10px,1.25vw,18px)}
+
+#c35-medical:not([hidden]){position:absolute;inset:0;z-index:1000;display:grid;place-items:center;container-type:size;text-align:center;background:#1c2437;color:white}
+#c35-medical .recovery-frame{position:relative;width:min(100cqw,177.778cqh);aspect-ratio:16/9}
+#c35-medical .recovery-art{display:block;width:100%;height:100%;object-fit:contain}
+#c35-medical [hidden]{display:none!important}
+#c35-medical .recovery-caption{position:absolute;inset:87.963% 21.875% 3.704%;display:grid;place-items:center;background:#25192be8;border-radius:5px;padding:0 3px}
+#c35-medical h2,#c35-medical p{margin:0;line-height:1.25}
+#c35-medical h2{font-size:clamp(13px,2.9cqh,25px)}
+#c35-medical p{font-size:clamp(10px,2.5cqh,21px)}
+#c35-medical.recovery-world{background:transparent}
+#c35-medical.recovery-world .recovery-frame,#c35-medical[data-phase="transport"] .recovery-caption,#c35-medical[data-phase="room"] h2{display:none}
+#c35-medical[data-phase="portal"]{background:linear-gradient(#241721a0,#171524df),url('chapter3-temple-assets/chapter3_temple_bg_far.webp') center/cover}
+#c35-medical[data-phase="portal"] .recovery-caption{inset:18% 8%;padding:12px;align-content:center;gap:10px}
+#c35-medical .recovery-actions:not([hidden]){display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+#c35-medical button{padding:.6em 1em;color:white;background:#32466e;border-radius:10px;border:1px solid #99c0e7}
+
+body:has(#game-wrapper.c35-recovering) #qa-tool-btn,
+.c35-recovering #mobile-controls,.c35-recovering #btn-pause-ingame,.c35-recovering #c35-ui{visibility:hidden!important}
+
+#game-wrapper.c35-active #rpg-overlay .rpg-options button{min-height:40px;min-width:9em}
+#c35-shop.is-open{z-index:9500}
+#c35-shop[hidden]{display:none}
+#c35-ui .c35-visually-hidden{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#c35-ui .count button{min-height:18px;border:0;border-radius:4px;color:#fff;cursor:pointer}
+#c35-ui .adv-gear-card{overflow:hidden}
+#c35-ui .adv-gear-icon{max-height:100%}
+#c35-ui .adv-gear-pick{min-height:0}
+
+#c35-flight-guide{width:min(94vw,650px);max-height:94dvh;box-sizing:border-box;margin:auto;padding:0;border:3px solid #ddb868;border-radius:16px;background:#221a39;color:#fff7df;box-shadow:0 12px 56px #130d20;font:700 clamp(14px,2.4vw,22px)/1.3 system-ui,sans-serif}
+#c35-flight-guide::backdrop{background:#100b1cba}
+#c35-flight-guide header,#c35-flight-guide footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#382957}
+#c35-flight-guide [hidden]{display:none}
+#c35-flight-guide h2{font-size:1.2em;margin:0}
+#c35-flight-guide section{text-align:center;padding:8px 14px}
+#c35-flight-guide button{background:#f6dc9a;border:1px solid #e8b75f;border-radius:9px;color:#39264c;font:inherit;min-height:44px;padding:5px 12px;cursor:pointer;touch-action:manipulation}
+#c35-flight-guide button:disabled{opacity:.45}
+#c35-flight-guide p{margin:5px 0}
+.c35-guide-figures{display:flex;align-items:center;justify-content:center;gap:clamp(9px,2vw,25px);margin:5px 0}
+.c35-guide-gas{display:flex;align-items:center;justify-content:center;gap:6px;text-align:left;min-width:0}
+.c35-guide-gas strong{display:block}
+.c35-guide-gas img,.c35-guide-summary img{width:clamp(38px,8vw,72px);height:clamp(48px,21dvh,118px);object-fit:contain;flex:none}
+.c35-guide-number{font-size:clamp(26px,8dvh,49px);line-height:1.1;font-variant-numeric:tabular-nums;color:#ffdb8c;white-space:nowrap}
+.c35-guide-summary,.c35-guide-route{display:flex;align-items:center;justify-content:center;gap:clamp(10px,3vw,30px)}
+.c35-guide-summary img{width:auto;height:clamp(43px,16dvh,98px)}
+.c35-guide-summary p{max-width:24em;text-align:left}
+.c35-guide-well{width:min(100%,344px);margin:auto;border:2px solid #8b673d;border-radius:10px;background-position:center;background-repeat:no-repeat;background-size:cover;background-color:#271710;padding:4px 8px 6px;box-sizing:border-box;text-shadow:0 2px 3px #09060a}
+.c35-guide-well>strong{display:block;background:#211939e8;border-radius:6px;padding:2px 6px}
+.c35-guide-route .c35-guide-well{flex:0 0 clamp(82px,23%,155px);margin:0;display:grid;justify-items:center}
+.c35-guide-route .c35-guide-well i{height:clamp(32px,20dvh,130px);border-inline-start:3px dashed #fff0c9}
+.c35-guide-baseline{min-width:0}
+.c35-guide-baseline .c35-guide-figures{gap:clamp(7px,2vw,20px)}
+.c35-guide-baseline .c35-guide-gas{flex-direction:column;text-align:center;gap:4px}
+.c35-guide-baseline .c35-guide-gas img{width:clamp(34px,7vw,62px);height:clamp(36px,17dvh,80px)}
+.c35-guide-baseline .c35-guide-gas strong{white-space:nowrap}
+.c35-guide-baseline .c35-guide-number{font-size:clamp(22px,7dvh,43px)}
+.c35-guide-heat{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;min-height:clamp(36px,13dvh,70px)}
+.c35-guide-torch{position:relative;grid-column:1;grid-row:1;width:clamp(30px,7vw,62px);line-height:0;text-align:left}
+.c35-guide-torch::after{content:"";position:absolute;width:54%;aspect-ratio:1;left:42%;top:-51%;background:url("chapter3-temple-assets/temple_torch_flame_sheet.png") left top / 300% 200% no-repeat}
+.c35-guide-torch img{width:100%;height:auto}
+.c35-guide-heat[data-wall="right"] .c35-guide-torch{grid-column:3;justify-self:end;transform:scaleX(-1)}
+.c35-guide-loss{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;background:#211939e8;border-radius:5px}
+.c35-guide-loss img{width:24px;height:clamp(25px,10dvh,42px);object-fit:contain}
+.c35-guide-safety{font-size:.86em;color:#ffdfa6}
+#c35-flight-guide.c35-guide-with-calculator{width:min(94vw,520px);max-height:calc(100dvh - 8px)}
+.c35-guide-calculator{--key-size:clamp(26px,min(18vw,calc((100dvh - 154px)/4)),62px);display:grid;justify-content:center;gap:6px}
+.c35-guide-readout{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:5px;max-width:calc(var(--key-size)*4 + 15px)}
+.c35-guide-display{display:grid;align-content:center;gap:1px;min-width:0;background:#170e27;border-radius:6px;padding:2px 7px;color:#ffdb8c;text-align:right}
+.c35-guide-display output{overflow-wrap:anywhere;font-size:.73em}
+.c35-guide-display output[data-answer]{min-height:1em;font-size:1em}
+.c35-guide-tools{display:flex;gap:4px}
+#c35-flight-guide .c35-guide-tools button{padding:0 5px;min-height:34px;font-size:.72em;background:#513e75;color:#fff7df;border-color:#8f75bb}
+.c35-guide-keys{display:grid;grid-template-columns:repeat(4,var(--key-size));gap:5px}
+#c35-flight-guide .c35-guide-keys button{min-height:0;aspect-ratio:1;padding:0}
+#c35-flight-guide .c35-guide-keys .c35-guide-operation{background:#5a437d;border-color:#9c7ac1;color:#fff7df}
+#c35-flight-guide .c35-guide-keys [data-key="="]{background:#bf8650;border-color:#ffd29a;color:#21152a}
+.c35-guide-with-calculator footer span{margin-inline:auto}
+@media(max-height:460px){
+  #c35-flight-guide header,#c35-flight-guide footer{padding:3px 10px}
+  #c35-flight-guide header button,#c35-flight-guide footer button{min-height:32px;padding:1px 9px}
+  #c35-flight-guide section{padding:5px 10px}
+  #c35-flight-guide{font-size:clamp(13px,4.6dvh,18px)}
+}
+
+@media(min-width:520px) and (max-height:360px){
+  .c35-guide-calculator{
+    --key-size:clamp(26px,calc((100dvh - 116px)/4),55px);
+    grid-template-columns:minmax(124px,160px) auto;
+    align-items:start;
+    gap:12px;
+  }
+  .c35-guide-readout{display:flex;flex-direction:column;max-width:none}
+  .c35-guide-display{min-height:64px}
+  .c35-guide-tools button{flex:1}
+}
+
+/* Match visible faces to the 375px hero portrait; the hat is outside that measurement. */
+#game-wrapper.c35-active #rpg-overlay .rpg-side--right[data-key^="c35Merchant"]{
+  height:calc(510px * var(--rk));width:calc(408px * var(--rk));bottom:calc(14px * var(--rk));
+}
+
+#game-wrapper.c35-active #rpg-overlay .rpg-side--right[data-key="c35MerchantConcerned"]{
+  bottom:calc(28px * var(--rk));
+}
+
+#c35-ui .chargeStandard{position:absolute;inset:auto -4px var(--standard);border-bottom:2px dashed #ffe380}
+
+.c35-exit-summary{margin:.4em 0 .65em;color:#ffe5a4;font:700 clamp(17px,2.8vw,26px)/1.25 system-ui,sans-serif}
