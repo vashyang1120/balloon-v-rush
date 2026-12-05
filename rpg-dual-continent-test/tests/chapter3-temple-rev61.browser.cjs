@@ -1094,19 +1094,23 @@ test('Revision 7 walks past the relocated signs then actually crosses the three 
     await page.evaluate(()=>c35ApplyQa('practice-walls'));
     if(await page.evaluate(()=>gameState==='paused'))await page.keyboard.press('Escape');
     await wait(page,()=>templeNormalReview().readyToSwitch);
-    const first=(await status(page)).walls[0].x;
-    await page.evaluate(()=>c35QaResources.apply({H:9}));
+    const {walls}=await status(page);
+    await page.evaluate(()=>c35QaResources.apply({H:27}));
     await page.keyboard.press('Digit6');
     const stop=await record(page,'r7-three-walls');
     await snap(page,'r7-wall-ground-before');
-    await walk(page,first-118);
-    await snap(page,'r7-wall-overlap');
-    await page.keyboard.down('KeyZ');
-    await wait(page,()=>templeNormalReview().attached);
-    await page.keyboard.down('ArrowRight');
-    await wait(page,()=>templeNormalReview().x>templeNormalReview().walls[2].x+40);
-    await page.keyboard.up('ArrowRight');
-    await page.keyboard.up('KeyZ');
+    for(const [index,{x}] of walls.entries()){
+      await walk(page,x-118);
+      assert.equal((await status(page)).ground,true);
+      await snap(page,'r7-wall-overlap-'+(index+1));
+      await page.keyboard.down('KeyZ');
+      await wait(page,()=>templeNormalReview().attached);
+      await page.keyboard.down('ArrowRight');
+      await wait(page,x=>templeNormalReview().x>x+43,x);
+      await page.keyboard.up('ArrowRight');
+      await page.keyboard.up('KeyZ');
+      await wait(page,()=>templeNormalReview().ground);
+    }
     await snap(page,'r7-wall-third-crossed');
     await stop();
     assert.deepEqual(errors,[]);

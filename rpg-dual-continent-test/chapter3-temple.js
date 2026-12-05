@@ -1742,11 +1742,14 @@ const POSE_ART={
   hero_hurt:{x:99,y:299,sourceHeight:343,widthBasis:410},
   hero_fall:{x:213,y:384,sourceHeight:426,widthBasis:426}
 };
+function standingSoleOffset(){
+  // The visible sole of the 410 px shared idle ends at source y=400.
+  return (400/410-HERO_FOOT_ANCHOR_Y)*player.w*HERO_DRAW_SCALE+HERO_DRAW_OFFSET_Y;
+}
 function heroPoseFrame(key,x,y,face){
   const art=img[key], pose=POSE_ART[key];
   const scale=player.w*HERO_DRAW_SCALE/pose.widthBasis * pose.sourceHeight/art.naturalHeight;
-  const standingOffset=(400/410-HERO_FOOT_ANCHOR_Y)*player.w*HERO_DRAW_SCALE+HERO_DRAW_OFFSET_Y;
-  return {art,pose,scale,x,y:y+standingOffset,face};
+  return {art,pose,scale,x,y:y+standingSoleOffset(),face};
 }
 function drawHeroPose(key,x,y,face=1){
   if(!assetReady(img[key]))return false;
@@ -1907,8 +1910,10 @@ function drawPracticeSigns(){
 }
 function drawWallMarkers(){
   const sign=img.directionSign;
+  const base=floor+standingSoleOffset();
   WALLS.forEach(({x,height},index)=>{
-    const center=x-120, top=floor-(231-19*31/108), left=center-110;
+    // The lowest opaque row of the sign is y=550, above its 19 px clear margin.
+    const center=x-120, top=base-(231-19*31/108), left=center-110;
     // Crop the wide cap and extend only the post so touch controls stay below the numbers.
     if(assetReady(sign)){
       g.drawImage(sign,0,113,788,280,left,top,220,81);
@@ -2025,7 +2030,7 @@ for(const {x,height} of WALLS){
     const cap=12;
     g.drawImage(pillar,4,1,593,168,x,floor-height,WALL_WIDTH,cap);
     g.drawImage(pillar,4,169,593,509,x,floor-height+cap,WALL_WIDTH,height-2*cap);
-    g.drawImage(pillar,4,678,593,191,x,floor-cap,WALL_WIDTH,cap);
+    g.drawImage(pillar,4,678,593,191,x,floor-cap,WALL_WIDTH,cap+standingSoleOffset());
   }else stone(x,floor-height,WALL_WIDTH,height,true);
 
 }
@@ -2454,8 +2459,8 @@ if(advDevMode()&&window.c35LaunchQa){
       injury(type,undefined,scenario==='portal'||scenario==='fireMixed');
       if(scenario==='portal'||scenario==='fireMixed'){
         templeState().recovery.until=Date.now();persistTemple();
+        renderRecovery();
         if(scenario==='fireMixed')proceedAfterRecovery(false,true);
-        else renderRecovery();
       }
     }else persistTemple();
     if(scenario==='flight-guide')openFlightGuide();
