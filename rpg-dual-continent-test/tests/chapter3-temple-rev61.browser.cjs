@@ -997,7 +997,7 @@ test('Patch 2D normal hydrogen fire records the complete accident and safe retur
   }finally{await browser.close();}
 });
 
-test('Patch 2D common lift minimum works for standard and partly filled balloons',{timeout:75000},async()=>{
+test('Batch B lift uses one standard for any green size and keeps orange bonus',{timeout:75000},async()=>{
   const browser=await chromium.launch();
   try{
     const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
@@ -1008,7 +1008,7 @@ test('Patch 2D common lift minimum works for standard and partly filled balloons
       ['H','Digit6',[1,1],false],['H','Digit6',[1,1,1],true],
       ['He','Digit7',[1,1,1],false],['He','Digit7',[1,1,1,1],true],
       ['U','Digit8',[1,1],false],['U','Digit8',[1,1,1],true],
-      ['He','Digit7',[.84,.84,.84,.84],false],['He','Digit7',[1.25,1.25,.9],true],
+      ['He','Digit7',[.84,.84,.84,.84],true],['He','Digit7',[1.25,1.25,.9],false],
       ['H','Digit6',[1.4,1.4],false],['H','Digit6',[1.42,1.42],true]
     ]){
       await page.evaluate(({gas,values})=>templeSeedLift(gas,values),{gas,values});

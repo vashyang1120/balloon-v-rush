@@ -466,7 +466,7 @@ function ceiling(x){return x>=FIRE_START&&x<FIRE_END?130:x>=3910&&x<4690?125:155
 const GAS_NAMES={H:'H₂ 氫氣',He:'He 氦氣',U:'攤販空飄氣球'};
 const HELIUM_PREPARATION=flight.count('He',flight.well)+WELL_HEAT.length;
 const ESTIMATED_PACK=10;
-const GOOD_MIN=24, GOOD_MAX=44, FULL_CHARGE=(GOOD_MIN+GOOD_MAX)/2, BURST_CHARGE=53;
+const {goodMin:GOOD_MIN,goodMax:GOOD_MAX,standard:FULL_CHARGE,burst:BURST_CHARGE}=flight.inflation;
 const TANK_MAX=FULL_CHARGE*24;
 const METER_MAX=BURST_CHARGE+(BURST_CHARGE-GOOD_MAX);
 const meter=$('chargeMeter'), track=meter.querySelector('.chargeTrack'), marker=meter.querySelector('.chargeMark');

@@ -65,8 +65,8 @@ test('One lift model sets basic float, all three signs and well preparation',()=
     assert.ok(flight.flightFrames(standard(gas,minimum+1))>flight.flightFrames(standard(gas,minimum)));
   }
   assert.equal(flight.lift('H',[1.2,.8,1.1],2),24);
-  assert.equal(flight.enough(flight.lift('He',[1.25,1.25,.9],3),flight.minimum),true);
-  assert.equal(flight.enough(flight.lift('He',Array(4).fill(.84),4),flight.minimum),false);
+  assert.equal(flight.enough(flight.lift('He',[1.25,1.25,.9],3),flight.minimum),false);
+  assert.equal(flight.enough(flight.lift('He',Array(4).fill(.84),4),flight.minimum),true);
   assert.equal(flight.enough(flight.lift('H',[1.4,1.4],2),flight.minimum),false);
   assert.equal(flight.enough(flight.lift('H',[1.42,1.42],2),flight.minimum),true);
   assert.deepEqual([135,170,219].map(height=>['H','He'].map(gas=>flight.wallCount(gas,height))),
@@ -78,6 +78,21 @@ test('One lift model sets basic float, all three signs and well preparation',()=
   assert.equal(flight.enough(standard('He',14-2),flight.well),true);
   assert.equal(flight.enough(standard('He',13-2),flight.well),false);
   assert.ok(flight.flightFrames(flight.well)*flight.wellSpeed(flight.well)>470-75);
+});
+
+test('Green inflation and legacy sizes share the posted standard lift',()=>{
+  for(const [gas,points] of Object.entries(flight.pointsPerBalloon)){
+    assert.equal(flight.lift(gas,[24/34,1,44/34],3),points*3);
+    if(gas==='U')continue;
+    assert.equal(flight.lift(gas,[23.999/34,53/34],2),0);
+    assert.ok(flight.lift(gas,[44.01/34],1)>points);
+    for(const height of [135,170,219]){
+      const count=flight.wallCount(gas,height);
+      assert.equal(flight.clearsWall(flight.lift(gas,Array(count).fill(24/34),count),height),true);
+      assert.equal(flight.clearsWall(flight.lift(gas,Array(count-1).fill(44/34),count-1),height),false);
+    }
+  }
+  assert.equal(flight.lift('He',Array(12).fill(24/34),12),flight.well);
 });
 
 test('Inflation boundary keeps every usable green and orange balloon and pops at red',()=>{

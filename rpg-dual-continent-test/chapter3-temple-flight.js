@@ -6,8 +6,16 @@
   const equivalent = 1000;
   const enough = (points, threshold) => points + 1e-7 >= threshold;
   const count = (gas, threshold) => Math.ceil(threshold / pointsPerBalloon[gas]);
+  const inflation = Object.freeze({goodMin:24, goodMax:44, standard:34, burst:53});
+  function liftMultiplier(gas, size) {
+    if (gas === 'U') return 1;
+    const {goodMin, goodMax, standard, burst} = inflation;
+    if (!Number.isFinite(size) || size < goodMin/standard || size >= burst/standard) return 0;
+    // Saves retain the original inflation ratio for appearance. Every green ratio yields one standard balloon.
+    return size <= goodMax/standard ? 1 : size;
+  }
   const lift = (gas, sizes, used) =>
-    sizes.slice(0,used).reduce((sum,size)=>sum+size,0)*pointsPerBalloon[gas];
+    sizes.slice(0,used).reduce((sum,size)=>sum+liftMultiplier(gas,size),0)*pointsPerBalloon[gas];
   const baseHeight = 50, heightPerPoint = 1.8;
   const wallClearance = height => height-1;
   const normalHeight = points => Math.min(250,baseHeight+points*heightPerPoint);
@@ -52,7 +60,7 @@
     const result=total+term;
     return Number.isFinite(result)?Number(result.toPrecision(12)):null;
   }
-  const model=Object.freeze({pointsPerBalloon,minimum,well,equivalent,enough,count,lift,
+  const model=Object.freeze({pointsPerBalloon,minimum,well,equivalent,enough,count,inflation,lift,
     normalHeight,clearsWall,wallCount,flightFrames,wellSpeed,heatLoss,visible,calculate});
   if(typeof module!=='undefined'&&module.exports)module.exports=model;
   else root.c35FlightModel=model;
