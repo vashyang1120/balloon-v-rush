@@ -94,28 +94,33 @@ const recoveryActions=medical.querySelector('.recovery-actions');
 const recoveryHeading=medical.querySelector('h2');
 const recoveryStatus=medical.querySelector('p');
 const recoveryArt=medical.querySelector('.recovery-art');
-// The approved siren can be supplied through the temple media manifest when delivered.
-const ambulanceSiren=media.ambulanceSiren?new Audio(media.ambulanceSiren):null;
-if(ambulanceSiren){ambulanceSiren.loop=true;ambulanceSiren.volume=.48;}
+// Approved Pixabay #363656 cue, edited to the existing 4.29 s vehicle sequence.
+const ambulanceSiren=new Audio('chapter3-temple-assets/ambulance-siren-363656-temple.mp3');
+ambulanceSiren.preload='auto';
 let sirenPending=false;
+function sirenAudible(){
+  return !document.hidden&&gameState==='failed'&&SFX.enabled!==false&&!SFX.muted&&
+    ['hurt','arrival','loading','departure'].includes(accidentShot?.step.name);
+}
 function syncAmbulanceSound(){
-  if(!ambulanceSiren)return;
-  const phase=accidentShot?.step.name;
-  const audible=!document.hidden&&SFX.enabled!==false&&
-    (phase==='arrival'||phase==='loading'||phase==='departure');
-  if(!audible){
+  if(!sirenAudible()){
     ambulanceSiren.pause();
-    if(!phase||phase==='transport'||phase==='room')ambulanceSiren.currentTime=0;
-  }else if(ambulanceSiren.paused&&!sirenPending){
+    if(!accidentShot||accidentShot.step.name==='transport'||accidentShot.step.name==='room')ambulanceSiren.currentTime=0;
+    return;
+  }
+  ambulanceSiren.volume=Math.min(.68,(SFX.volume??1)*.70);
+  const offset=(accidentShot.elapsed-accidentModel.blastMs)/1000;
+  if(ambulanceSiren.readyState&&Math.abs(ambulanceSiren.currentTime-offset)>.23)
+    ambulanceSiren.currentTime=offset;
+  if(ambulanceSiren.paused&&!sirenPending){
     sirenPending=true;
     ambulanceSiren.play().then(()=>{
       sirenPending=false;
-      if(document.hidden||!['arrival','loading','departure'].includes(accidentShot?.step.name)){
-        ambulanceSiren.pause();
-      }
+      if(!sirenAudible())ambulanceSiren.pause();
     },()=>{sirenPending=false;});
   }
 }
+addEventListener('pagehide',()=>ambulanceSiren.pause());
 function dismissRecovery(){
   clearInterval(recoveryTimer);
   cancelAnimationFrame(recoveryFrame);
@@ -165,6 +170,7 @@ function animateAccident(now){
     shot.step=next;
     renderRecovery();
   }else shot.step=next;
+  syncAmbulanceSound();
   if(next.name!=='room')recoveryFrame=requestAnimationFrame(animateAccident);
 }
 function showRecovery(shot){
@@ -184,19 +190,34 @@ function showRecovery(shot){
   if(shot)recoveryFrame=requestAnimationFrame(animateAccident);
   if(recoveryActions.hidden)recoveryTimer=setInterval(renderRecovery,120);
 }
-function retryDialogue(reason, mixed){
-  const pages=mixed?[
+function retryDialogue(kind, complete, preview){
+  const pages=kind==='mixed'?[
     ['balloonv_panic','我怎麼一直被空飄氣球炸傷……'],
     ['balloonv_temple_hurt','要不是在遊戲裡，我早就沒命了……'],
     ['balloonv_heroic','這次我一定能通關的！！！']
   ]:[
-    ['balloonv_thinking',reason==='U'?'上次不小心用了來路不明的空飄氣球……':'上次不小心用了氫氣球……'],
+    ['balloonv_thinking',kind==='U'?'上次不小心用了來路不明的空飄氣球……':'上次不小心用了氫氣球……'],
     ['balloonv_temple_hurt','導致我全身燒傷……'],
     ['balloonv_heroic','這次再度挑戰，絕對要小心通關！']
   ];
-  dialog('小V',pages.map(([face,text])=>({sp:'balloonv',face,text})),[],'retry');
+  const retry={
+    id:'c35:retry-'+kind,requirePages:true,modeControlled:!preview,
+    pages:pages.map(([face,text])=>({sp:'balloonv',face,text})),
+    onEnd(result){if(result!=='reset')complete();}
+  };
+  const start=()=>{
+    if(!rpgShouldShowScene(retry)){complete();return;}
+    if(!c34Is('3-4')||active)return;
+    if(document.hidden||assetGateActive||gameState!=='playing'||rpgIsActive()){
+      requestAnimationFrame(start);
+      return;
+    }
+    if(!rpgOpen(retry))requestAnimationFrame(start);
+  };
+  // Wait for the exterior asset gate's current callback to unwind.
+  requestAnimationFrame(start);
 }
-function proceedAfterRecovery(toHome){
+function proceedAfterRecovery(toHome, preview=false){
   const data=templeState(), recovery=data.recovery;
   if(!recovery||Date.now()<recovery.until||(!medical.hidden&&recoveryActions.hidden))return;
   player.hp=player.maxHp;
@@ -211,11 +232,22 @@ function proceedAfterRecovery(toHome){
     openHomeScreen('normal');
     return;
   }
-  delete data.recovery;
+  recovery.returning=true;
+  delete recovery.atHome;
   saveInventory();
   dismissRecovery();
   leave();
-  window.c35RestorePortal(()=>{if(recovery.showRpg)retryDialogue(recovery.reason,recovery.mixed)});
+  window.c35RestorePortal(()=>{
+    const complete=()=>{
+      if(data.recovery!==recovery)return;
+      delete data.recovery;
+      saveInventory();
+    };
+    const kind=recovery.retryKind===undefined?
+      (recovery.showRpg?(recovery.mixed?'mixed':recovery.reason):null):recovery.retryKind;
+    if(kind)retryDialogue(kind,complete,preview);
+    else complete();
+  });
 }
 recoveryActions.children[0].onclick=()=>proceedAfterRecovery(false);
 recoveryActions.children[1].onclick=()=>proceedAfterRecovery(true);
@@ -322,7 +354,7 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev6.1-patch2d');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev7-batch-a');
   return loader.load(candidates,{priority:loader.Priority.SCENE},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -448,7 +480,8 @@ for(const [band,mid] of [['small',GOOD_MIN/2],['good',(GOOD_MIN+GOOD_MAX)/2],['o
 let chargeTicks, standardHold, fireCheckpoint, passedTorch;
 let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, clearedA, returned;
 let vendorIncident=false;
-function vendorDisguised(accidents){return Boolean(accidents?.H||accidents?.U);}
+function vendorDisguised(accidents){return Boolean(accidents?.U);}
+function exploredBeforeRecovery(accidents){return Boolean(accidents?.H||accidents?.U);}
 function pendingCoins(){
   let total=0;
   for(const value of collectedCoins.values())total+=value;
@@ -833,6 +866,7 @@ function injury(k,contact={x:p.x,y:p.y-105},preview=false){
   if(state.recovery&&!state.recovery.atHome)return;
   const shot=preview?undefined:{
     contact, x:p.x, y:p.y, face:p.face, elapsed:0, step:accidentModel.stage(0),
+    blastSize:accidentModel.blastSize(contact,accidentBounds(p.x,p.y,p.face,k,flightCount)),
     parking:accidentModel.parking(scene==='hall'?hallPlatforms:underground,p.x,cam,W)
   };
   flash=35;
@@ -848,10 +882,10 @@ function injury(k,contact={x:p.x,y:p.y-105},preview=false){
     else sound('pop');
   }
   const accidents=state.accidents??={};
-  const first=!accidents[k];
+  const retryKind=accidentModel.retryKind(accidents,k);
   accidents[k]=(accidents[k]||0)+1;
   vendorIncident=vendorDisguised(accidents);
-  state.recovery={reason:k,mixed:Boolean(accidents.H&&accidents.U),showRpg:first,until:Date.now()+RECOVERY_MS};
+  state.recovery={reason:k,mixed:Boolean(accidents.H&&accidents.U),showRpg:Boolean(retryKind),retryKind,until:Date.now()+RECOVERY_MS};
   persistTemple();
   showRecovery(shot);
 }
@@ -1726,7 +1760,7 @@ function drawHeroPose(key,x,y,face=1){
 function drawFloatPose(x,y,face){
   if(!drawHeroPose('floatPose',x,y,face))withNativePose(()=>drawPlayer(0));
 }
-function drawBalloonBundle(x,y,face,gas,count){
+function bundleArt(x,y,face,gas,count){
   const key='ball_'+gas;
   if(!assetReady(img[key])||!count)return;
   const {pose,scale,y:feet}=assetReady(img.floatPose)?heroPoseFrame('floatPose',x,y,face):
@@ -1740,6 +1774,33 @@ function drawBalloonBundle(x,y,face,gas,count){
     const k=(foil?45:50)*depth/image.naturalHeight;
     return {x:gripX+dx*face,y:gripY+dy,k};
   });
+  return {gripX,gripY,balloons,image,knotX,knotY};
+}
+function accidentBounds(x,y,face,gas,count){
+  const b={left:x-48,right:x+48,top:y-145,bottom:y+5};
+  if(assetReady(img.floatPose)){
+    const frame=heroPoseFrame('floatPose',x,y,face);
+    // A35 V1 visible bounding box on its 410×470 source, excluding transparent margins.
+    const sx=frame.scale*frame.art.naturalWidth/410, sy=frame.scale*frame.art.naturalHeight/470;
+    const left=x+face*(84-205)*sx, right=x+face*(302-205)*sx;
+    Object.assign(b,{left:Math.min(left,right),right:Math.max(left,right),
+      top:frame.y+(13-457)*sy,bottom:frame.y});
+  }
+  const bundle=bundleArt(x,y,face,gas,count);
+  if(bundle){
+    for(const {x:bx,y:by,k} of bundle.balloons){
+      b.left=Math.min(b.left,bx-bundle.knotX*k);
+      b.right=Math.max(b.right,bx+(bundle.image.naturalWidth-bundle.knotX)*k);
+      b.top=Math.min(b.top,by-bundle.knotY*k);
+      b.bottom=Math.max(b.bottom,by+(bundle.image.naturalHeight-bundle.knotY)*k);
+    }
+  }
+  return b;
+}
+function drawBalloonBundle(x,y,face,gas,count){
+  const bundle=bundleArt(x,y,face,gas,count);
+  if(!bundle)return;
+  const {gripX,gripY,balloons,image,knotX,knotY}=bundle;
   g.save();
   g.strokeStyle='#e6d8bb';
   g.lineWidth=1.05;
@@ -1847,7 +1908,7 @@ function drawPracticeSigns(){
 function drawWallMarkers(){
   const sign=img.directionSign;
   WALLS.forEach(({x,height},index)=>{
-    const center=x-120, top=floor-231, left=center-110;
+    const center=x-120, top=floor-(231-19*31/108), left=center-110;
     // Crop the wide cap and extend only the post so touch controls stay below the numbers.
     if(assetReady(sign)){
       g.drawImage(sign,0,113,788,280,left,top,220,81);
@@ -1876,7 +1937,7 @@ function drawAccidentHero(){
 function drawAccidentEffects(){
   if(!accidentShot)return;
   const {step,parking,elapsed,contact,face}=accidentShot;
-  if(step.name==='blast'){accidentModel.drawBlast(g,img,contact,step.ms);return;}
+  if(step.name==='blast'){accidentModel.drawBlast(g,img,contact,step.ms,accidentShot.blastSize);return;}
   if(!['arrival','loading','departure'].includes(step.name))return;
   accidentModel.drawVehicle(g,img,parking,step,cam,W,elapsed,(rear,progress)=>{
     if(progress>=.72)return;
@@ -1964,7 +2025,7 @@ for(const {x,height} of WALLS){
     const cap=12;
     g.drawImage(pillar,4,1,593,168,x,floor-height,WALL_WIDTH,cap);
     g.drawImage(pillar,4,169,593,509,x,floor-height+cap,WALL_WIDTH,height-2*cap);
-    g.drawImage(pillar,4,678,593,192,x,floor-cap,WALL_WIDTH,cap);
+    g.drawImage(pillar,4,678,593,191,x,floor-cap,WALL_WIDTH,cap);
   }else stone(x,floor-height,WALL_WIDTH,height,true);
 
 }
@@ -1981,6 +2042,7 @@ if(qaDebug){
     rect(left,top,right-left,bottom-top,'#ffbf5155');
   }
 }}
+if(scene==='under')drawWallMarkers();
 if(attached){
   drawBalloonBundle(p.x,p.y,p.face,flightGas,flightCount);
   txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,p.y-12,14,'#fff');
@@ -1998,7 +2060,6 @@ if(accidentShot){
 }else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
 drawTempleDog(p,p.ground);
 g.filter='none';
-if(scene==='under')drawWallMarkers();
 drawAccidentEffects();
 if(!accidentShot&&!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
 if(inflating){let k=inflateGas;const outlet=inflateOutlet();tank(p.x+p.face*42,p.y,k,p.face);drawInflationBalloon(outlet.x,outlet.y,k,.22+.78*charge/FULL_CHARGE);txt(charge>GOOD_MAX?'偏大，現在可放開！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}
@@ -2064,7 +2125,7 @@ function begin(fresh=false){
   const saved=templeState();
   if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
   // An existing accident records that a pre-Revision 2 player already explored underground.
-  if(vendorDisguised(saved.accidents)&&!saved.firstLandingSeen){
+  if(exploredBeforeRecovery(saved.accidents)&&!saved.firstLandingSeen){
     saved.firstLandingSeen=true;
     saved.wellOpened=true;
     saveInventory();
@@ -2102,7 +2163,10 @@ function begin(fresh=false){
   lastTime=0;fixedStepAccumulator=0;
   ui.hidden=false;
   if(typeof window.showPauseBtn==='function')window.showPauseBtn();
-  if(saved.recovery&&!saved.recovery.atHome)showRecovery();
+  if(saved.recovery&&!saved.recovery.atHome){
+    if(saved.recovery.returning)proceedAfterRecovery(false);
+    else showRecovery();
+  }
 }
 
 function leave(){
@@ -2325,7 +2389,7 @@ if(advDevMode()&&window.c35LaunchQa){
       'vendor-first':SHOP-120,'vendor-return':SHOP-120,fireH:FIRE_TORCH.x,
       fireU:FIRE_TORCH.x,fireMixed:FIRE_TORCH.x,portal:START,surface:START,mobile:SHOP-120,
       'terrain-west':530,'practice-walls':WALLS[0].x-155,'fire-pits':3060,'terrain-east':4310,
-      'flight-guide':WELL_BOARD_X,'base-lift':START+320,'well-accident':START,
+      'flight-guide':WELL_BOARD_X,'base-lift':START+320,'well-accident':START,'well-foil-accident':START,
       'inflate-art':START+185,'float-hydrogen':SHOP+50,'float-helium':SHOP+50,'float-foil':SHOP+50,
       'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290};
     moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:floor);
@@ -2349,13 +2413,13 @@ if(advDevMode()&&window.c35LaunchQa){
       freeRounds+=Math.max(0,5-availableRounds());
       gear='tankH';
     }
-    const previewGas={'float-hydrogen':'H','float-helium':'He','float-foil':'U','well-helium':'He','well-accident':'H'}[scenario];
+    const previewGas={'float-hydrogen':'H','float-helium':'He','float-foil':'U','well-helium':'He','well-accident':'H','well-foil-accident':'U'}[scenario];
     if(previewGas){
       if(scenario!=='well-helium')templeState().vendorMet=true;
       if(scenario==='well-helium'){
         for(const type of ['H','He']){unlocked[type]=true;tankGas[type]=TANK_MAX;}
       }
-      const count=scenario==='well-helium'?HELIUM_PREPARATION:scenario==='well-accident'?flight.count('H',flight.well):11;
+      const count=scenario==='well-helium'?HELIUM_PREPARATION:scenario.startsWith('well-')?flight.count(previewGas,flight.well):11;
       stock[previewGas]=count;
       sizes[previewGas]=Array(count).fill(1);
       gear='ball'+previewGas;
@@ -2371,7 +2435,8 @@ if(advDevMode()&&window.c35LaunchQa){
     if(scenario==='vendor-disguised'){
       templeState().accidents={U:1};
       templeState().vendorMet=true;
-      vendorIncident=true;
+      vendorIncident=vendorDisguised(templeState().accidents);
+      merchant();
     }
 
     if(scenario==='hurt-art'){
@@ -2386,10 +2451,15 @@ if(advDevMode()&&window.c35LaunchQa){
       const type=scenario==='fireH'||scenario==='portal'?'H':'U';
       if(scenario==='fireMixed')templeState().accidents={H:1};
       flightCount=2;sizes[type]=[1,1];stock[type]=2;
-      injury(type,undefined,scenario==='portal');
-      if(scenario==='portal'){templeState().recovery.until=Date.now();persistTemple();renderRecovery();}
+      injury(type,undefined,scenario==='portal'||scenario==='fireMixed');
+      if(scenario==='portal'||scenario==='fireMixed'){
+        templeState().recovery.until=Date.now();persistTemple();
+        if(scenario==='fireMixed')proceedAfterRecovery(false,true);
+        else renderRecovery();
+      }
     }else persistTemple();
     if(scenario==='flight-guide')openFlightGuide();
+    if(scenario==='vendor-first')merchant();
   };
 }
 window.startTempleIntegration=begin;

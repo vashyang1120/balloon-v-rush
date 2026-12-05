@@ -9,7 +9,7 @@ const {serveCheckout}=require('./chapter3-static-fixture.cjs');
 const origin='http://127.0.0.1:'+(process.env.TEMPLE_PORT||8561);
 const url=origin+'/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-5';
 const probe=`
-window.templeAudioReview=()=>[...templeMusic.values()];
+window.templeAudioReview=()=>[...templeMusic.values(),ambulanceSiren];
 window.templeSeedLift=(gas,values)=>{
   moveToSafe(1420);
   sizes[gas]=values;
@@ -21,7 +21,7 @@ window.templeAccidentReview=()=>({
   recovery:templeState().recovery,accidents:templeState().accidents,
   phase:medical.dataset.phase, vendorIncident,
   source:recoveryArt.getAttribute('src'),
-  soundAt:SFX.lastPlay.c35Explosion,
+  soundAt:SFX.lastPlay.c35Explosion, siren:{playing:!ambulanceSiren.paused,offset:ambulanceSiren.currentTime},
   art:Object.fromEntries(Object.keys(accidentModel.files).map(key=>[
     key,[img[key]?.naturalWidth,img[key]?.naturalHeight]
   ]))
@@ -464,7 +464,7 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     await page.keyboard.press('Digit4');
     await walk(page,entry.wellBottom);
     await wait(page,()=>templeNormalReview().pose==='idle');
-    const stopPoses=await record(page,'05-idle-inflate-float-hurt');
+    const stopPoses=await record(page,'r7-full-star',true);
     await snap(page,'22-idle');
     await page.keyboard.down('KeyZ');
     await wait(page,()=>templeNormalReview().pose==='inflate');
@@ -474,6 +474,7 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     await wait(page,()=>templeNormalReview().stock.H===1);
     const cylinders=await status(page);
     assert.deepEqual(cylinders.unlocked,{H:true,He:true});
+    await page.evaluate(()=>rpgSetMode('first'));
     await page.keyboard.press('Digit8');
     await page.keyboard.down('KeyZ');
     await wait(page,()=>templeNormalReview().flightCount===40&&templeNormalReview().attached);
@@ -481,7 +482,8 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
     await page.locator('#c35-medical').waitFor();
     await wait(page,()=>templeNormalReview().pose==='hurt');
     await page.keyboard.up('KeyZ');
-    await stopPoses();
+    await wait(page,()=>templeAccidentReview().phase==='blast'&&templeAccidentReview().shot.step.ms>=205);
+    await snap(page,'r7-star-blast');
     await snap(page,'16-accident-countdown');
     assert.equal(await page.evaluate(()=>c2Flow().temple.accidents.U),1);
     assert.deepEqual((await status(page)).tankGas,cylinders.tankGas);
@@ -497,8 +499,11 @@ test('Buy 40 foil balloons, meet real well heat, and return with the same cylind
         state:c2Flow().temple.recovery,now:Date.now()
       }))),{cause:error});
     }
-    await wait(page,()=>advCurrentStageId()==='3-4'&&gameState==='playing'||Boolean(rpgActive));
+    await wait(page,()=>rpgActive?.id==='c35:retry-U');
+    await snap(page,'r7-star-retry');
     await finishDialogue(page);
+    await page.evaluate(()=>rpgSetMode('off'));
+    await stopPoses();
     const stopPortal=await record(page,'04-portal-reentry');
     await page.evaluate(()=>{
       window.templeEntranceSteps=[];
@@ -945,7 +950,8 @@ test('Patch 2D normal hydrogen fire records the complete accident and safe retur
     for(const tag of Object.keys(art).filter(key=>key.startsWith('ambulance')))assert.deepEqual(art[tag],[1536,1024]);
     assert.deepEqual(art.transportArt,[1920,1080]);
     assert.deepEqual(art.recoveryArt,[1920,1080]);
-    const stop=await record(page,'patch2d-full-hydrogen-accident',true);
+    await page.evaluate(()=>rpgSetMode('first'));
+    const stop=await record(page,'r7-full-hydrogen',true);
     await page.keyboard.press('Digit6');
     await page.keyboard.down('KeyZ');
     await wait(page,()=>templeNormalReview().wellFlying);
@@ -955,12 +961,18 @@ test('Patch 2D normal hydrogen fire records the complete accident and safe retur
     assert.ok(first.soundAt>0);
     assert.notEqual(first.shot.contact.x,entry.wellBottom);
     assert.equal(first.recovery.reason,'H');
+    assert.equal(first.vendorIncident,false);
+    assert.ok(first.shot.blastSize>360);
+    await wait(page,()=>templeAccidentReview().shot.step.ms>=205);
+    await snap(page,'r7-hydrogen-blast');
     assert.equal((await status(page)).stock.H,0);
     await page.keyboard.up('KeyZ');
     await page.keyboard.press('Escape');
     assert.equal((await status(page)).mode,'recovery');
     for(const phase of ['hurt','arrival','loading','departure','transport','room']){
       await wait(page,phase=>templeAccidentReview().phase===phase,phase);
+      if(phase==='arrival'||phase==='loading')await wait(page,()=>templeAccidentReview().siren.playing);
+      if(phase==='transport')assert.equal((await page.evaluate(()=>templeAccidentReview())).siren.playing,false);
       if(phase==='loading')await wait(page,()=>templeAccidentReview().shot.step.progress>.32);
       if(['loading','transport','room'].includes(phase))await snap(page,'patch2d-'+phase);
     }
@@ -975,7 +987,8 @@ test('Patch 2D normal hydrogen fire records the complete accident and safe retur
     await wait(page,()=>templeAccidentReview().phase==='portal');
     assert.equal((await status(page)).hp,3);
     await page.getByRole('button',{name:'回到神殿入口'}).click();
-    await wait(page,()=>advCurrentStageId()==='3-4'&&gameState==='playing'||Boolean(rpgActive));
+    await wait(page,()=>rpgActive?.id==='c35:retry-H'&&advCurrentStageId()==='3-4');
+    await snap(page,'r7-hydrogen-retry');
     await finishDialogue(page);
     await stop();
     assert.equal(await page.evaluate(()=>c2Flow().temple.accidents.H),1);
@@ -1071,5 +1084,80 @@ test('Patch 2C QA shortcuts point to the current walls, guide and 14-balloon wel
     await shortcut('用 14 顆氦氣球飛回地面');
     await wait(page,()=>templeNormalReview().stock.He===14&&templeNormalReview().x===templeNormalReview().wellBottom);
     assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Revision 7 walks past the relocated signs then actually crosses the three walls',{timeout:65000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    await page.evaluate(()=>c35ApplyQa('practice-walls'));
+    if(await page.evaluate(()=>gameState==='paused'))await page.keyboard.press('Escape');
+    await wait(page,()=>templeNormalReview().readyToSwitch);
+    const first=(await status(page)).walls[0].x;
+    await page.evaluate(()=>c35QaResources.apply({H:9}));
+    await page.keyboard.press('Digit6');
+    const stop=await record(page,'r7-three-walls');
+    await snap(page,'r7-wall-ground-before');
+    await walk(page,first-118);
+    await snap(page,'r7-wall-overlap');
+    await page.keyboard.down('KeyZ');
+    await wait(page,()=>templeNormalReview().attached);
+    await page.keyboard.down('ArrowRight');
+    await wait(page,()=>templeNormalReview().x>templeNormalReview().walls[2].x+40);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('KeyZ');
+    await snap(page,'r7-wall-third-crossed');
+    await stop();
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Revision 7 mixed RPG is independent in first mode and survives the home route',{timeout:150000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    for(const [history,gas,home,expected] of [
+      [{H:1},'U',false,'mixed'],[{U:1},'H',true,'mixed'],[{H:2},'H',false,null]
+    ]){
+      const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+      await page.evaluate(async({history,gas})=>{
+        rpgSetMode('first');
+        rpgMarkSeen('c35:retry','finished');
+        for(const kind of Object.keys(history))rpgMarkSeen('c35:retry-'+kind,'finished');
+        await c35ApplyQa(gas==='H'?'well-accident':'well-foil-accident');
+        const data=c2Flow().temple;
+        data.accidents=history;
+        data.firstLandingSeen=true;
+        data.wellOpened=true;
+        saveInventory();
+      },{history,gas});
+      if(await page.evaluate(()=>gameState==='paused'))await page.keyboard.press('Escape');
+      await wait(page,()=>templeNormalReview().readyToSwitch);
+      await page.keyboard.down('KeyZ');
+      await wait(page,()=>templeAccidentReview().phase==='blast');
+      await page.keyboard.up('KeyZ');
+      const hit=await page.evaluate(()=>templeAccidentReview());
+      assert.equal(hit.vendorIncident,Boolean(history.U||gas==='U'));
+      assert.equal(hit.recovery.retryKind,expected);
+      await wait(page,()=>templeAccidentReview().phase==='portal');
+      if(home){
+        await page.getByRole('button',{name:'回小V之家補給'}).click();
+        await wait(page,()=>h2IsOpen()&&c2Flow().temple.recovery?.atHome);
+        await page.locator('#h2-depart-btn:visible, #h2-go:visible, [data-h2-act="go"]:visible').first().count()
+          .then(async count=>{
+            if(count)await page.locator('#h2-depart-btn:visible, #h2-go:visible, [data-h2-act="go"]:visible').first().click();
+            else await page.evaluate(()=>h2Go());
+          });
+      }else await page.getByRole('button',{name:'回到神殿入口'}).click();
+      if(expected){
+        await wait(page,()=>rpgActive?.id==='c35:retry-mixed');
+        await snap(page,'r7-mixed-'+gas);
+        await finishDialogue(page);
+        assert.equal(await page.evaluate(()=>rpgIsSeen('c35:retry-mixed')),true);
+      }
+      await wait(page,()=>!c2Flow().temple.recovery&&advCurrentStageId()==='3-4');
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
   }finally{await browser.close();}
 });

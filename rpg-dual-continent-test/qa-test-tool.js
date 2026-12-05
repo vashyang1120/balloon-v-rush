@@ -181,13 +181,13 @@
       ['well-first','首次落井（帶狗）'],['hydrogen','先找氫氣瓶'],['helium','先找氦氣瓶'],
       ['teach','星靈充氣教學'],['empty','空瓶與補充'],['vendor-first','首次見攤販'],
       ['vendor-return','再次見攤販'],['fireH','氫氣球事故'],['fireU','攤販氣球事故'],
-      ['fireMixed','兩種事故'],['portal','療養後返回 3-4 入口'],['well-open','已開放的井口'],
+      ['fireMixed','兩種事故後的神殿外 RPG'],['portal','療養後返回 3-4 入口'],['well-open','已開放的井口'],
       ['surface','飛回地面'],['mobile','手機切換及互動'],
       ['terrain-west','西側地下城及平台'],['practice-walls','練習牆和告示牌'],
       ['flight-guide','古井四頁告示牌與計算機'],
       ['fire-pits','地火坑和低天花板'],['terrain-east','東側平台和火把牆'],
       ['inflate-art','正式充氣動作'],['base-lift','三種氣球基礎起飛'],
-      ['well-accident','井底碰火事故（按住浮空）'],['float-hydrogen','氫氣球束'],
+      ['well-accident','井底氫氣碰火（按住浮空）'],['well-foil-accident','井底金色星形碰火（按住浮空）'],['float-hydrogen','氫氣球束'],
       ['float-helium','氦氣球束'],['float-foil','鋁膜空飄氣球束'],
       ['well-helium','用 14 顆氦氣球飛回地面'],['vendor-disguised','事故後偽裝攤販'],
       ['hurt-art','小V痛苦立繪及受傷動作'],['gas-note-art','氣體知識筆記（小狗尋寶）']
@@ -299,7 +299,7 @@ ${SHORTCUTS.map((s, i) => `<div class="row"><span class="l">${esc(s.name)}</span
   }, 200);
   resumePending();
   // Landing-page links: ?qago=<shortcut key> runs a shortcut once the game is running; ?qaopen=1 opens the panel.
-  const autoGo = query.get('qago'), autoOpen = query.get('qaopen') === '1';
+  const autoGo = window.c35HandlesQaAtGate ? null : query.get('qago'), autoOpen = query.get('qaopen') === '1';
   if (autoGo || autoOpen) {
     const begun = Date.now();
     const timer = setInterval(() => {

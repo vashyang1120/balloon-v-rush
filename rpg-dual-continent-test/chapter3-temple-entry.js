@@ -17,19 +17,24 @@
     } catch { return null; }
   }
   const direct = query.get('devtools') === '1' && query.get('ch3test') === '3-5';
+  const directQa = direct && query.get('guest') === '1' && query.get('sandbox') === '1' && [
+    'practice-walls','base-lift','well-accident','well-foil-accident',
+    'vendor-first','vendor-disguised','fireMixed'
+  ].includes(query.get('qago')) ? query.get('qago') : null;
+  window.c35HandlesQaAtGate=Boolean(directQa);
   let loading;
   function loadTemple() {
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev6.1-patch2d'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev7-batch-a'
         }),
         ...(!window.AdvNotes ? [Object.assign(document.createElement('script'), {
           async:false,src:'../assets/adventure/adventure-notes.js?v=temple-patch2b'
         })] : []),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=chapter3-temple-it3-rev6.1-patch2d'
+            async:false,src:script+'.js?v=chapter3-temple-it3-rev7-batch-a'
           }))
 
       ];
@@ -278,7 +283,7 @@
       advIntroChecked = true;
       advBootHomePending = null;
       advResumePromptDeferred = null;
-      window.startTempleIntegration(true);
+      return directQa?window.c35LaunchQa(directQa):window.startTempleIntegration(true);
     }).catch(() => {
       entering = false;
       if (button) {

@@ -211,3 +211,35 @@ test('Approved accident timing covers the eight frames and medical sequence',()=
     assert.equal(car.y,floor.y);
   }
 });
+
+test('Revision 7 accident histories keep merchant disguise and exterior dialogue independent',()=>{
+  const model=require('../chapter3-temple-accident.js');
+  const vendorSource=source.slice(source.indexOf('function vendorDisguised('),source.indexOf('function vendorDisguised(')+170);
+  const getDisguise=vm.runInNewContext(vendorSource.split('\n')[0]+';vendorDisguised');
+  for(const [history,disguised,H,U] of [
+    [{},false,'H','U'],[{H:1},false,null,'mixed'],[{U:1},true,'mixed',null],
+    [{H:1,U:1},true,null,null],[{H:3},false,null,'mixed'],[{U:1,H:2},true,null,null]
+  ]){
+    assert.equal(getDisguise(history),disguised);
+    assert.equal(model.retryKind(history,'H'),H);
+    assert.equal(model.retryKind(history,'U'),U);
+  }
+});
+
+test('Revision 7 explosion peak covers the measured bounds without shifting its anchor',()=>{
+  const {blastSize,drawBlast}=require('../chapter3-temple-accident.js');
+  for(const [at,bounds] of [
+    [{x:993,y:244},{left:1002,right:1150,top:162,bottom:358}],
+    [{x:1103,y:249},{left:970,right:1086,top:146,bottom:381}]
+  ]){
+    const size=blastSize(at,bounds);
+    assert.ok(at.x-218*size/512<bounds.left&&at.x+214*size/512>bounds.right);
+    assert.ok(at.y-203*size/512<bounds.top&&at.y+193*size/512>bounds.bottom);
+    const calls=[];
+    drawBlast({save(){},restore(){},drawImage(...args){calls.push(args);}},
+      {accidentSheet:1,accidentWave:2},at,205,size);
+    assert.equal(calls[0][5]+size/2,at.x);
+    assert.equal(calls[0][6]+size/2,at.y);
+    assert.equal(calls.length,2);
+  }
+});

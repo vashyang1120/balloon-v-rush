@@ -116,9 +116,13 @@ body:has(#game-wrapper.c35-recovering) #qa-tool-btn,
   .c35-guide-tools button{flex:1}
 }
 
-/* A31/A32 portraits use the same height and baseline as the hero RPG portrait. */
+/* Match visible faces to the 375px hero portrait; the hat is outside that measurement. */
 #game-wrapper.c35-active #rpg-overlay .rpg-side--right[data-key^="c35Merchant"]{
-  height:calc(390px * var(--rk));width:calc(345px * var(--rk));
+  height:calc(510px * var(--rk));width:calc(408px * var(--rk));bottom:calc(14px * var(--rk));
+}
+
+#game-wrapper.c35-active #rpg-overlay .rpg-side--right[data-key="c35MerchantConcerned"]{
+  bottom:calc(28px * var(--rk));
 }
 
 #c35-ui .chargeStandard{position:absolute;inset:auto -4px var(--standard);border-bottom:2px dashed #ffe380}

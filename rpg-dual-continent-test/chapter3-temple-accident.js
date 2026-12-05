@@ -52,8 +52,20 @@
     }));
     return candidates.reduce((best,item)=>item.cost<best.cost?item:best);
   }
-  function drawBlast(g,art,at,ms){
-    const size=210, left=at.x-size/2, top=at.y-size/2;
+  function blastSize(at, bounds){
+    // Frame four: visible extents from the 256,256 anchor at alpha > 40.
+    const margin=22;
+    return 512*Math.max(
+      (at.x-bounds.left+margin)/218,(at.y-bounds.top+margin)/203,
+      (bounds.right-at.x+margin)/214,(bounds.bottom-at.y+margin)/193);
+  }
+  function retryKind(accidents, gas){
+    if(accidents.H&&accidents.U)return null;
+    if(accidents[gas])return null;
+    return accidents.H||accidents.U?'mixed':gas;
+  }
+  function drawBlast(g,art,at,ms,size){
+    const left=at.x-size/2, top=at.y-size/2;
     const frame=frameAt(ms);
     g.save();
     if(art.accidentSheet)g.drawImage(art.accidentSheet,
@@ -108,7 +120,7 @@
     if(glow)g.drawImage(glow,0,0);
     g.restore();
   }
-  const model={files,blastMs,frameAt,stage,parking,drawBlast,drawVehicle};
+  const model={files,blastMs,frameAt,stage,parking,blastSize,retryKind,drawBlast,drawVehicle};
   if(typeof module!=='undefined'&&module.exports)module.exports=model;
   else root.c35Accident=model;
 })(globalThis);
