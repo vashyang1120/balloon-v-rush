@@ -41,6 +41,12 @@ window.templeFlightStart=(offset)=>moveToSafe(WALLS[0].x-offset);
 window.templeLiftPoints=gas=>capacity(gas,stock[gas]);
 window.templeNoHeatFixture=()=>{WELL_HEAT.length=0;};
 window.templeHallFilesReady=()=>Object.keys(hallArt.files).every(key=>assetReady(img[key]));
+window.templeSurfaceReview=()=>({
+  ...surfaceState,liftBottom:surface.lift.low,liftTop:surface.lift.high,face:p.face,
+  hammer:equippedHammer.currentDur,gear:currentGear()[0],dogFrame:dogLastDraw,
+  art:Object.keys(surface.files).every(k=>assetReady(img[k])),
+  prep:Object.keys(surface.readiness).every(k=>assetReady(img[k]))
+});
 window.templeNormalReview=()=>({
   x:p.x,y:p.y,ground:p.ground,scene,mode,gameState,held:Boolean(keys.float),dialogue:rpgActive?.id,stock:{...stock},
   readyToSwitch:canSwitch(),pose:inflating?'inflate':attached?'float':flash>26?'hurt':p.run?'run':'idle',
@@ -221,7 +227,7 @@ test('Normal rightward jump crosses the dry hay gap on the surface', {timeout:50
     assert.equal(Boolean(right.trap),false);
     assert.equal(Boolean(right.landing),false);
     await snap(page,'01-jump-right-bank');
-    await walk(page,right.rightEnd-72);
+    await walk(page,await page.evaluate(()=>templeSurfaceReview().platform.x-280));
     await stop();
     assert.equal(await page.evaluate(()=>rpgActive),null);
     assert.deepEqual(errors,[]);
@@ -1256,7 +1262,7 @@ test('Batch B hall loads the installed modules and preserves the walking and wel
     await wait(page,()=>templeNormalReview().ground);
     await walk(page,1630);
     await snap(page,'batch-b-hall-center');
-    await walk(page,entry.rightEnd-213);
+    await walk(page,2930);
     await snap(page,'batch-b-hall-right');
     assert.equal(Boolean((await status(page)).trap),false);
     await stop();
@@ -1512,5 +1518,135 @@ test('Revision 8 merchant purchases preserve prices, pack sizes and repeat visit
     await shop.waitFor();
     assert.equal((await status(page)).stock.U,10);
     assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test('Revision 9 surface adventure: note, lift, gate and final handoff', {timeout:180000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}},false,'surface-route');
+    await wait(page,()=>templeSurfaceReview().art);
+    const surfaceState=()=>page.evaluate(()=>templeSurfaceReview());
+    const stop=await record(page,'r9-surface');
+    await snap(page,'r9-entrance');
+    await walk(page,1190);
+    await page.keyboard.down('ArrowRight');
+    await page.keyboard.press('Space');
+    try{await wait(page,()=>templeNormalReview().x>1370);}
+    finally{await page.keyboard.up('ArrowRight');}
+    assert.equal((await status(page)).trap,undefined);
+    await walk(page,2410);
+    await page.keyboard.down('ArrowRight');
+    try{await wait(page,()=>rpgActive?.id==='rpg020_find:c35-gas-note');}
+    finally{await page.keyboard.up('ArrowRight');}
+    await snap(page,'r9-surface-note');
+    await wait(page,()=>rpgTypeDone);
+    await page.keyboard.press('Enter');
+    await wait(page,()=>rpgActive?.id==='advnote_read:c35-gas-note');
+    await page.getByRole('button',{name:'看完了'}).click();
+    assert.equal((await status(page)).note,true);
+    await walk(page,2750);
+    await walk(page,3302);
+    await page.keyboard.press('KeyZ');
+    await page.waitForTimeout(460);
+    assert.equal((await surfaceState()).platform.y,470);
+    await page.keyboard.press('Digit2');
+    const before=(await surfaceState()).hammer;
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().platform.y<440);
+    await snap(page,'r9-lift-moving');
+    await wait(page,()=>templeSurfaceReview().platform.y===265);
+    assert.equal((await status(page)).y,265);
+    assert.equal((await surfaceState()).hammer,before-1);
+    await snap(page,'r9-lift-top');
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().platform.y===470);
+    assert.equal((await status(page)).y,470);
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().platform.y===265);
+    await walk(page,3730);
+    assert.equal((await status(page)).y,265);
+    await walk(page,4740);
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(420);
+    await page.keyboard.up('ArrowRight');
+    assert.ok((await status(page)).x<4796,'the slab stops the hero at its visible edge');
+    await walk(page,4642);
+    await page.keyboard.down('ArrowRight');
+    try{await wait(page,()=>templeSurfaceReview().face===1);}
+    finally{await page.keyboard.up('ArrowRight');}
+    await snap(page,'r9-gate-closed');
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().gateTravel>230);
+    await snap(page,'r9-gate-moving');
+    await wait(page,()=>templeSurfaceReview().gateTravel===729);
+    await walk(page,5220);
+    assert.ok((await status(page)).x>4910);
+    await wait(page,()=>templeSurfaceReview().prep);
+    await snap(page,'r9-gate-open');
+    await walk(page,5965);
+    await snap(page,'r9-eric');
+    await page.keyboard.down('ArrowRight');
+    try{await page.getByRole('heading',{name:/已抵達地面神殿出口/}).waitFor();}
+    finally{await page.keyboard.up('ArrowRight');}
+    await snap(page,'r9-surface-clear');
+    await stop();
+    assert.deepEqual(errors,[]);
+    assert.equal(await page.evaluate(()=>c2Flow().stage35?.claimed),true);
+  }finally{await browser.close();}
+});
+
+test('Revision 9 QA links, touch lift and well wording', {timeout:125000},async()=>{
+  const browser=await chromium.launch();
+  try{
+    const options={viewport:{width:844,height:390},isMobile:true,hasTouch:true};
+    const {page,errors}=await open(browser,options,false,'surface-lift');
+    const state=()=>page.evaluate(()=>templeSurfaceReview());
+    const cdp=await page.context().newCDPSession(page);
+    async function tap(selector){
+      const box=await page.locator(selector).boundingBox();
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+        {x:box.x+box.width/2,y:Math.min(386,box.y+box.height/2)}
+      ]});
+      await page.waitForTimeout(140);
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
+    await wait(page,()=>templeSurfaceReview().art);
+    assert.equal((await status(page)).scene,'hall');
+    assert.equal((await status(page)).x,3302);
+    await tap('#btn-attack');
+    await page.waitForTimeout(530);
+    assert.equal((await state()).platform.y,470);
+    await tap('#btn-switch-weapon');
+    await wait(page,()=>templeSurfaceReview().gear==='hammer');
+    await tap('#btn-attack');
+    await wait(page,()=>templeSurfaceReview().platform.y<420);
+    await snap(page,'r9-phone-lift');
+    await wait(page,()=>templeSurfaceReview().platform.y===265);
+    assert.equal((await status(page)).y,265);
+    const dog=(await state()).dogFrame;
+    assert.equal(dog.mode,'sprite');
+    assert.ok(dog.y<300,'dog follows the platform to the upper floor');
+    assert.deepEqual(errors,[]);
+    await page.close();
+
+    for(const [key,x] of [['surface-route',130],['surface-strike',3040],['surface-gate',4640],['surface-note',2290]]){
+      const {page,errors}=await open(browser,{viewport:{width:1024,height:768},hasTouch:true},false,key);
+      const actor=await status(page);
+      assert.equal(actor.x,x);
+      assert.equal(actor.scene,'hall');
+      await snap(page,'r9-tablet-'+key);
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+    const well=await open(browser,{viewport:{width:844,height:300},isMobile:true,hasTouch:true},false,'flight-guide');
+    const board=well.page.locator('#c35-flight-guide');
+    await board.getByRole('button',{name:'下一頁'}).click();
+    await board.getByRole('button',{name:'下一頁'}).click();
+    assert.match(await board.innerText(),/每處火把會弄破1顆氣球。/);
+    assert.match(await board.innerText(),/現實安全：氫氣易燃/);
+    assert.ok(await board.getByRole('img',{name:/氦氣球/}).count());
+    await snap(well.page,'r9-well-guide');
+    assert.deepEqual(well.errors,[]);
   }finally{await browser.close();}
 });

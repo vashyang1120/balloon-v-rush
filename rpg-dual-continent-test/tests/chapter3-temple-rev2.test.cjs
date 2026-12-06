@@ -6,13 +6,13 @@ const vm=require('node:vm');
 const source=readFileSync(join(__dirname,'../chapter3-temple.js'),'utf8');
 test('First well trap waits for downward crossing and persists before RPG',()=>{
   const begin=source.indexOf('    const atWell=');
-  const end=source.indexOf("\n  if(scene==='under')",begin);
+  const end=source.indexOf('    if(p.y>565)',begin);
   const state={};
   const calls=[];
   const ctx={p:{x:1210,y:450,vy:1},oldY:449,HALL_TRAP:1190,HALL_EXIT:1380,HALL_RETURN:1445,floor:470,
     pressed:{},templeState:()=>state,persistTemple:()=>calls.push('saved'),sfxPlay:()=>calls.push('sound'),
     rpgLine:()=>null,dialog:()=>calls.push('dialog'),enterWell:()=>calls.push('reentry')};
-  const update=new vm.Script('(function(){'+source.slice(begin,end).trimEnd().slice(0,-1)+'})()');
+  const update=new vm.Script('(function(){'+source.slice(begin,end)+'})()');
   update.runInNewContext(ctx);
   assert.deepEqual(calls,[]);
   ctx.oldY=470.55;ctx.p.y=471.65;
@@ -159,8 +159,8 @@ test('Temple purchases consume pending coins first and settlement credits only t
     templeState:()=>saved,c2Flow:()=>saved,unlocked:{},tankGas:{},sizes:{},elapsedSec:12,
     currentRunStats:{},score:8,saveInventory:()=>true,
     play(){},notify(){},releaseEquip(){},releaseAction(){},releaseFlight(){},sfxOnLevelClear(){},
-    window:{},populateResultPanel(){},showResultButtons(){},
-    document:{getElementById:()=>({dataset:{}})}};
+    window:{},populateResultPanel(){},scene:'under',exitSummary:{},
+    document:{getElementById:()=>({dataset:{},style:{},firstChild:{},querySelector:()=>({}),prepend(){}})}};
   const start=source.indexOf('function pendingCoins('), end=source.indexOf('function beginInflate(',start);
   const buy=source.indexOf('function purchase('),afterBuy=source.indexOf('const shop=',buy);
   const clear=source.indexOf('function win()'),afterClear=source.indexOf('\nfunction ',clear+1);
@@ -257,4 +257,32 @@ test('Revision 7 explosion peak covers the measured bounds without shifting its 
     assert.equal(calls[0][6]+size/2,at.y);
     assert.equal(calls.length,2);
   }
+});
+
+const surface=require('../chapter3-temple-surface.js');
+test('Surface stone slab collision follows the visible rising panel',()=>{
+  const state=surface.create(), x=surface.gate.x;
+  assert.ok(surface.crossGate(state,x-170,x,470,80,30)<x-140);
+  assert.ok(surface.crossGate(state,x+170,x,470,80,30)>x+140);
+  assert.equal(surface.strike(state,{x:4670,y:389,w:70,h:55}),true);
+  assert.equal(surface.strike(state,{x:4670,y:389,w:70,h:55}),false);
+  for(let i=0;i<63;i++)surface.step(state);
+  assert.equal(state.gateTravel,729);
+  assert.equal(surface.crossGate(state,x-170,x,470,80,30),x);
+  assert.equal(surface.create().gateTravel,0);
+});
+
+test('Surface lift uses its standing line in both directions and ignores moving requests',()=>{
+  const state=surface.create(), hit=(y)=>({x:3300,y:y-68,w:70,h:55});
+  assert.equal(surface.strike(state,hit(state.platform.y)),true);
+  assert.ok(surface.step(state)<0);
+  assert.equal(surface.strike(state,hit(state.platform.y)),false);
+  for(let i=0;i<105;i++)surface.step(state);
+  assert.equal(state.platform.y,surface.lift.high);
+  assert.equal(surface.ledges[0].y,state.platform.y);
+  assert.equal(surface.ledges[0].x,surface.lift.x+surface.lift.w);
+  assert.equal(surface.strike(state,hit(state.platform.y)),true);
+  assert.ok(surface.step(state)>0);
+  for(let i=0;i<105;i++)surface.step(state);
+  assert.equal(state.platform.y,surface.lift.low);
 });

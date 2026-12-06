@@ -1,0 +1,125 @@
+// Temple surface geometry and the approved mechanism modules.
+(function(root){
+  'use strict';
+  const floor=470;
+  const lift={x:3200,w:300,low:floor,high:265};
+  const gate={x:4910,y:floor,scale:.32};
+  const end=6520;
+  const goal=6370;
+  const gasNote={x:2520,y:420};
+  const bossNote={x:5610,y:420};
+  const ledges=[
+    {x:3500,y:lift.high,w:510},{x:4030,y:329,w:185},
+    {x:4240,y:392,w:190},{x:4450,y:floor,w:end-4450},
+  ];
+  const controls=[
+    {id:'low',x:3100,y:floor,kind:'lift',target:lift.low,nearTarget:lift.high},
+    {id:'ride',x:3360,kind:'lift'},
+    {id:'high',x:3600,y:lift.high,kind:'lift',target:lift.high,nearTarget:lift.low},
+    {id:'gate',x:4700,y:floor,kind:'gate'},
+  ];
+  const locations={
+    'surface-route':{x:130,y:floor},'surface-strike':{x:3040,y:floor},
+    'surface-lift':{x:3302,y:floor},'surface-gate':{x:4640,y:floor},
+    'surface-note':{x:2290,y:floor},
+  };
+  const file=(part)=>'mechanisms/temple_'+part+'_v1.png';
+  const files={
+    strikeBase:file('strike_base'),strikeIdle:file('strike_disc_idle'),
+    strikePressed:file('strike_disc_pressed'),strikeActive:file('strike_disc_active'),
+    strikeGlow:file('strike_activation_glow'),strikeImpact:file('strike_impact_fx'),
+    liftPlatform:file('lift_platform'),liftGlow:file('lift_activation_glow'),
+    liftTop:file('lift_rail_top'),liftMid:file('lift_rail_middle'),liftBottom:file('lift_rail_bottom'),
+    gateFrame:file('gate_frame'),gatePanel:file('gate_panel'),gateGlow:file('gate_activation_glow')
+  };
+  const readiness={
+    scarab:'batch-b/ART-A46-V2-A-single.png',
+    guardianIdle:'batch-b/ART-A47-V2-C-01-sword-idle.png',
+    guardianSword:'batch-b/ART-A47-V2-A-stone-sword.png',
+    guardianHammer:'batch-b/ART-A47-V2-A-stone-hammer.png',
+    guardianGlow:'batch-b/ART-A47-V2-B-energy-glow-original.png',
+    guardianChip:'batch-b/ART-A47-V2-E-stone-chip-01.png',
+    parasiteIcon:'batch-b/ART-A51-V1-E-hud-icon.png'
+  };
+  const create=()=>({
+    platform:{x:lift.x,w:lift.w,y:lift.low},liftGoal:lift.low,gateTravel:0,
+    gateOpening:false,impact:null,liftActivated:false
+  });
+  function step(state){
+    const platform=state.platform;
+    const old=platform.y;
+    platform.y+=Math.sign(state.liftGoal-old)*Math.min(2.15,Math.abs(state.liftGoal-old));
+    if(state.gateOpening)state.gateTravel=Math.min(729,state.gateTravel+12);
+    if(state.impact&&--state.impact.frames===0)state.impact=null;
+    return platform.y-old;
+  }
+  function switchY(control,state){
+    return control.id==='ride'?state.platform.y:control.y;
+  }
+  function strike(state,hit){
+    const control=controls.find(item=>{
+      const y=switchY(item,state)-58;
+      return hit.x<item.x+26&&hit.x+hit.w>item.x-26&&hit.y<y+23&&hit.y+hit.h>y-23;
+    });
+    if(!control)return false;
+    if(control.kind==='gate'){
+      if(state.gateOpening)return false;
+      state.gateOpening=true;
+    }else{
+      if(state.platform.y!==state.liftGoal)return false;
+      const otherEnd=state.platform.y===lift.low?lift.high:lift.low;
+      state.liftGoal=control.id==='ride'?otherEnd:
+        state.platform.y===control.target?control.nearTarget:control.target;
+      state.liftActivated=true;
+    }
+    state.impact={id:control.id,frames:20};
+    return true;
+  }
+  function crossGate(state,oldX,x,feet,height,halfWidth){
+    const bottom=gate.y-state.gateTravel*gate.scale;
+    if(feet-height>=bottom)return x;
+    // The raised slab only blocks its own passage and only while overlapping the hero.
+    const edge=358*gate.scale+halfWidth;
+    const left=gate.x-edge,right=gate.x+edge;
+    if(oldX<=left)return Math.min(x,left);
+    if(oldX>=right)return Math.max(x,right);
+    return oldX;
+  }
+  function draw(ctx,art,state,cam,width){
+    function image(key,x,y,scale){
+      const i=art[key];
+      if(!i?.naturalWidth||x>cam+width||x+i.naturalWidth*scale<cam)return;
+      ctx.drawImage(i,x,y,i.naturalWidth*scale,i.naturalHeight*scale);
+    }
+    const cx=lift.x+lift.w/2,platformScale=lift.w/2172,railScale=.17;
+    const railX=cx-362*railScale,railY=lift.high-25;
+    image('liftTop',railX,railY,railScale);
+    image('liftMid',railX,railY+530*railScale,railScale);
+    image('liftBottom',railX,railY+(530+590)*railScale,railScale);
+    image('liftPlatform',cx-1086*platformScale,state.platform.y-145*platformScale,platformScale);
+    if(state.liftActivated){
+      image('liftGlow',cx-1086*platformScale,state.platform.y-145*platformScale,platformScale);
+    }
+    for(const control of controls){
+      const y=switchY(control,state),scale=.093,x=control.x-600*scale,top=y-1100*scale;
+      const lit=control.kind==='gate'?state.gateOpening:state.liftActivated;
+      const impact=state.impact?.id===control.id&&state.impact.frames;
+      image('strikeBase',x,top,scale);
+      image(impact>14?'strikePressed':lit?'strikeActive':'strikeIdle',x,top,scale);
+      if(lit)image('strikeGlow',x,top,scale);
+      if(impact)image('strikeImpact',x,top,scale);
+    }
+    const s=gate.scale,gx=gate.x-566*s,gy=gate.y-1369*s;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(gx,gy+50*s,1133*s,1319*s);
+    ctx.clip();
+    image('gatePanel',gx+208*s,gy+(629-state.gateTravel)*s,s);
+    ctx.restore();
+    image('gateFrame',gx,gy,s);
+    if(state.gateOpening)image('gateGlow',gx,gy,s);
+  }
+  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,create,step,strike,crossGate,draw};
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  else root.c35Surface=api;
+})(globalThis);

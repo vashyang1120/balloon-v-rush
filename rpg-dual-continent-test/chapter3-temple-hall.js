@@ -19,10 +19,10 @@
     {x:692, niche:1, statue:'legacyStatue1'},
     {x:1105, niche:2, statue:'legacyStatue2'},
     {x:1500, niche:3, statue:'legacyStatue3'},
-    {x:1740, niche:4, statue:'legacyStatue4'},
-    {x:2165, niche:5, statue:'legacyStatue5'},
-    {x:2308, niche:6, statue:'companion_bubble'},
-    {x:2450, niche:2, statue:'companion_curl'}
+    {x:1940, niche:4, statue:'legacyStatue4'},
+    {x:2820, niche:5, statue:'legacyStatue5'},
+    {x:5210, niche:6, statue:'companion_bubble'},
+    {x:5520, niche:2, statue:'companion_curl'}
   ];
   for(let i=1;i<=6;i++){
     files['humanNiche'+i]=hallArt('bg_human_niche_0'+i);
@@ -30,12 +30,12 @@
   for(let i=1;i<=5;i++){
     files['legacyStatue'+i]='hall/temple_companion_statue_legacy_0'+i+'.webp';
   }
-  const guardians = [{x:248, statue:'pompom'}, {x:2925, statue:'eric'}];
-  const corridors = [514, 1863, 2592];
-  const reliefs = [897, 1268, 1960];
-  const pillars = [456, 602, 775, 1038, 1178, 1390, 1581, 1812, 2100, 2230, 2380, 2520, 2676];
-  const windows = [418, 689, 944, 1185, 1437, 1655, 1890, 2150, 2411, 2660];
-  const extent=3190;
+  const guardians = [{x:248, statue:'pompom'}, {x:5900, statue:'eric'}];
+  const corridors = [514, 2250, 2625, 3755, 4580, 5670, 6280];
+  const reliefs = [897, 1268, 1680, 2500, 3890, 5020, 6210];
+  const pillars = [456, 602, 775, 1038, 1178, 1390, 1581, 1812, 2100, 2370, 2680, 2965, 3655, 3970, 4320, 4530, 5100, 5380, 5710, 6125, 6385];
+  const windows = [418, 689, 944, 1185, 1437, 1655, 1890, 2150, 2411, 2660, 3050, 3545, 3945, 4400, 4770, 5160, 5500, 5950, 6290];
+  const extent=6520;
   const artFloor=460, base=448;
 
   function row(ctx,image,offset,y,width,height){
@@ -77,7 +77,7 @@
     row(ctx,art.beam,cam,0,width,105);
     ctx.restore();
     for(const x of windows)place('clerestory',x,131);
-    for(const x of [420,943,1438,2140,2655])place('light',x+30,431);
+    for(const x of [420,943,1438,2140,2655,3280,3830,4460,4900,5360,5880,6315])place('light',x+30,431);
     for(const {x,statue} of guardians)place(statue,x,base,274/art[statue]?.naturalWidth);
   }
 

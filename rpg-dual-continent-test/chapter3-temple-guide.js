@@ -34,7 +34,7 @@ window.createTempleFlightGuide=function(wrapper,wellHeat,closeGuide){
       gas('He','氦 ㄏㄞˋ',model.count('He',model.well)+' 顆')+
       gas('U','金色星形',model.count('U',model.well)+' 顆')+'</div></div></div>'],
     ['你要準備幾顆氣球？',shaft+'<strong>地面 ↑</strong>'+heatRows+'</div>'+
-      '<p>每處火把會弄破 1 顆氦氣球。</p><p class="c35-guide-safety">現實安全：氫氣易燃，氣球請遠離明火。</p>'],
+      '<p>每處火把會弄破1顆氣球。</p><p class="c35-guide-safety">現實安全：氫氣易燃，氣球請遠離明火。</p>'],
     ['計算機',calculator]
   ];
   const overlay=document.createElement('dialog');

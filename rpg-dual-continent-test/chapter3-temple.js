@@ -15,6 +15,8 @@ let finishedBalloon;
 const controls=window.adventureEquipmentKeyboard;
 const flight=window.c35FlightModel;
 const hallArt=window.c35HallArt;
+const surface=window.c35Surface;
+let surfaceState, surfaceHammerQueued;
 const WELL_HEAT=[{level:358,side:-1},{level:237,side:1}];
 const guide=window.createTempleFlightGuide(wrapper,WELL_HEAT,()=>{
   if(active&&mode==='flight-guide')play();
@@ -316,6 +318,7 @@ for(const [key,src] of Object.entries(ASSETS)){
 const officialArt={
   ...accidentModel.files,
   ...hallArt.files,
+  ...surface.files,
   mysteryBalloon:'item_mystery_floating_balloon.png',
   wallTorch:'temple_wall_torch.png',
   torchFlame:'temple_torch_flame_sheet.png',
@@ -351,11 +354,11 @@ const templeDomArt=new Set([
   'mysteryBalloon','hydrogenBalloon','heliumBalloon',
   'merchantPortrait','concernedPortrait','disguisedPortrait','hurtPortrait','gasNoteArt','transportArt','recoveryArt'
 ]);
-function loadTempleArt(key,file){
+function loadTempleArt(key,file,priority=AdventureAssetLoader.Priority.SCENE){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev8');
-  return loader.load(candidates,{priority:loader.Priority.SCENE},
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev9-a');
+  return loader.load(candidates,{priority},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
     if(key==='mysteryBalloon')img.ball_U=value;
@@ -415,12 +418,21 @@ window.c35TempleMediaReady=Promise.all([
   ...Object.entries(officialArt).map(([key,file])=>loadTempleArt(key,file)),
   ...Object.keys(templeSfx).map(sfxLoad)
 ]).then(prepareMerchantBalloonPortrait);
+let surfacePreparation;
+function prepareSurfaceArt(){
+  surfacePreparation??=Promise.all(Object.entries(surface.readiness).map(([key,file])=>
+    loadTempleArt(key,file,AdventureAssetLoader.Priority.BACKGROUND)));
+  return surfacePreparation;
+}
+const surfaceHammerIcon=new Image();
+surfaceHammerIcon.src=controls.iconSource('basicHammer');
+img.surfaceHammerIcon=surfaceHammerIcon;
 const g=ctx,$=id=>document.getElementById('c35-'+id);let keys={},pressed={},t=0,scene='hall',cam=0,mode='title';let p,dog,balloons,gas,seen,done,checkpoint,flash,particles,toast,toastEnd,trapTime,fireHit,merchantVisited,exitReady,wear,score;const W=960,H=540, floor=470;
 // Keep a full-width walking trap and a generous jump window within the normal jump arc.
-const HALL_TRAP=1227, HALL_EXIT=1343, HALL_RETURN=1445, HALL_END=hallArt.extent;
+const HALL_TRAP=1227, HALL_EXIT=1343, HALL_RETURN=1445, HALL_END=surface.end;
 const ORIGINAL_WELL_OPENING=170;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
-const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:HALL_END-HALL_EXIT}];
+const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.lift.x-HALL_EXIT},...surface.ledges];
 const START=1050, SHOP=1880, WELL_HAY_TOP=floor-25;
 const EXIT_SHAFT={left:5000,right:5410,ledgeY:245,goalX:5290};
 const exitSummary=document.createElement('h2');
@@ -460,8 +472,8 @@ const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:
 // Both route locations share one collection ID. Keep the future note tied to the
 // same interface so a second route cannot award a second copy.
 const templeNotePlaces=Object.freeze({
-  gas:{id:'c35-gas-note',under:{x:1630,y:420},hall:null},
-  bossWeakness:{id:null,under:{x:5230,y:EXIT_SHAFT.ledgeY-38},hall:null}
+  gas:{id:'c35-gas-note',under:{x:1630,y:420},hall:surface.gasNote},
+  bossWeakness:{id:null,under:{x:5230,y:EXIT_SHAFT.ledgeY-38},hall:surface.bossNote}
 });
 const gasNotePlaces=templeNotePlaces.gas;
 const gasNoteId=gasNotePlaces.id;
@@ -622,6 +634,7 @@ function gearSource(art){
   return ASSETS[art]||controls.iconSource(art);
 }
 function selectGear(id){
+  if(id!=='hammer')surfaceHammerQueued=false;
   gear=id;
   chargePractice=Boolean(tutorialTank&&id==='tank'+tutorialTank);
   gas=currentGear()[4]||'';
@@ -725,7 +738,12 @@ function pressAction(){
   else if(id.startsWith('ball'))actionKey='float';
   else {
     if(id==='sword'&&equippedSword.id){swordVisual=30;hammerVisual=0;sfxOnAttackStart('sword')}
-    if(id==='hammer'&&equippedHammer.id){hammerVisual=HAMMER_ATTACK_ASSETS.length*HAMMER_ATTACK_FRAME_DUR;swordVisual=0;sfxOnAttackStart('hammer')}
+    if(id==='hammer'&&equippedHammer.id&&(scene!=='hall'||!hammerVisual)){
+      hammerVisual=HAMMER_ATTACK_ASSETS.length*HAMMER_ATTACK_FRAME_DUR;
+      swordVisual=0;
+      if(scene==='hall')surfaceHammerQueued=true;
+      sfxOnAttackStart('hammer');
+    }
     if(id==='umbrella'){actionFlash=14;return}
     return;
   }
@@ -982,7 +1000,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();actionFlash=0;vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();actionFlash=0;vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -1244,15 +1262,29 @@ function merchant(){
   ]:[vendor('歡迎回來！這次需要什麼呢？')];
   dialog('神祕攤販',greeting,[],first?'vendor-first':'vendor-return',openShop);
 }
-const gasNoteTreasure={...gasNotePlaces.under,type:'knowledgeNote',emoji:'📜',
+const gasNoteAppearance={type:'knowledgeNote',emoji:'📜',
   name:'氣體知識筆記',onDiscover:collectGasNote};
+const gasNoteTreasure={...gasNoteAppearance,...gasNotePlaces.under};
+const hallGasNoteTreasure={...gasNoteAppearance,...gasNotePlaces.hall};
 items.push(gasNoteTreasure);
 function availableTempleTreasure(item){
   if(!item.onDiscover||item.found)return false;
-  if(item===gasNoteTreasure){
+  if(item.type===gasNoteAppearance.type){
     return Boolean(window.AdvNotes?.byId(gasNoteId))&&!window.AdvNotes.has(gasNoteId);
   }
   return !unlocked[item.type];
+}
+function checkTempleTreasure(treasure){
+  const prior=currentHiddenTreasure;
+  currentHiddenTreasure=treasure;
+  try{
+    withNativePose(()=>{
+      updateDogNose();
+      rpgCheckDogTreasure();
+      rpgPlayQueued();
+      if(!rpgActive)checkHiddenTreasure();
+    });
+  }finally{currentHiddenTreasure=prior;}
 }
 function cylinder(type){
   const first=!unlocked.H&&!unlocked.He;
@@ -1330,13 +1362,25 @@ function win(){
   retry.firstChild.textContent='重玩神殿';
   retry.querySelector('.result-btn-sub').textContent='Replay Temple';
   delete retry.dataset.lockedReason;
-  // Keep the shaft and its result visible at this test's handoff point.
+  exitSummary.textContent=scene==='hall'?'已抵達地面神殿出口 · 後續通往 3-6':'已抵達出口天井 · 後續通往 3-6';
   document.getElementById('result-panel-body').prepend(exitSummary);
   document.getElementById('result-overlay').style.display='flex';
 }
 
 function horizontalInput(){
   return Number(Boolean(keys.ArrowRight||keys.KeyD))-Number(Boolean(keys.ArrowLeft||keys.KeyA));
+}
+function updateSurfaceHammer(){
+  if(!surfaceHammerQueued||hammerVisual>Math.floor(HAMMER_ATTACK_ASSETS.length*HAMMER_ATTACK_FRAME_DUR*.56))return;
+  surfaceHammerQueued=false;
+  if(!equippedHammer.id)return;
+  const w=CONFIG.HAMMER_ATTACK_RANGE,h=CONFIG.HAMMER_ATTACK_HEIGHT;
+  const x=p.x+(p.face>0?player.w/2:-player.w/2-w);
+  const y=p.y-(player.h+h)/2;
+  if(surface.strike(surfaceState,{x,y,w,h})){
+    sfxPlay('hammerHit');
+    withNativePose(()=>consumeHammerDurability());
+  }
 }
 function update(){
   t++;
@@ -1356,6 +1400,17 @@ function update(){
   if(actionFlash>0)actionFlash--;
   if(swordVisual>0)swordVisual--;
   if(hammerVisual>0)hammerVisual--;
+  let platforms=underground, previousPlatformY;
+  if(scene==='hall'){
+    updateSurfaceHammer();
+    const platform=surfaceState.platform;
+    previousPlatformY=platform.y;
+    const liftDelta=surface.step(surfaceState);
+    if(p.ground&&Math.abs(p.y-previousPlatformY)<.5&&p.x>platform.x&&p.x<platform.x+platform.w){
+      p.y+=liftDelta;
+    }
+    platforms=[...hallPlatforms,platform];
+  }
   if(pressed.inflate&&keys.inflate&&scene==='under'){beginInflate();if(inflating){pressed={};return}}
   if(pressed.float&&!attached)startFlight();
   p.vx=horizontalInput()*3.8;
@@ -1384,9 +1439,11 @@ function update(){
     p.y=Math.min(liftLimit,p.y+p.vy);
   }else p.y=Math.max(liftLimit,nextY);
   if(scene==='under'&&landed)p.x=crossingWall(oldX,p.x,p.y);
+  if(scene==='hall')p.x=surface.crossGate(surfaceState,oldX,p.x,p.y,player.h,player.w/2);
   p.ground=false;
-  for(const platform of scene==='hall'?hallPlatforms:underground){
-    if(p.x>platform.x-9&&p.x<platform.x+platform.w+9&&oldY<=platform.y+.5&&p.y>=platform.y&&p.vy>=0){
+  for(const platform of platforms){
+    const landingY=scene==='hall'&&platform===surfaceState.platform?Math.max(previousPlatformY,platform.y):platform.y;
+    if(p.x>platform.x-9&&p.x<platform.x+platform.w+9&&oldY<=landingY+.5&&p.y>=platform.y&&p.vy>=0){
       if(platform.y===WELL_HAY_TOP&&p.vy>.55)playHayLanding();
       else if(p.vy>5)sound('player_land');
       p.y=platform.y;
@@ -1411,6 +1468,11 @@ function update(){
       enterWell();
       return;
     }
+    if(p.y>565){moveToSafe(surface.lift.x-145);return;}
+    checkTempleTreasure(availableTempleTreasure(hallGasNoteTreasure)?hallGasNoteTreasure:null);
+    if(mode!=='play'||gameState!=='playing'||rpgActive)return;
+    if(p.x>=surface.gate.x)prepareSurfaceArt();
+    if(p.ground&&p.x>=surface.goal)win();
   }
   if(scene==='under'){
     if(!landed){
@@ -1437,16 +1499,7 @@ function update(){
       }
       const treasure=items.filter(availableTempleTreasure)
         .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
-      const priorTreasure=currentHiddenTreasure;
-      currentHiddenTreasure=treasure;
-      try{
-        withNativePose(()=>{
-          updateDogNose();
-          rpgCheckDogTreasure();
-          rpgPlayQueued();
-          if(!rpgActive)checkHiddenTreasure();
-        });
-      }finally{currentHiddenTreasure=priorTreasure}
+      checkTempleTreasure(treasure);
       if(treasure&&treasure!==gasNoteTreasure&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
       for(const a of items){
         if(a.type!=='coin'||seen.has(a)||Math.abs(a.x-p.x)>=32||Math.abs(a.y-p.y+30)>=56)continue;
@@ -1590,7 +1643,7 @@ function drawHallGround(center,y,left,right,isCovered){
   const x=center-width/2;
   const end=x+width;
   drawTerrainStrip(left,y,x-left+overlap,false,false,!overlap);
-  drawTerrainStrip(end-overlap,y,right-end+overlap,false,right===HALL_END);
+  drawTerrainStrip(end-overlap,y,right-end+overlap,false,right===HALL_END||right===surface.lift.x);
   // The opaque shaft span and the A09 perspective are independent of collision width.
   const aperture=trim?image.naturalWidth*STONE_ART_SCALE*.47-trim:WELL_COLUMN_WIDTH;
   if(isCovered)drawTerrainStrip(center-aperture/2,y,aperture);
@@ -2006,7 +2059,33 @@ if(scene==='hall'){
 g.save();g.translate(-cam,0);
 if(scene==='hall'){
   hallArt.architecture(g,img,cam,W);
-  drawHallGround(WELL_MOUTH,floor,0,HALL_END,!templeState().wellOpened);
+  const pitRight=surface.ledges.at(-1).x;
+  if(cam+W>=surface.lift.x&&cam<pitRight){
+    const depth=g.createLinearGradient(0,394,0,H);
+    depth.addColorStop(0,'rgba(31,20,21,0)');
+    depth.addColorStop(.53,'rgba(31,20,21,.74)');
+    depth.addColorStop(1,'#22181c');
+    rect(surface.lift.x,394,pitRight-surface.lift.x,H-394,depth);
+  }
+  drawHallGround(WELL_MOUTH,floor,0,surface.lift.x,!templeState().wellOpened);
+  for(const ledge of surface.ledges){
+    if(ledge.x+ledge.w<cam||ledge.x>cam+W)continue;
+    drawTerrainStrip(ledge.x,ledge.y,ledge.w,true,ledge.y!==floor||ledge.x+ledge.w===HALL_END);
+  }
+  surface.draw(g,img,surfaceState,cam,W);
+  for(const control of surface.controls){
+    const y=control.y??surfaceState.platform.y;
+    if(Math.abs(control.x-p.x)<120&&Math.abs(y-p.y)<30){
+      const hammer=img.surfaceHammerIcon;
+      if(assetReady(hammer))g.drawImage(hammer,control.x-15,y-121,30,30);
+    }
+  }
+  if(availableTempleTreasure(hallGasNoteTreasure)){
+    const note=hallGasNoteTreasure;
+    withNativePose(()=>drawHiddenTreasure(note.x-16,{...note,y:note.y-16}));
+  }
+  const flag=ADVENTURE_ITEM_ICON;
+  drawAdventureItemIcon('goalFlag',surface.goal+65+flag.goalFlagOffsetX,floor+flag.goalFlagOffsetY,flag.goalFlagScale,flag.goalFlagAlpha);
   if(qaDebug)txt('古老神殿',360,440,18,'#815a32');
 }
 else{
@@ -2167,6 +2246,7 @@ function begin(fresh=false){
     saveInventory();
   }
   for(const item of items)item.found=false;
+  hallGasNoteTreasure.found=false;
   unlocked={...unlocked,...saved.unlocked};
   tankGas={...tankGas,...saved.tankGas};
   // Earlier saves can record gas without a separate acquisition flag.
@@ -2411,6 +2491,16 @@ if(advDevMode()&&window.c35LaunchQa){
   window.c35ApplyQa=async function(scenario){
     c2Flow().temple={};
     begin(true);
+    if(Object.hasOwn(surface.locations,scenario)){
+      const crafted=playerInventory.craftedItems??={};
+      crafted.basicHammer=Math.max(1,Number(crafted.basicHammer)||0);
+      if(!weaponIsTestLoadout('hammer'))initEquippedHammer();
+      saveInventory();
+      const {x,y}=surface.locations[scenario];
+      moveToSafe(x,y);
+      cam=Math.max(0,Math.min(HALL_END-W,x-380));
+      return;
+    }
     if(scenario==='hall-art'){
       moveToSafe(260);
       return;

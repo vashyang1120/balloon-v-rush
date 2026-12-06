@@ -1,0 +1,30 @@
+{
+  "version": "ART-A43 V1",
+  "canvas_px": [
+    1200,
+    1200
+  ],
+  "origin": [
+    0,
+    0
+  ],
+  "ground_anchor": [
+    600,
+    1100
+  ],
+  "disc_center": [
+    600,
+    479
+  ],
+  "disc_idle_width": 372,
+  "disc_pressed_width": 322,
+  "layers": [
+    "base",
+    "disc_idle | disc_pressed | disc_active",
+    "activation_glow (optional active)",
+    "impact_fx (transient)"
+  ],
+  "recommended_visible_height_px_at_1920x1080": 190,
+  "hero_visible_height_px_at_1920x1080": 226,
+  "note": "Proposed visual size only. Pressed disc uses smaller/darker surface behind reveal of original cavity; no game mechanism or collision configured."
+}
