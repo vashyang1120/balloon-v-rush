@@ -34,7 +34,7 @@
         ...(!window.AdvNotes ? [Object.assign(document.createElement('script'), {
           async:false,src:'../assets/adventure/adventure-notes.js?v=temple-patch2b'
         })] : []),
-        ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple'].map(script=>
+        ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple-encounters','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
             async:false,src:script+'.js?v=chapter3-temple-it3-rev9-a-p3'
           }))

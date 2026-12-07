@@ -16,6 +16,8 @@ const controls=window.adventureEquipmentKeyboard;
 const flight=window.c35FlightModel;
 const hallArt=window.c35HallArt;
 const surface=window.c35Surface;
+const encounters=window.c35Encounters;
+let dungeonEncounter, guardBlast;
 let surfaceState, surfaceHammerQueued;
 let noteDrag;
 const zoomedNoteScroll=target=>target.closest('#rpg-overlay.advn-reading .advn-zoomed .advn-scroll');
@@ -728,7 +730,72 @@ function drawTempleHint(message){
 function nearGroundObject(x,distance=66){return Math.abs(p.x-x)<distance&&p.y>375;}
 function contextualInteract(){
   return scene==='hall'?templeState().wellOpened&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105:
-    landed&&((Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply());
+    landed&&(nearWeakGuard()||(Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply());
+}
+function nearWeakGuard(){
+  return dungeonEncounter.guards.find(guard=>guard.phase==='stuck'&&!guard.defeated&&!guard.gas&&encounters.near(p,guard.x,guard.y,77));
+}
+function installGuardBalloon(guard){
+  const [slot,,,,type]=currentGear();
+  if(!slot.startsWith('ball')||!stock[type]||!encounters.attach(guard,p,type)){
+    notify('選擇氫氣球或金色星形空飄氣球，再靠近安裝');
+    return;
+  }
+  sizes[type].shift();
+  stock[type]=sizes[type].length;
+  saveGuardState(guard);
+  notify('已裝上氣球，快離開守衛和火源');
+}
+function saveGuardState(guard){
+  (templeState().guards??={})[guard.id]={gas:guard.gas,defeated:guard.defeated};
+  persistTemple();
+}
+function encounterHurt(lethal=false){
+  sfxOnPlayerHurt();
+  flash=35;
+  player.hp=lethal?0:Math.max(0,player.hp-1);
+  saveQaHp();
+  if(player.hp>0)return false;
+  encounters.cure(dungeonEncounter);
+  delete templeState().parasite;
+  if(Number.isFinite(templeState().qaHp))templeState().qaHp=player.maxHp;
+  persistTemple();
+  releaseAction();releaseEquip(false);releaseFlight();
+  mode='failed';gameState='failed';
+  updateFailedPanelInfo();
+  updatePrepReturnButtons();
+  if(typeof window.hidePauseBtn==='function')window.hidePauseBtn();
+  showFailedOverlay();
+  return true;
+}
+function updateDungeonEncounters(){
+  if(guardBlast&&--guardBlast.frames<=0)guardBlast=null;
+  for(const swarm of dungeonEncounter.swarms){
+    if(!encounters.stepSwarm(swarm,p))continue;
+    if(currentGear()[0]==='umbrella'&&equippedUmbrella.id&&actionFlash>0&&p.face===-swarm.face){
+      sfxPlay('c2UmbrellaBlock');
+      c2UmbConsume('block');
+      notify('氣球雨傘格擋了聖甲蟲');
+    }else if(encounters.infect(dungeonEncounter)){
+      templeState().parasite=dungeonEncounter.parasite;
+      persistTemple();
+      notify('聖甲蟲寄生！找 Eric 神像尋求救援');
+    }
+  }
+  for(const guard of dungeonEncounter.guards){
+    const result=encounters.stepGuard(guard,p);
+    if(result==='hit'&&!flash&&encounterHurt())return;
+    if(result!=='blast')continue;
+    saveGuardState(guard);
+    sfxPlay('c35Explosion');
+    guardBlast={x:guard.x,y:guard.y-93,frames:30};
+    if(encounters.near(p,guard.x,guard.y,105)){
+      releaseFlight();
+      flightCount=0;
+      injury(guard.gas,{x:guard.x,y:guard.y-105});
+      return;
+    }
+  }
 }
 function openFlightGuide(){
   releaseAction();
@@ -1404,6 +1471,9 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
+  const parasite=encounters.stepParasite(dungeonEncounter);
+  if(parasite&&encounterHurt(parasite==='death'))return;
+  if(parasite)persistTemple();
   if(wellTravel){
     wellTravel.position+=wellTravel.direction*WELL_TRANSIT_SPEED;
     if(wellTravel.position>=WELL_DEPTH||wellTravel.position<=0)finishWellTravel(wellTravel.direction);
@@ -1514,6 +1584,8 @@ function update(){
       }
     }
     if(landed&&mode==='play'){
+      updateDungeonEncounters();
+      if(mode!=='play')return;
       if(p.y>565)lose('掉入深坑，回到安全點！');
       if(!fireCheckpoint&&p.x>=FIRE_RETRY&&p.x<FIRE_START&&p.ground){
         fireCheckpoint=true;
@@ -1548,7 +1620,8 @@ function update(){
       if(p.x>=4690&&p.ground){checkpoint={x:4780,y:470}}
       const atVendor=Math.abs(p.x-SHOP)<110&&p.y>350;
       const automaticVendor=!templeState().vendorMet||(templeState().accidents?.U&&!templeState().vendorConfronted);
-      if(atVendor&&(pressed.KeyE||automaticVendor))merchant();
+      if(pressed.KeyE&&nearWeakGuard())installGuardBalloon(nearWeakGuard());
+      else if(atVendor&&(pressed.KeyE||automaticVendor))merchant();
       else if(pressed.KeyE&&nearGroundObject(WELL_BOARD_X))openFlightGuide();
       else if(pressed.KeyE&&needsResupply()){
         dialog('返回攤販補給','空飄氣球與可用的充氣材料已耗盡。',[['回攤販',()=>{
@@ -2090,6 +2163,39 @@ drawCeiling(FIRE_START,FIRE_END-FIRE_START,ceiling(FIRE_START));
 drawCeiling(3910,780,ceiling(3910));
 drawPracticeSigns();
 }
+function drawDungeonEncounters(){
+  for(const swarm of dungeonEncounter.swarms){
+    if(swarm.phase==='warning')txt('！',swarm.x,swarm.y-35,22,'#ffe58b');
+    for(let i=0;i<7;i++){
+      const x=swarm.x+(i-3)*9;
+      const y=swarm.y-(i%3)*4-Math.abs(Math.sin(t*.22+i))*5;
+      sprite('scarab',x,y,13,swarm.face);
+    }
+  }
+  for(const guard of dungeonEncounter.guards){
+    const [edge,far]=guard.fire;
+    wallTorch((edge+far)/2,guard.y-82,1,0);
+    if(guard.defeated)continue;
+    const weapon=guard.id==='hammer'?'guardianHammer':'guardianSword';
+    const lowered=guard.phase==='stuck'||guard.phase==='attack';
+    sprite('guardianIdle',guard.x,guard.y,105,guard.face);
+    g.save();
+    g.translate(guard.x+guard.face*29,guard.y-(lowered?0:37));
+    g.rotate((lowered?.19:-.67)*guard.face);
+    sprite(weapon,0,0,62,guard.face);
+    g.restore();
+    if(guard.phase==='warning')txt('！',guard.x,guard.y-113,25,'#ffe58b');
+    if(nearWeakGuard()===guard)txt('可燃空飄氣球 · 互動安裝',guard.x,guard.y-114,15);
+    if(guard.gas)drawInflationBalloon(guard.x,guard.y-115,guard.gas,.9);
+  }
+  if(guardBlast){
+    const {x,y,frames}=guardBlast;
+    const radius=30+3*(30-frames);
+    const light=g.createRadialGradient(x,y,0,x,y,radius);
+    light.addColorStop(0,'#fff1bf');light.addColorStop(.65,'#fd913f99');light.addColorStop(1,'#ff6d2300');
+    ellipse(x,y,radius,radius,light);
+  }
+}
 function draw(){g.clearRect(0,0,W,H);if(wellTravel){drawWellTravel();return;}
 if(scene==='hall'){
   rect(0,0,W,H,'#9d703f');
@@ -2138,7 +2244,7 @@ else{
       else stone(a.x,a.y,a.w,H-a.y,true);
     }
   }
-  drawUndergroundProps();stall(SHOP,floor);
+  drawUndergroundProps();stall(SHOP,floor);drawDungeonEncounters();
 for(const a of items){
   if(seen.has(a)||a.found||(a.onDiscover&&!availableTempleTreasure(a)))continue;
   if(a===gasNoteTreasure){
@@ -2203,6 +2309,12 @@ if(accidentShot){
 }else if(currentGear()[0].startsWith('tank')&&p.ground&&!p.run){
   withNativePose(()=>{const slot=activeSlot;activeSlot='none';try{drawPlayer(0)}finally{activeSlot=slot}});
 }else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
+if(dungeonEncounter.parasite&&mode==='play'){
+  for(let i=0;i<3;i++){
+    const x=p.x+Math.sin(t*.05+i*2.1)*12;
+    ellipse(x,p.y-48-i*7,4.8,2.6,'#523d5945');
+  }
+}
 drawTempleDog(p,p.ground);
 g.filter='none';
 if(scene==='hall')hallArt.foreground(g,img);
@@ -2250,6 +2362,7 @@ const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devP
 const native=(name,make)=>{window[name]=make(window[name])};
 
 function begin(fresh=false){
+  const retryAfterDeath=mode==='failed';
   exitSummary.remove();
   if(!active){
     previousStage=currentLevelIndex;
@@ -2271,6 +2384,9 @@ function begin(fresh=false){
   finishedBalloon=null;
   collectedCoins.clear();
   const saved=templeState();
+  dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardBlast=null;
+  if(dungeonEncounter.parasite)saved.parasite=dungeonEncounter.parasite;
+  prepareSurfaceArt();
   if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
   // An existing accident records that a pre-Revision 2 player already explored underground.
   if(exploredBeforeRecovery(saved.accidents)&&!saved.firstLandingSeen){
@@ -2302,6 +2418,7 @@ function begin(fresh=false){
   }
   score=pendingCoins()+Object.values(saved.spentStageCoins||{}).reduce((sum,value)=>sum+value,0);
   dogWasRunning=false;
+  if(retryAfterDeath&&Number.isFinite(saved.qaHp))saved.qaHp=player.maxHp;
   player.hp=Math.min(player.maxHp,Math.max(1,saved.qaHp??(fresh?player.maxHp:player.hp)));
   collectInflatedBalloon();
   lastMobile={};
@@ -2433,6 +2550,14 @@ native('draw',base=>function(){
   if(!active)return base.apply(this,arguments);
   draw();
   withNativePose(()=>drawHUD(resourceView()));
+  if(dungeonEncounter.parasite&&mode==='play'){
+    const icon=img.parasiteIcon;
+    const seconds=Math.ceil((encounters.parasiteRules.duration-dungeonEncounter.parasite.elapsed)/60);
+    ctx.save();
+    if(assetReady(icon))ctx.drawImage(icon,18,79,27,27);
+    txt('寄生 '+seconds+' 秒',50,99,15,'#ffdc97','left');
+    ctx.restore();
+  }
   drawVersionInfo();
   drawTreasurePickupEffects();
   if(gameState==='paused'&&!rpgIsActive()){
