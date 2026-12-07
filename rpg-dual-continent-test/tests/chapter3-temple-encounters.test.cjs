@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {create,stepSwarm,attach,stepGuard,infect,stepParasite,cure,parasiteRules} = require('../chapter3-temple-encounters.js');
+const {visitShrine,activateAltar} = require('../chapter3-temple-encounters.js');
 
 test('the swarm warns first and contacts the player only once per attack', () => {
   const swarm = create().swarms[0];
@@ -51,3 +52,18 @@ for (const [i,type] of ['H','U'].entries()) {
     assert.equal(stepGuard(guard,player),null);
   });
 }
+
+test('either visit order opens the altar and the saved mark cannot be awarded twice', () => {
+  for(const [first,second] of [['pompom','eric'],['eric','pompom']]){
+    const progress={};
+    assert.equal(activateAltar(progress),false);
+    assert.equal(visitShrine(progress,first),true);
+    assert.equal(visitShrine(progress,first),false);
+    assert.equal(activateAltar(progress),false);
+    assert.equal(visitShrine(progress,second),true);
+    assert.equal(activateAltar(progress),true);
+    const restored=JSON.parse(JSON.stringify(progress));
+    assert.equal(restored.mark,true);
+    assert.equal(activateAltar(restored),false);
+  }
+});

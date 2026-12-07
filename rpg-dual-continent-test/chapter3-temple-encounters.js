@@ -72,6 +72,17 @@
     }
     return true;
   }
+  function visitShrine(progress,id){
+    progress.visits??={};
+    if(progress.visits[id])return false;
+    progress.visits[id]=true;
+    return true;
+  }
+  function activateAltar(progress){
+    if(progress.mark||!progress.visits?.pompom||!progress.visits?.eric)return false;
+    progress.mark=true;
+    return true;
+  }
   function attach(guard,p,type){
     if(guard.defeated||guard.phase!=='stuck'||guard.gas||!near(p,guard.x,guard.y,77)||!['H','U'].includes(type))return false;
     guard.gas=type;
@@ -117,7 +128,7 @@
     }
     return null;
   }
-  const api={create,near,stepSwarm,infect,stepParasite,cure,attach,stepGuard,parasiteRules};
+  const api={create,near,stepSwarm,infect,stepParasite,cure,attach,stepGuard,parasiteRules,visitShrine,activateAltar};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;
 })(globalThis);

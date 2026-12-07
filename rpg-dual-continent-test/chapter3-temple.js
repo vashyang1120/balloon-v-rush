@@ -18,6 +18,7 @@ const hallArt=window.c35HallArt;
 const surface=window.c35Surface;
 const encounters=window.c35Encounters;
 let dungeonEncounter, guardBlast;
+let rescueEffect, rescueProtection=0;
 let surfaceState, surfaceHammerQueued;
 let noteDrag;
 const zoomedNoteScroll=target=>target.closest('#rpg-overlay.advn-reading .advn-zoomed .advn-scroll');
@@ -459,6 +460,10 @@ const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
 const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.lift.x-HALL_EXIT},...surface.ledges];
 const START=1050, SHOP=1880, WELL_HAY_TOP=floor-25;
 const EXIT_SHAFT={left:5000,right:5410,ledgeY:245,goalX:5290};
+const shrineSites={
+  hall:[{id:'pompom',x:248},{id:'eric',x:5900},{id:'altar',x:6100}],
+  under:[{id:'pompom',x:223},{id:'eric',x:832},{id:'altar',x:4770}]
+};
 const exitSummary=document.createElement('h2');
 exitSummary.className='c35-exit-summary';
 exitSummary.textContent='已抵達出口天井 · 後續通往 3-6';
@@ -729,8 +734,36 @@ function drawTempleHint(message){
 }
 function nearGroundObject(x,distance=66){return Math.abs(p.x-x)<distance&&p.y>375;}
 function contextualInteract(){
-  return scene==='hall'?templeState().wellOpened&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105:
-    landed&&(nearWeakGuard()||(Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply());
+  return nearShrine()||(scene==='hall'?templeState().wellOpened&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105:
+    landed&&(nearWeakGuard()||(Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply()));
+}
+function nearShrine(){
+  if(scene==='under'&&!landed)return null;
+  return shrineSites[scene]?.find(site=>encounters.near(p,site.x,floor,74));
+}
+function useShrine(site){
+  const save=templeState();
+  const progress=save.shrines??={};
+  if(site.id==='altar'){
+    if(encounters.activateAltar(progress)){
+      persistTemple();
+      sfxPlay('ringGet');
+      notify('祭壇已啟動，取得守護印記');
+    }else notify(progress.mark?'守護印記已點亮':'先與蓬蓬和 Eric 的神像互動');
+    return;
+  }
+  const first=encounters.visitShrine(progress,site.id);
+  if(site.id==='eric'&&encounters.cure(dungeonEncounter)){
+    delete save.parasite;
+    rescueEffect={x:site.x,frames:54};
+    rescueProtection=180;
+    sfxPlay('heal');
+    notify('Eric 驅除了聖甲蟲寄生！');
+    persistTemple();
+  }else{
+    if(first)persistTemple();
+    notify(site.id==='pompom'?'蓬蓬神像回應了你的到訪':'Eric 神像回應了你的到訪');
+  }
 }
 function nearWeakGuard(){
   return dungeonEncounter.guards.find(guard=>guard.phase==='stuck'&&!guard.defeated&&!guard.gas&&encounters.near(p,guard.x,guard.y,77));
@@ -758,7 +791,6 @@ function encounterHurt(lethal=false){
   if(player.hp>0)return false;
   encounters.cure(dungeonEncounter);
   delete templeState().parasite;
-  if(Number.isFinite(templeState().qaHp))templeState().qaHp=player.maxHp;
   persistTemple();
   releaseAction();releaseEquip(false);releaseFlight();
   mode='failed';gameState='failed';
@@ -776,7 +808,7 @@ function updateDungeonEncounters(){
       sfxPlay('c2UmbrellaBlock');
       c2UmbConsume('block');
       notify('氣球雨傘格擋了聖甲蟲');
-    }else if(encounters.infect(dungeonEncounter)){
+    }else if(!rescueProtection&&encounters.infect(dungeonEncounter)){
       templeState().parasite=dungeonEncounter.parasite;
       persistTemple();
       notify('聖甲蟲寄生！找 Eric 神像尋求救援');
@@ -1471,6 +1503,10 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
+  if(rescueEffect&&--rescueEffect.frames<=0)rescueEffect=null;
+  if(rescueProtection>0)rescueProtection--;
+  const shrine=pressed.KeyE&&!wellTravel&&nearShrine();
+  if(shrine){useShrine(shrine);pressed.KeyE=false;}
   const parasite=encounters.stepParasite(dungeonEncounter);
   if(parasite&&encounterHurt(parasite==='death'))return;
   if(parasite)persistTemple();
@@ -2196,6 +2232,37 @@ function drawDungeonEncounters(){
     ellipse(x,y,radius,radius,light);
   }
 }
+function drawShrines(){
+  for(const site of shrineSites[scene]||[]){
+    if(Math.abs(p.x-site.x)>660)continue;
+    const {id,x}=site;
+    if(id==='altar'){
+      stone(x-39,floor-43,78,43,true);
+      const lit=templeState().shrines?.mark;
+      ellipse(x,floor-49,30,9,lit?'#f9d97b':'#6f5d56');
+      if(lit)txt('✦',x,floor-58,23,'#ffe9aa');
+    }else if(scene==='under'){
+      sprite(id,x,floor,130);
+    }
+    if(nearShrine()===site){
+      const name={pompom:'蓬蓬神像',eric:'Eric 神像',altar:'守護祭壇'}[id];
+      txt((isTouchPlayDevice()||lastInputTouch?'互動 · ':'E · ')+name,x,floor-(id==='altar'?85:145),16);
+    }
+  }
+  if(rescueEffect){
+    const {x,frames}=rescueEffect;
+    const growth=54-frames;
+    g.save();
+    g.globalAlpha=frames/54;
+    g.strokeStyle='#fff4a9';g.lineWidth=3;
+    g.beginPath();g.arc(x,floor-65,25+growth*2.4,0,Math.PI*2);g.stroke();
+    for(let i=0;i<8;i++){
+      const angle=i*Math.PI/4+t*.035,r=20+growth*1.5;
+      txt('✦',x+Math.cos(angle)*r,floor-66+Math.sin(angle)*r,16,'#ffed93');
+    }
+    g.restore();
+  }
+}
 function draw(){g.clearRect(0,0,W,H);if(wellTravel){drawWellTravel();return;}
 if(scene==='hall'){
   rect(0,0,W,H,'#9d703f');
@@ -2294,6 +2361,7 @@ if(qaDebug){
   }
 }}
 if(scene==='under')drawWallMarkers();
+drawShrines();
 if(attached){
   drawBalloonBundle(p.x,p.y,p.face,flightGas,flightCount);
   txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,p.y-12,14,'#fff');
@@ -2385,6 +2453,7 @@ function begin(fresh=false){
   collectedCoins.clear();
   const saved=templeState();
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardBlast=null;
+  rescueEffect=null;rescueProtection=0;
   if(dungeonEncounter.parasite)saved.parasite=dungeonEncounter.parasite;
   prepareSurfaceArt();
   if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
