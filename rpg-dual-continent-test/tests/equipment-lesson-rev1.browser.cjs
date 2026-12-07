@@ -84,6 +84,8 @@ for (const scenario of [
       const advanceRpg = async () => {
         const next = page.locator('#rpg-overlay .rpg-box > .rpg-next');
         await next.waitFor();
+        // The dialogue ignores input briefly to avoid consuming an action from gameplay.
+        await page.waitForFunction(() => performance.now() - rpgOpenedAt >= 250);
         for(let i=0;i<2;i++) {
           if(!await next.isVisible())break;
           if(mobile)await next.tap({force:true});
