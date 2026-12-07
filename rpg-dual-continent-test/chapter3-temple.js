@@ -357,7 +357,7 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file,priority=AdventureAssetLoader.Priority.SCENE){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev9-a');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev9-a-p1');
   return loader.load(candidates,{priority},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -1643,7 +1643,7 @@ function drawHallGround(center,y,left,right,isCovered){
   const x=center-width/2;
   const end=x+width;
   drawTerrainStrip(left,y,x-left+overlap,false,false,!overlap);
-  drawTerrainStrip(end-overlap,y,right-end+overlap,false,right===HALL_END||right===surface.lift.x);
+  drawTerrainStrip(end-overlap,y,right-end+overlap);
   // The opaque shaft span and the A09 perspective are independent of collision width.
   const aperture=trim?image.naturalWidth*STONE_ART_SCALE*.47-trim:WELL_COLUMN_WIDTH;
   if(isCovered)drawTerrainStrip(center-aperture/2,y,aperture);
@@ -2070,7 +2070,7 @@ if(scene==='hall'){
   drawHallGround(WELL_MOUTH,floor,0,surface.lift.x,!templeState().wellOpened);
   for(const ledge of surface.ledges){
     if(ledge.x+ledge.w<cam||ledge.x>cam+W)continue;
-    drawTerrainStrip(ledge.x,ledge.y,ledge.w,true,ledge.y!==floor||ledge.x+ledge.w===HALL_END);
+    drawTerrainStrip(ledge.x,ledge.y,ledge.w);
   }
   surface.draw(g,img,surfaceState,cam,W);
   for(const control of surface.controls){
@@ -2259,7 +2259,6 @@ function begin(fresh=false){
   tutorialTank=c2EventSeen('c35-charge-tutorial')||rpgGetMode()==='off'?null:saved.tutorialTank;
   tutorialShown=false;
   bringBalloonDog=bringBalloonDog||fresh;
-  if(fresh&&advDevMode()){ applyAdventureTestLoadout(); c34DevUmbrella(); initEquippedUmbrella(); }
   chargePractice=false;swordVisual=0;hammerVisual=0;
   elapsedSec=0;
   freeRounds=Number(saved.freeRounds)||0;
@@ -2488,15 +2487,13 @@ if(advDevMode()&&window.c35LaunchQa){
       return true;
     }
   };
-  window.c35ApplyQa=async function(scenario){
-    c2Flow().temple={};
+  window.c35ApplyQa=async function(scenario, fromGate=false){
+    const surfaceLocation=Object.hasOwn(surface.locations,scenario)?surface.locations[scenario]:null;
+    // URL reloads restore the surface bag. Other shortcuts explicitly stage a scene.
+    if(!surfaceLocation||!fromGate)c2Flow().temple={};
     begin(true);
-    if(Object.hasOwn(surface.locations,scenario)){
-      const crafted=playerInventory.craftedItems??={};
-      crafted.basicHammer=Math.max(1,Number(crafted.basicHammer)||0);
-      if(!weaponIsTestLoadout('hammer'))initEquippedHammer();
-      saveInventory();
-      const {x,y}=surface.locations[scenario];
+    if(surfaceLocation){
+      const {x,y}=surfaceLocation;
       moveToSafe(x,y);
       cam=Math.max(0,Math.min(HALL_END-W,x-380));
       return;

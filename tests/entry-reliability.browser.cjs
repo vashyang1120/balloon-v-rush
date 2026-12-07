@@ -351,8 +351,9 @@ test('isolated browser, real chapter and minigame assets', { timeout: 420000, co
         await page.waitForFunction(() => advCurrentStageId() === '3-1' && !assetGateBusy, undefined, { timeout: 90000 });
         assert.deepEqual(await page.evaluate(() => [
           v395BagLevel(), playerInventory.coins, playerInventory.balloon260,
-          playerInventory.roundBalloon, playerInventory.craftedItems.basicHammer, bringBalloonDog
-        ]), [2, 5, 13, 3, 1, true]);
+          playerInventory.roundBalloon, playerInventory.craftedItems.basicHammer, bringBalloonDog,
+          playerInventory.unlockedRecipes.basicHammer
+        ]), [2, 5, 13, 3, 1, true, true]);
         console.log(artifactName, 'LV2 and trip inventory carried from 2-4 into 3-1');
       }
   })));

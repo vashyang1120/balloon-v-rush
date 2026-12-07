@@ -260,3 +260,56 @@ test('3-4 requires a planned dog and settles exactly once at the temple portal',
     await browser.close();
   }
 });
+
+test('Ordinary 3-4 portal preserves a learned recipe without granting a hammer', { timeout: 90000 }, async () => {
+  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.route('**/*', route => serveCheckout(route, origin));
+    await page.goto(origin + '/rpg-dual-continent-test/index.html?guest=1&sandbox=1');
+    await page.locator('#btn-start-gate-go').waitFor({ timeout: 65000 });
+    await page.evaluate(() => {
+      window.advIntroShouldPlay = () => false;
+    });
+    await page.locator('#btn-start-gate-go').click();
+    await page.evaluate(async () => {
+      if (rpgActive) rpgClose('qa');
+      const index = getLevelIndexByStageId('3-4');
+      const assets = await ensureAssetsForStage(index);
+      if (!assets.ok) throw new Error('3-4 fixture failed to load');
+      currentLevelIndex = index;
+      loadLevel(index);
+      closeHomeScreen();
+      rpgOnAttemptStart();
+      gameState = 'playing';
+      playerInventory.unlockedRecipes.basicHammer = true;
+      playerInventory.chapter1Flow.hammerRecipeDiscovered = true;
+      playerInventory.craftedItems.basicHammer = 0;
+      playerInventory.equippedHammerDur = 0;
+      playerInventory.balloon260 = 9;
+      playerInventory.roundBalloon = 7;
+      playerInventory.balloonDog = { present: true, turnsLeft: 2 };
+      bringBalloonDog = levelStartBringDog = true;
+      initEquippedHammer();
+      saveInventory();
+      player.x = FINISH_X - player.w + 1;
+      player.y = C34_LAY.y(C34_LAY.bank.h) - player.h;
+      checkFinish();
+    });
+    await page.waitForFunction(() => document.querySelector('.c35-active'));
+    assert.deepEqual(await page.evaluate(() => [
+      c34.devBagStage, playerInventory.unlockedRecipes.basicHammer,
+      playerInventory.craftedItems.basicHammer, equippedHammer.id
+    ]), [undefined, true, 0, null]);
+    await page.locator('#btn-pause').click();
+    await page.locator('#btn-pause-guidebook').click();
+    await page.locator('[data-h2-act="craft"][data-key="basicHammer"]').click();
+    await page.waitForFunction(() => equippedHammer.currentDur === 6);
+    assert.deepEqual(await page.evaluate(() => {
+      const saved = loadInventory();
+      return [saved.unlockedRecipes.basicHammer, saved.craftedItems.basicHammer, saved.balloon260, saved.roundBalloon];
+    }), [true, 1, 8, 5]);
+  } finally {
+    await browser.close();
+  }
+});

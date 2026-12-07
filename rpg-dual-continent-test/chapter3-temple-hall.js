@@ -16,13 +16,13 @@
     eric: hallArt('eric_guardian_composite',3)
   };
   const people = [
-    {x:692, niche:1, statue:'legacyStatue1'},
-    {x:1105, niche:2, statue:'legacyStatue2'},
-    {x:1500, niche:3, statue:'legacyStatue3'},
-    {x:1940, niche:4, statue:'legacyStatue4'},
-    {x:2820, niche:5, statue:'legacyStatue5'},
-    {x:5210, niche:6, statue:'companion_bubble'},
-    {x:5520, niche:2, statue:'companion_curl'}
+    {x:692, niche:1, statue:'legacyStatue1', pedestal:[121,365]},
+    {x:1105, niche:2, statue:'legacyStatue2', pedestal:[82,354]},
+    {x:1500, niche:3, statue:'legacyStatue3', pedestal:[143,373]},
+    {x:1940, niche:4, statue:'legacyStatue4', pedestal:[70,357]},
+    {x:2820, niche:5, statue:'legacyStatue5', pedestal:[104,366]},
+    {x:5210, niche:6, statue:'companion_bubble', pedestal:[204,750]},
+    {x:5520, niche:2, statue:'companion_curl', pedestal:[127,750]}
   ];
   for(let i=1;i<=6;i++){
     files['humanNiche'+i]=hallArt('bg_human_niche_0'+i);
@@ -37,6 +37,21 @@
   const windows = [418, 689, 944, 1185, 1437, 1655, 1890, 2150, 2411, 2660, 3050, 3545, 3945, 4400, 4770, 5160, 5500, 5950, 6290];
   const extent=6520;
   const artFloor=460, base=448;
+  // Source-pixel axes of the recessed opening, measured at the sill.
+  const nicheSupports = {
+    1:[123,577], 2:[122,577], 3:[120,575],
+    4:[121,577], 5:[120,576], 6:[124,579]
+  };
+
+  function statuePlacement(person, nicheImage, statueImage){
+    const [axis,sill]=nicheSupports[person.niche];
+    const [pedestalX,pedestalY]=person.pedestal;
+    const scale=184/statueImage.naturalHeight;
+    const x=person.x+(axis-nicheImage.naturalWidth/2)*.5;
+    const y=artFloor-(nicheImage.naturalHeight-sill)*.5;
+    return {x,y,left:x-pedestalX*scale,top:y-pedestalY*scale,
+      width:statueImage.naturalWidth*scale,height:statueImage.naturalHeight*scale};
+  }
 
   function row(ctx,image,offset,y,width,height){
     if(!image?.naturalWidth)return;
@@ -67,9 +82,13 @@
     for(const x of corridors)place('corridor',x,artFloor);
     for(const x of reliefs)place('relief',x,artFloor,.38);
     for(const {x} of guardians)place('guardianNiche',x,artFloor);
-    for(const {x,niche,statue} of people){
-      place('humanNiche'+niche,x,artFloor);
-      place(statue,x,base,184/art[statue]?.naturalHeight);
+    for(const person of people){
+      const nicheKey='humanNiche'+person.niche;
+      const niche=art[nicheKey],statue=art[person.statue];
+      place(nicheKey,person.x,artFloor);
+      if(!niche?.naturalWidth||!statue?.naturalWidth)continue;
+      const {left,top,width:w,height}=statuePlacement(person,niche,statue);
+      if(left+w>=cam&&left<=cam+width)ctx.drawImage(statue,left,top,w,height);
     }
     for(const x of pillars)place('pillar',x,artFloor);
     ctx.save();

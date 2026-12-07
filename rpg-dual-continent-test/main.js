@@ -44,7 +44,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 // ── 版本資訊 ──────────────────────────────────
 const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
-const GAME_BUILD_REVISION = 'Temple Integration Test 3 · Revision 9 Batch A';
+const GAME_BUILD_REVISION = 'Temple Integration Test 3 · Revision 9 Batch A Patch 1';
 const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 
@@ -34067,7 +34067,7 @@ function adventureLevelResourceConfig(lv) {
 
 function c34CumulativeResources(stageId = '3-4') {
   const route = OFFICIAL_ADVENTURE_STAGE_IDS.concat(CH3_TEST_STAGES);
-  const stages = route.slice(0, route.indexOf(stageId));
+  const stages = stageId === '3-5' ? route : route.slice(0, route.indexOf(stageId));
   const totals = { coins: 0, balloon260: 0, roundBalloon: 0 };
   const recipes = new Set();
   for (const id of stages) {
@@ -34083,7 +34083,7 @@ function c34CumulativeResources(stageId = '3-4') {
 
 function c34CreateInventory(stageId, mode) {
   const { totals, recipes, stages } = c34CumulativeResources(stageId);
-  const resources = mode === 'cumulative' ? totals : mode === 'stocked'
+  const resources = mode === 'cumulative' ? (stageId === '3-5' ? c34CumulativeResources('3-1').totals : totals) : mode === 'stocked'
     ? { coins: 1000, balloon260: 100, roundBalloon: 50 }
     : { coins: 0, balloon260: 0, roundBalloon: 0 };
   const inventory = Object.assign(structuredClone(INVENTORY_DEFAULTS), resources);
@@ -34100,6 +34100,10 @@ function c34CreateInventory(stageId, mode) {
     inventory.chapter1Flow.hammerRecipeGranted = true;
   }
   if (stages.includes('2-4')) inventory.craftedItems.basicHammer = 1;
+  if (stageId === '3-5') {
+    inventory.unlockedRecipes.basicHammer = true;
+    inventory.chapter1Flow.hammerRecipeDiscovered = true;
+  }
   inventory.c2Flow = {};
   if (stages.includes('3-2')) {
     inventory.craftedItems.balloonUmbrella = 1;
@@ -34113,21 +34117,35 @@ function c34CreateInventory(stageId, mode) {
   return inventory;
 }
 
-function c34DevBegin(stageId) {
+function c34DevBegin(stageId, bagStage = stageId) {
   const mode = c34BagMode();
-  if (c34.devSnap && (!mode || c34.devBagStage === stageId)) return;
+  if (c34.devSnap && (!mode || c34.devBagStage === bagStage)) return;
   c34.devSnap ??= JSON.stringify(playerInventory);
   c34.devBagMode = mode;
-  c34.devBagStage = mode ? stageId : null;
+  c34.devBagStage = mode ? bagStage : null;
   if (mode) {
     let inventory;
-    try { inventory = JSON.parse(localStorage.getItem(c34BagKey(stageId, mode))); } catch {}
-    playerInventory = inventory && typeof inventory.coins === 'number' ? inventory : c34CreateInventory(stageId, mode);
+    try { inventory = JSON.parse(localStorage.getItem(c34BagKey(bagStage, mode))); } catch {}
+    if (!inventory || typeof inventory.coins !== 'number') {
+      inventory = c34CreateInventory(stageId, mode);
+      if (bagStage === '3-5' && mode === 'cumulative') {
+        // Earlier direct previews wrote temple state to the guest DevPlay slot.
+        // Read that exact slot once; never fall back to an ordinary adventure save.
+        try {
+          const legacy = JSON.parse(ADV_DEVTEST.rawGet.call(localStorage, ADV_DEVTEST.map(SAVE_KEY)));
+          for (const key of ['temple', 'stage35', 'stage35Clears', 'stage35BestSec']) {
+            if (legacy?.c2Flow?.[key] !== undefined) inventory.c2Flow[key] = legacy.c2Flow[key];
+          }
+        } catch {}
+      }
+    }
+    playerInventory = inventory;
     nextBringDog = playerInventory.ch3TestDogPlanned === true;
     const data = advLoad();
     const { stages, recipes } = c34CumulativeResources(stageId);
     playerInventory.unlockedRecipes = { ...INVENTORY_DEFAULTS.unlockedRecipes, ...playerInventory.unlockedRecipes };
     for (const id of recipes) playerInventory.unlockedRecipes[id] = true;
+    if (stageId === '3-5') playerInventory.unlockedRecipes.basicHammer = true;
     const progress = advProgressEnsure(data);
     const prior = new Set([...progress.cleared, ...stages]);
     data.progress = { ...progress, cleared: OFFICIAL_ADVENTURE_STAGE_IDS.filter(id => prior.has(id)) };

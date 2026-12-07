@@ -29,14 +29,14 @@
     if (!loading) {
       const files = [
         Object.assign(document.createElement('link'), {
-          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev9-a'
+          rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev9-a-p1'
         }),
         ...(!window.AdvNotes ? [Object.assign(document.createElement('script'), {
           async:false,src:'../assets/adventure/adventure-notes.js?v=temple-patch2b'
         })] : []),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=chapter3-temple-it3-rev9-a'
+            async:false,src:script+'.js?v=chapter3-temple-it3-rev9-a-p1'
           }))
 
       ];
@@ -57,12 +57,20 @@
     }
     return loading;
   }
-  if (direct || query.get('devtools') === '1') {
-    window.c35LaunchQa = async function (scenario) {
+  function prepareTempleTest(bagStage) {
+    c34DevBegin('3-5', bagStage);
+    adventureTestLoadoutActive = false;
+    initEquippedSword();
+    initEquippedHammer();
+    initEquippedUmbrella();
+    normalizeActiveWeaponSlot();
+  }
+  if (query.get('devtools') === '1') {
+    window.c35LaunchQa = async function (scenario, fromGate = false) {
       if (isGameStartGateActive()) { showHint('請先按開始冒險', 180); return; }
-      c34DevBegin('3-4');
       await loadTemple();
-      await window.c35ApplyQa(scenario);
+      prepareTempleTest('3-5-qa');
+      await window.c35ApplyQa(scenario, fromGate);
     };
   }
   let crossing = false;
@@ -289,7 +297,9 @@
       advIntroChecked = true;
       advBootHomePending = null;
       advResumePromptDeferred = null;
-      return directQa?window.c35LaunchQa(directQa):window.startTempleIntegration(true);
+      if (directQa) return window.c35LaunchQa(directQa, true);
+      if (direct) prepareTempleTest('3-5');
+      return window.startTempleIntegration(true);
     }).catch(() => {
       entering = false;
       if (button) {
