@@ -357,7 +357,7 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file,priority=AdventureAssetLoader.Priority.SCENE){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev9-a-p1');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev9-a-p2');
   return loader.load(candidates,{priority},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -1595,10 +1595,7 @@ function sprite(k,x,y,h,face=1){let i=img[k];if(!i||!i.complete||!i.naturalWidth
 function layer(k,s){let i=img[k];if(!i||!i.complete||!i.naturalWidth)return;let w=960,h=540,x=-(cam*s)%w;g.drawImage(i,x,0,w,h);g.drawImage(i,x+w,0,w,h)}
 function assetReady(image){return image?.complete&&image.naturalWidth>0}
 // ART-A17 extends in one direction. Crop only the transparent vertical margin.
-const GROUND_ART_TOP=44;
-const GROUND_ART_HEIGHT=422;
-const GROUND_DRAW_HEIGHT=110;
-const STONE_ART_SCALE=GROUND_DRAW_HEIGHT/GROUND_ART_HEIGHT;
+const {top:GROUND_ART_TOP,height:GROUND_ART_HEIGHT,drawHeight:GROUND_DRAW_HEIGHT,scale:STONE_ART_SCALE}=surface.ground;
 function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false,alignRight=false){
   if(w<=0)return;
   const seamless=img.groundCenter;
@@ -1638,12 +1635,16 @@ function wellEntranceFrame(){
     height:assetReady(legacy)?LEGACY_WELL_CAP_WIDTH*legacy.naturalHeight/legacy.naturalWidth:281,
     top:LEGACY_WELL_CAP_LIP,overlap:18};
 }
-function drawHallGround(center,y,left,right,isCovered){
+function drawHallGround(center,y,left,right,isCovered,showGroundEnds=false){
   const {image,width,height,top,overlap,trim}=wellEntranceFrame();
   const x=center-width/2;
   const end=x+width;
-  drawTerrainStrip(left,y,x-left+overlap,false,false,!overlap);
-  drawTerrainStrip(end-overlap,y,right-end+overlap);
+  if(!showGroundEnds||overlap||!surface.drawFloor(g,img,left,y,x-left,'west')){
+    drawTerrainStrip(left,y,x-left+overlap,false,false,!overlap);
+  }
+  if(!showGroundEnds||overlap||!surface.drawFloor(g,img,end,y,right-end,'liftBank')){
+    drawTerrainStrip(end-overlap,y,right-end+overlap);
+  }
   // The opaque shaft span and the A09 perspective are independent of collision width.
   const aperture=trim?image.naturalWidth*STONE_ART_SCALE*.47-trim:WELL_COLUMN_WIDTH;
   if(isCovered)drawTerrainStrip(center-aperture/2,y,aperture);
@@ -2067,10 +2068,10 @@ if(scene==='hall'){
     depth.addColorStop(1,'#22181c');
     rect(surface.lift.x,394,pitRight-surface.lift.x,H-394,depth);
   }
-  drawHallGround(WELL_MOUTH,floor,0,surface.lift.x,!templeState().wellOpened);
+  drawHallGround(WELL_MOUTH,floor,0,surface.lift.x,!templeState().wellOpened,true);
   for(const ledge of surface.ledges){
     if(ledge.x+ledge.w<cam||ledge.x>cam+W)continue;
-    drawTerrainStrip(ledge.x,ledge.y,ledge.w);
+    if(!surface.drawFloor(g,img,ledge.x,ledge.y,ledge.w,ledge.x))drawTerrainStrip(ledge.x,ledge.y,ledge.w);
   }
   surface.draw(g,img,surfaceState,cam,W);
   for(const control of surface.controls){

@@ -41,6 +41,57 @@
     guardianChip:'batch-b/ART-A47-V2-E-stone-chip-01.png',
     parasiteIcon:'batch-b/ART-A51-V1-E-hud-icon.png'
   };
+  // A17's left bevel begins 62 source pixels into its canvas at the standing
+  // line; the right cap's standing surface stops at 500. Keep the full faces
+  // as visual overhangs, with the visible top on the existing collision edges.
+  const ground={top:44,height:422,drawHeight:110,scale:110/422};
+  const capWidth=512,leftTop=62,rightTop=500;
+  const groundSpans={
+    // Cuts are in A17 source pixels. The center is tiled in from both joins,
+    // with the phase change at a measured internal column, never at a cap.
+    west:{left:true,cut:2377},
+    liftBank:{right:true,cut:3651},
+    3500:{left:true,right:true,cut:318},
+    4030:{left:true,right:true,shortCut:477},
+    4240:{left:true,right:true,shortCut:487},
+    4450:{left:true,right:true,cut:3578}
+  };
+  function drawFloor(ctx,art,x,y,width,span){
+    const layout=groundSpans[span];
+    const {groundCenter:center,groundLeft:left,groundRight:right}=art;
+    if(!layout||!center?.naturalWidth||(layout.left&&!left?.naturalWidth)||
+      (layout.right&&!right?.naturalWidth))return false;
+    const {top,height,drawHeight,scale}=ground;
+    const end=x+width;
+    const draw=(image,sourceX,sourceW,at)=>{
+      ctx.drawImage(image,sourceX,top,sourceW,height,at,y,sourceW*scale,drawHeight);
+    };
+    if(layout.shortCut){
+      // Preserve each terminal face. Only the inner, flat runs are cropped.
+      const rightFrom=layout.shortCut+rightTop-leftTop-width/scale;
+      draw(left,0,layout.shortCut,x-leftTop*scale);
+      draw(right,rightFrom,capWidth-rightFrom,x+(layout.shortCut-leftTop)*scale);
+      return true;
+    }
+    const from=layout.left?x+(capWidth-leftTop)*scale:x;
+    const to=layout.right?end-rightTop*scale:end;
+    if(layout.left)draw(left,0,capWidth,x-leftTop*scale);
+    const tileWidth=center.naturalWidth;
+    function tile(start,length,alignRight=false){
+      let sourceX=alignRight?(tileWidth-length%tileWidth)%tileWidth:0;
+      for(let placed=0;length-placed>1e-6;sourceX=0){
+        const amount=Math.min(length-placed,tileWidth-sourceX);
+        draw(center,sourceX,amount,start+placed*scale);
+        placed+=amount;
+      }
+    }
+    tile(from,layout.cut);
+    const cut=from+layout.cut*scale;
+    tile(cut,(to-cut)/scale,true);
+    if(layout.right)draw(right,0,capWidth,to);
+    return true;
+  }
+
   const create=()=>({
     platform:{x:lift.x,w:lift.w,y:lift.low},liftGoal:lift.low,gateTravel:0,
     gateOpening:false,impact:null,liftActivated:false
@@ -119,7 +170,7 @@
     image('gateFrame',gx,gy,s);
     if(state.gateOpening)image('gateGlow',gx,gy,s);
   }
-  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,create,step,strike,crossGate,draw};
+  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,crossGate,draw};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;
 })(globalThis);

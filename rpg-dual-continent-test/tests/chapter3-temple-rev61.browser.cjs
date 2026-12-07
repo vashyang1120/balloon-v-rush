@@ -41,6 +41,9 @@ window.templeFlightStart=(offset)=>moveToSafe(WALLS[0].x-offset);
 window.templeLiftPoints=gas=>capacity(gas,stock[gas]);
 window.templeNoHeatFixture=()=>{WELL_HEAT.length=0;};
 window.templeHallFilesReady=()=>Object.keys(hallArt.files).every(key=>assetReady(img[key]));
+window.templeContactReview=()=>withNativePose(()=>({
+  floor:p.y, grounded:player.onGround, speed:p.vx, heroX:p.x, dog:getDogWorldAnchor(), dogFrame:dogLastDraw
+}));
 window.templeSurfaceReview=()=>({
   ...surfaceState,liftBottom:surface.lift.low,liftTop:surface.lift.high,face:p.face,
   hammer:equippedHammer.currentDur,gear:currentGear()[0],dogFrame:dogLastDraw,
@@ -1523,7 +1526,7 @@ test('Revision 8 merchant purchases preserve prices, pack sizes and repeat visit
   }finally{await browser.close();}
 });
 
-test('Revision 9 Patch 1 ordinary entry: backpack, craft, lift, gate and persisted wear', {timeout:180000},async()=>{
+test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and persisted wear', {timeout:180000},async()=>{
   const browser=await chromium.launch();
   try{
     const ordinarySaveKeys=page=>page.evaluate(()=>[
@@ -1534,10 +1537,21 @@ test('Revision 9 Patch 1 ordinary entry: backpack, craft, lift, gate and persist
     const {page,errors,evidence:stop}=await open(browser,{viewport:{width:1280,height:720}},false,undefined,
       async page=>{
         beforeEntry=await ordinarySaveKeys(page);
-        return record(page,'r9-patch1-ordinary');
+        return record(page,'r9-patch2-ordinary');
       });
     await wait(page,()=>templeSurfaceReview().art);
     const surfaceState=()=>page.evaluate(()=>templeSurfaceReview());
+    async function contact(expected,name){
+      await wait(page,y=>{
+        const state=templeContactReview();
+        return state.grounded&&state.floor===y&&Math.abs(state.speed)<.05&&state.dogFrame?.pose==='idle';
+      },expected);
+      const state=await page.evaluate(()=>templeContactReview());
+      assert.equal(state.dogFrame.mode,'sprite');
+      assert.ok(Math.abs(Math.abs(state.heroX-state.dog.x)-45)<1e-6);
+      assert.equal(state.dog.y-state.floor,6);
+      await snap(page,'r9-patch2-'+name);
+    }
     const bag=()=>page.evaluate(()=>({
       b260:playerInventory.balloon260, round:playerInventory.roundBalloon,
       hammers:playerInventory.craftedItems.basicHammer,
@@ -1549,7 +1563,7 @@ test('Revision 9 Patch 1 ordinary entry: backpack, craft, lift, gate and persist
     assert.equal(startingBag.testLoadout,false);
     assert.equal(startingBag.hammers,1);
     assert.equal((await surfaceState()).hammer,6);
-    await snap(page,'r9-entrance');
+    await contact(470,'entrance');
     await page.locator('#btn-pause').click();
     await page.locator('#btn-pause-bag').click();
     const backpack=page.locator('#pause-bag-panel');
@@ -1606,7 +1620,7 @@ test('Revision 9 Patch 1 ordinary entry: backpack, craft, lift, gate and persist
     await wait(page,()=>templeSurfaceReview().platform.y===265);
     assert.equal((await status(page)).y,265);
     assert.equal((await surfaceState()).hammer,before-1);
-    await snap(page,'r9-lift-top');
+    await contact(265,'lift-top');
     assert.ok((await surfaceState()).dogFrame.y<300);
     await page.keyboard.press('KeyZ');
     await wait(page,()=>templeSurfaceReview().platform.y===470);
@@ -1614,7 +1628,11 @@ test('Revision 9 Patch 1 ordinary entry: backpack, craft, lift, gate and persist
     await page.keyboard.press('KeyZ');
     await wait(page,()=>templeSurfaceReview().platform.y===265);
     await walk(page,3730);
-    assert.equal((await status(page)).y,265);
+    await contact(265,'upper-ledge');
+    await walk(page,4140);
+    await contact(329,'first-step');
+    await walk(page,4360);
+    await contact(392,'second-step');
     await walk(page,4740);
     await page.keyboard.down('ArrowRight');
     await page.waitForTimeout(420);
@@ -1717,6 +1735,20 @@ test('Revision 9 QA links, touch lift and well wording', {timeout:125000},async(
       assert.equal(actor.x,x);
       assert.equal(actor.scene,'hall');
       await snap(page,'r9-tablet-'+key);
+      if(key==='surface-gate'){
+        await page.locator('#btn-switch-weapon').tap();
+        await wait(page,()=>templeSurfaceReview().gear==='hammer');
+        const tablet=await page.context().newCDPSession(page);
+        const box=await page.locator('#btn-attack').boundingBox();
+        await tablet.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+          {x:box.x+box.width/2,y:box.y+box.height/2}
+        ]});
+        await page.waitForTimeout(140);
+        await tablet.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await wait(page,()=>templeSurfaceReview().gateTravel===729);
+        assert.equal(await page.evaluate(()=>equippedHammer.currentDur),5);
+        await snap(page,'r9-patch2-tablet-gate-open');
+      }
       assert.deepEqual(errors,[]);
       await page.close();
     }

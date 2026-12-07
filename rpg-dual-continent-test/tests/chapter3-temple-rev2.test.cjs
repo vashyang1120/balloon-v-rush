@@ -286,3 +286,41 @@ test('Surface lift uses its standing line in both directions and ignores moving 
   for(let i=0;i<105;i++)surface.step(state);
   assert.equal(state.platform.y,surface.lift.low);
 });
+
+test('A17 surface caps preserve standing edges and native scale at every width',()=>{
+  const center={naturalWidth:1448},left={naturalWidth:512},right={naturalWidth:512};
+  const art={groundCenter:center,groundLeft:left,groundRight:right};
+  const scale=surface.ground.scale;
+  const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,
+    String(actual)+' should equal '+String(expected));
+  const half=(1448*scale-54)/2;
+  const spans=[
+    ['west',0,470,1285-half,left,center],
+    ['liftBank',1285+half,470,3200-1285-half,center,right],
+    ...surface.ledges.map(({x,y,w})=>[x,x,y,w,left,right])
+  ];
+  for(const [key,x,y,width,first,last] of spans){
+    const calls=[];
+    assert.equal(surface.drawFloor({drawImage(...args){calls.push(args);}},art,x,y,width,key),true);
+    assert.equal(calls[0][0],first);
+    assert.equal(calls.at(-1)[0],last);
+    calls.forEach(([image,sx,sy,sw,sh,dx,dy,dw,dh],i)=>{
+      assert.ok(sx>=0&&sw>0&&sx+sw<=image.naturalWidth+1e-6);
+      assert.deepEqual([sy,sh,dy,dh],[44,422,y,110]);
+      near(dw,sw*scale);
+      if(i>0)near(dx,calls[i-1][5]+calls[i-1][7]);
+    });
+    near(calls[0][5]+(first===left?62*scale:0),x);
+    near(calls.at(-1)[5]+calls.at(-1)[7]-(last===right?12*scale:0),x+width);
+    if(width<200){
+      assert.equal(calls.length,2);
+      assert.equal(calls[0][1],0);
+      near(calls[1][1]+calls[1][3],512);
+    }else{
+      if(first===left)assert.equal(calls[1][1],0);
+      if(last===right)near(calls.at(-2)[1]+calls.at(-2)[3],1448);
+    }
+  }
+  assert.equal(surface.drawFloor({drawImage(){assert.fail('missing end must fall back');}},
+    {groundCenter:center},3500,265,510,3500),false);
+});
