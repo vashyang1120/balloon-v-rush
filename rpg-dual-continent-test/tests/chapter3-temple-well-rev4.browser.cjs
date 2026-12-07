@@ -98,14 +98,24 @@ test('Revision 4 well seams, fresh trap, landing, balloon return, and saved open
     const { y, dogY, floor, ground } = await state();
     assert.deepEqual([y, dogY, ground], [floor, floor, true]);
     const render = await calls();
-    const cap = render.find(({ art }) => art === 'wellEntrance').args;
     const scale = 110/422;
-    assert.ok(Math.abs(cap[1]+44*scale-floor) < .001);
-    assert.deepEqual(cap.slice(2), [1448*scale, 1050*scale]);
+    const close = (actual,expected) => assert.ok(Math.abs(actual-expected)<.001);
+    const cap = render.filter(({ art }) => art === 'wellEntrance').map(({args}) => args);
+    const wings=cap.filter(args=>args[1]===48);
+    const shaft=cap.filter(args=>args[1]===0);
+    assert.equal(wings.length,2);
+    assert.equal(shaft.length,2);
+    for(const [,sy,sw,sh,,dy,dw,dh] of cap){
+      close(dw,sw*scale);
+      close(dh,sh*scale);
+      close(dy,sy===0?floor-44*scale:floor);
+    }
+    const left=wings[0][4], right=wings[1][4]+wings[1][6];
     const tiles = render.filter(({ art }) => art === 'groundCenter').map(({ args }) => args);
-    assert.ok(tiles.some(tile => Math.abs(tile[4]+tile[6]-cap[0]) < .001));
-    assert.ok(tiles.some(tile => Math.abs(tile[4]-cap[0]-cap[2]) < .001));
-    assert.ok(tiles.every(tile => tile[5] === floor && Math.abs(tile[6]/1448-scale) < .001 && tile[7] === 110));
+    assert.ok(tiles.some(tile => Math.abs(tile[4]+tile[6]-left)<.001));
+    assert.ok(tiles.some(tile => Math.abs(tile[4]-right)<.001));
+    assert.ok(tiles.every(([,,sw,sh,dx,dy,dw,dh])=>dy===floor&&
+      (dx+dw<=left+.001||dx>=right-.001)&&Math.abs(dw/sw-scale)<.001&&Math.abs(dh/sh-scale)<.001));
     assert.equal(render.filter(({ art }) => art === 'well_hay_cover').length, 1);
     await screenshot(page, '01-surface-seams-and-intact-trap');
 

@@ -31,9 +31,9 @@
     files['legacyStatue'+i]='hall/temple_companion_statue_legacy_0'+i+'.webp';
   }
   const guardians = [{x:248, statue:'pompom'}, {x:5900, statue:'eric'}];
-  const corridors = [514, 2250, 2625, 3755, 4580, 5670, 6280];
-  const reliefs = [897, 1268, 1680, 2500, 3890, 5020, 6210];
-  const pillars = [456, 602, 775, 1038, 1178, 1390, 1581, 1812, 2100, 2370, 2680, 2965, 3655, 3970, 4320, 4530, 5100, 5380, 5710, 6125, 6385];
+  const corridors = [514, 2250, 2625, 5670, 6280];
+  const reliefs = [897, 1268, 1680, 2500, 5020, 6210];
+  const pillars = [456, 602, 775, 1038, 1178, 1390, 1581, 1812, 2100, 2370, 2680, 2965, 5100, 5380, 5710, 6125, 6385];
   const windows = [418, 689, 944, 1185, 1437, 1655, 1890, 2150, 2411, 2660, 3050, 3545, 3945, 4400, 4770, 5160, 5500, 5950, 6290];
   const extent=6520;
   const artFloor=460, base=448;
@@ -53,9 +53,9 @@
       width:statueImage.naturalWidth*scale,height:statueImage.naturalHeight*scale};
   }
 
-  function row(ctx,image,offset,y,width,height){
+  function row(ctx,image,offset,y,width,height,scale=.5){
     if(!image?.naturalWidth)return;
-    const tileWidth=image.naturalWidth*.5;
+    const tileWidth=image.naturalWidth*scale;
     const first=Math.floor(offset/tileWidth);
     for(let i=first;i*tileWidth-offset<width;i++){
       const x=i*tileWidth-offset;
@@ -68,7 +68,10 @@
   }
 
   function backdrop(ctx,art,cam,width){
-    row(ctx,art.sandstone,cam*.72,0,width,470);
+    // Keep an uninterrupted rear wall behind the high bay down to the
+    // bottom of the frame. Preserve the sandstone module's aspect ratio.
+    const wall=art.sandstone;
+    if(wall?.naturalHeight)row(ctx,wall,cam*.72,0,width,540,540/wall.naturalHeight);
   }
 
   function architecture(ctx,art,cam,width){

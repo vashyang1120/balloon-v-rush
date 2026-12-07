@@ -819,7 +819,7 @@
       "build": "dualSource",
       "file": "index.html",
       "scripts": ["chapter3-temple-entry.js", "main.js", "qa-test-tool.js"],
-      "expected": "chapter3-temple-it3-rev9-a-p2"
+      "expected": "chapter3-temple-it3-rev9-a-p3"
     },
     {
       "build": "dualSource",

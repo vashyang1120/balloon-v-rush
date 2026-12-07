@@ -184,11 +184,11 @@ test('Temple purchases consume pending coins first and settlement credits only t
   assert.equal(saved.freeRounds,0);
 });
 
-test('A09 cover scale uses the A02 visible opening rather than the collision gap',()=>{
+test('A09 alone covers the A17 opening and disappears from the open well',()=>{
   const painted=[], terrain=[];
   const art={naturalWidth:600,naturalHeight:145},well={naturalWidth:1448,naturalHeight:1050};
   const scope={img:{well_hay_cover:art},assetReady:Boolean, HALL_END:1830,
-    WELL_COLUMN_WIDTH:224,STONE_ART_SCALE:110/422,
+    WELL_COLUMN_WIDTH:224,ORIGINAL_WELL_OPENING:170,GROUND_ART_TOP:44,STONE_ART_SCALE:110/422,surface,
     wellEntranceFrame:()=>({image:well,width:320,height:274,top:11,overlap:0,trim:54}),
     drawTerrainStrip:(...args)=>terrain.push(args),
     g:{save(){},beginPath(){},rect(){},clip(rule){assert.equal(rule,'evenodd');},restore(){},
@@ -200,8 +200,9 @@ test('A09 cover scale uses the A02 visible opening rather than the collision gap
   assert.ok(w>170&&w<220);
   assert.equal(x,1285-w/2);
   assert.equal(h,w*145/600);
-  assert.equal(y+h,483);
-  assert.ok(terrain[2][2]>116);
+  assert.ok(y<470&&y+h>470);
+  assert.equal(terrain.length,2);
+  assert.ok(terrain.every(([x,,w])=>x+w<1285||x>1285));
   painted.length=0;
   scope.drawHallGround(1285,470,0,1830,false);
   assert.ok(painted.every(draw=>draw[0]===well));
@@ -288,7 +289,7 @@ test('Surface lift uses its standing line in both directions and ignores moving 
 });
 
 test('A17 surface caps preserve standing edges and native scale at every width',()=>{
-  const center={naturalWidth:1448},left={naturalWidth:512},right={naturalWidth:512};
+  const center={naturalWidth:1448},left={naturalWidth:640},right={naturalWidth:640};
   const art={groundCenter:center,groundLeft:left,groundRight:right};
   const scale=surface.ground.scale;
   const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,
@@ -306,16 +307,17 @@ test('A17 surface caps preserve standing edges and native scale at every width',
     assert.equal(calls.at(-1)[0],last);
     calls.forEach(([image,sx,sy,sw,sh,dx,dy,dw,dh],i)=>{
       assert.ok(sx>=0&&sw>0&&sx+sw<=image.naturalWidth+1e-6);
-      assert.deepEqual([sy,sh,dy,dh],[44,422,y,110]);
+      assert.deepEqual([sy,sh,dy],[48,418,y]);
+      near(dh,418*scale);
       near(dw,sw*scale);
       if(i>0)near(dx,calls[i-1][5]+calls[i-1][7]);
     });
-    near(calls[0][5]+(first===left?62*scale:0),x);
-    near(calls.at(-1)[5]+calls.at(-1)[7]-(last===right?12*scale:0),x+width);
+    near(calls[0][5]+(first===left?75*scale:0),x);
+    near(calls.at(-1)[5]+calls.at(-1)[7]-(last===right?45*scale:0),x+width);
     if(width<200){
       assert.equal(calls.length,2);
       assert.equal(calls[0][1],0);
-      near(calls[1][1]+calls[1][3],512);
+      near(calls[1][1]+calls[1][3],640);
     }else{
       if(first===left)assert.equal(calls[1][1],0);
       if(last===right)near(calls.at(-2)[1]+calls.at(-2)[3],1448);

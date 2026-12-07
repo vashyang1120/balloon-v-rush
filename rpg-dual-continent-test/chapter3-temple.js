@@ -357,7 +357,7 @@ const templeDomArt=new Set([
 function loadTempleArt(key,file,priority=AdventureAssetLoader.Priority.SCENE){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
   const loader=AdventureAssetLoader;
-  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev9-a-p2');
+  const candidates=loader.candidates(path,[],resolveAdventureAssetSrc,'chapter3-temple-it3-rev9-a-p3');
   return loader.load(candidates,{priority},
     blob=>loader.imageFromBlob(blob,templeDomArt.has(key))).then(({value})=>{
     img[key]=value;
@@ -1377,10 +1377,7 @@ function updateSurfaceHammer(){
   const w=CONFIG.HAMMER_ATTACK_RANGE,h=CONFIG.HAMMER_ATTACK_HEIGHT;
   const x=p.x+(p.face>0?player.w/2:-player.w/2-w);
   const y=p.y-(player.h+h)/2;
-  if(surface.strike(surfaceState,{x,y,w,h})){
-    sfxPlay('hammerHit');
-    withNativePose(()=>consumeHammerDurability());
-  }
+  if(surface.strike(surfaceState,{x,y,w,h}))sfxPlay('hammerHit');
 }
 function update(){
   t++;
@@ -1607,6 +1604,10 @@ function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false,alignRight=false)
   const sourceTop=hasSeamless?GROUND_ART_TOP:0;
   const sourceHeight=hasSeamless?GROUND_ART_HEIGHT:middle.naturalHeight;
   const width=middle.naturalWidth*height/sourceHeight;
+  // The first four rows of A17 contain a near-white stock matte. Draw
+  // from the first stone row at the standing line without scaling the tile.
+  const skip=hasSeamless&&(scene==='hall'||wellTravel)?surface.ground.matte:0;
+  const visibleHeight=height-skip*STONE_ART_SCALE;
   const edge=assetReady(cliff)?Math.min(Math.floor(w/3),80):0;
   const from=x+(leftEdge?edge:0), to=x+w-(rightEdge?edge:0);
   g.save();
@@ -1614,7 +1615,7 @@ function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false,alignRight=false)
   // The tile along the left well wing must end with ART-A17's right edge.
   const start=alignRight ? to-Math.ceil((to-from)/width)*width : from;
   for(let at=start;at<to-.001;at+=width){
-    g.drawImage(middle,0,sourceTop,middle.naturalWidth,sourceHeight,at,y,width,height);
+    g.drawImage(middle,0,sourceTop+skip,middle.naturalWidth,sourceHeight-skip,at,y,width,visibleHeight);
   }
   g.restore();
   if(leftEdge&&edge){
@@ -1645,29 +1646,33 @@ function drawHallGround(center,y,left,right,isCovered,showGroundEnds=false){
   if(!showGroundEnds||overlap||!surface.drawFloor(g,img,end,y,right-end,'liftBank')){
     drawTerrainStrip(end-overlap,y,right-end+overlap);
   }
-  // The opaque shaft span and the A09 perspective are independent of collision width.
-  const aperture=trim?image.naturalWidth*STONE_ART_SCALE*.47-trim:WELL_COLUMN_WIDTH;
-  if(isCovered)drawTerrainStrip(center-aperture/2,y,aperture);
+  // Keep the original A17 shaft and wings. The A09 straw is the only
+  // layer covering the opening until the trap is triggered.
   if(assetReady(image)){
-    g.save();
-    if(isCovered){
-      g.beginPath();
-      g.rect(x,y-top,width,height);
-      g.rect(center-aperture/2,y,aperture,height);
-      g.clip('evenodd');
-    }
     if(trim){
       const half=width/2, sourceHalf=half/STONE_ART_SCALE;
-      g.drawImage(image,0,0,sourceHalf,image.naturalHeight,x,y-top,half,height);
-      g.drawImage(image,image.naturalWidth-sourceHalf,0,sourceHalf,image.naturalHeight,center,y-top,half,height);
+      const matte=surface.ground.matte;
+      const matteY=GROUND_ART_TOP+matte;
+      // Lift the first colored row only along the abutting stone wings.
+      // The oval rim and shaft retain their original source coordinates.
+      for(const [sourceX,destX,wingLeft] of [[0,x,true],[image.naturalWidth-sourceHalf,center,false]]){
+        const wingWidth=Math.min(330,sourceHalf);
+        const wingX=wingLeft?sourceX:sourceX+sourceHalf-wingWidth;
+        const wingAt=wingLeft?destX:destX+half-wingWidth*STONE_ART_SCALE;
+        const shaftWidth=sourceHalf-wingWidth;
+        g.drawImage(image,wingLeft?sourceX+wingWidth:sourceX,0,shaftWidth,image.naturalHeight,
+          wingLeft?destX+wingWidth*STONE_ART_SCALE:destX,y-top,shaftWidth*STONE_ART_SCALE,height);
+        g.drawImage(image,wingX,matteY,wingWidth,image.naturalHeight-matteY,
+          wingAt,y,wingWidth*STONE_ART_SCALE,(image.naturalHeight-matteY)*STONE_ART_SCALE);
+      }
     }else g.drawImage(image,x,y-top,width,height);
-    g.restore();
   }
   if(isCovered&&assetReady(img.well_hay_cover)){
     const cover=img.well_hay_cover;
-    const coverWidth=aperture+62;
+    const aperture=trim?ORIGINAL_WELL_OPENING-trim:WELL_COLUMN_WIDTH;
+    const coverWidth=aperture+70;
     const coverHeight=coverWidth*cover.naturalHeight/cover.naturalWidth;
-    g.drawImage(cover,center-coverWidth/2,y-coverHeight+13,coverWidth,coverHeight);
+    g.drawImage(cover,center-coverWidth/2,y-coverHeight*.38,coverWidth,coverHeight);
   }
 }
 function stone(x,y,w,h,under){
@@ -2060,14 +2065,6 @@ if(scene==='hall'){
 g.save();g.translate(-cam,0);
 if(scene==='hall'){
   hallArt.architecture(g,img,cam,W);
-  const pitRight=surface.ledges.at(-1).x;
-  if(cam+W>=surface.lift.x&&cam<pitRight){
-    const depth=g.createLinearGradient(0,394,0,H);
-    depth.addColorStop(0,'rgba(31,20,21,0)');
-    depth.addColorStop(.53,'rgba(31,20,21,.74)');
-    depth.addColorStop(1,'#22181c');
-    rect(surface.lift.x,394,pitRight-surface.lift.x,H-394,depth);
-  }
   drawHallGround(WELL_MOUTH,floor,0,surface.lift.x,!templeState().wellOpened,true);
   for(const ledge of surface.ledges){
     if(ledge.x+ledge.w<cam||ledge.x>cam+W)continue;
@@ -2078,7 +2075,7 @@ if(scene==='hall'){
     const y=control.y??surfaceState.platform.y;
     if(Math.abs(control.x-p.x)<120&&Math.abs(y-p.y)<30){
       const hammer=img.surfaceHammerIcon;
-      if(assetReady(hammer))g.drawImage(hammer,control.x-15,y-121,30,30);
+      if(assetReady(hammer))g.drawImage(hammer,control.x-15,surface.strikeFoot(control,surfaceState)-121,30,30);
     }
   }
   if(availableTempleTreasure(hallGasNoteTreasure)){

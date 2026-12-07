@@ -23,6 +23,14 @@
 #game-wrapper.c35-active #btn-switch-tool{display:none}
 
 
+/* Keep the shared adventure-note reader's dimensions and controls. */
+#game-wrapper.c35-active #rpg-overlay.advn-reading .advn-scroll{
+  overscroll-behavior:contain;cursor:auto;
+}
+#game-wrapper.c35-active #rpg-overlay.advn-reading .rpg-showcase-img{
+  -webkit-user-drag:none;
+}
+
 #game-wrapper.c35-active #rpg-overlay .rpg-options{flex-wrap:wrap;gap:4px}
 #game-wrapper.c35-active #rpg-overlay .rpg-options .rpg-next{flex:0 1 auto;min-width:0;font-size:clamp(10px,1.25vw,18px)}
 

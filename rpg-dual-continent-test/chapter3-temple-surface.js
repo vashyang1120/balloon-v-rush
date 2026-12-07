@@ -23,14 +23,16 @@
     'surface-lift':{x:3302,y:floor},'surface-gate':{x:4640,y:floor},
     'surface-note':{x:2290,y:floor},
   };
-  const file=(part)=>'mechanisms/temple_'+part+'_v1.png';
+  const file=(part,version='1')=>'mechanisms/temple_'+part+'_v'+version+'.png';
   const files={
     strikeBase:file('strike_base'),strikeIdle:file('strike_disc_idle'),
     strikePressed:file('strike_disc_pressed'),strikeActive:file('strike_disc_active'),
     strikeGlow:file('strike_activation_glow'),strikeImpact:file('strike_impact_fx'),
     liftPlatform:file('lift_platform'),liftGlow:file('lift_activation_glow'),
-    liftTop:file('lift_rail_top'),liftMid:file('lift_rail_middle'),liftBottom:file('lift_rail_bottom'),
-    gateFrame:file('gate_frame'),gatePanel:file('gate_panel'),gateGlow:file('gate_activation_glow')
+    liftTop:file('lift_rail_top','1_1'),liftMid:file('lift_rail_middle','1_1'),
+    liftBottom:file('lift_rail_bottom','1_1'),liftCarriage:file('lift_rail_carriage','1_1'),
+    gateFrame:file('gate_frame'),gatePanel:file('gate_panel'),gateGlow:file('gate_activation_glow'),
+    groundLeft:'temple_ground_left_end_v2_2.png',groundRight:'temple_ground_right_end_v2_2.png'
   };
   const readiness={
     scarab:'batch-b/ART-A46-V2-A-single.png',
@@ -41,30 +43,30 @@
     guardianChip:'batch-b/ART-A47-V2-E-stone-chip-01.png',
     parasiteIcon:'batch-b/ART-A51-V1-E-hud-icon.png'
   };
-  // A17's left bevel begins 62 source pixels into its canvas at the standing
-  // line; the right cap's standing surface stops at 500. Keep the full faces
-  // as visual overhangs, with the visible top on the existing collision edges.
-  const ground={top:44,height:422,drawHeight:110,scale:110/422};
-  const capWidth=512,leftTop=62,rightTop=500;
+  // A17 V2.2's colored surface begins at x75 on the left and ends at
+  // the edge after column 594 on the right. Keep the relief beyond these
+  // standing-line anchors, using the existing world-space collision edges.
+  const ground={top:44,matte:4,height:422,drawHeight:110,scale:110/422};
+  const capWidth=640,leftTop=75,rightTop=595;
   const groundSpans={
     // Cuts are in A17 source pixels. The center is tiled in from both joins,
     // with the phase change at a measured internal column, never at a cap.
-    west:{left:true,cut:2377},
-    liftBank:{right:true,cut:3651},
-    3500:{left:true,right:true,cut:318},
-    4030:{left:true,right:true,shortCut:477},
-    4240:{left:true,right:true,shortCut:487},
-    4450:{left:true,right:true,cut:3578}
+    west:{left:true,cut:2318},
+    liftBank:{right:true,cut:3241},
+    3500:{left:true,right:true,cut:303},
+    4030:{left:true,right:true,shortCut:320},
+    4240:{left:true,right:true,shortCut:419},
+    4450:{left:true,right:true,cut:2389}
   };
   function drawFloor(ctx,art,x,y,width,span){
     const layout=groundSpans[span];
     const {groundCenter:center,groundLeft:left,groundRight:right}=art;
     if(!layout||!center?.naturalWidth||(layout.left&&!left?.naturalWidth)||
       (layout.right&&!right?.naturalWidth))return false;
-    const {top,height,drawHeight,scale}=ground;
+    const {top,matte,height,scale}=ground;
     const end=x+width;
     const draw=(image,sourceX,sourceW,at)=>{
-      ctx.drawImage(image,sourceX,top,sourceW,height,at,y,sourceW*scale,drawHeight);
+      ctx.drawImage(image,sourceX,top+matte,sourceW,height-matte,at,y,sourceW*scale,(height-matte)*scale);
     };
     if(layout.shortCut){
       // Preserve each terminal face. Only the inner, flat runs are cropped.
@@ -107,9 +109,17 @@
   function switchY(control,state){
     return control.id==='ride'?state.platform.y:control.y;
   }
+  const strikeArt={x:600,y:1100,scale:.093};
+  function strikeFoot(control,state){
+    // A43's anchor is the pedestal's front bottom edge. Seat it on
+    // the middle of the static paving, or between A44's standing
+    // line (145) and front lip (180) on the narrower moving platform.
+    const depth=control.id==='ride'?18*lift.w/2172:54*ground.scale;
+    return switchY(control,state)+depth;
+  }
   function strike(state,hit){
     const control=controls.find(item=>{
-      const y=switchY(item,state)-58;
+      const y=strikeFoot(item,state)-(strikeArt.y-479)*strikeArt.scale;
       return hit.x<item.x+26&&hit.x+hit.w>item.x-26&&hit.y<y+23&&hit.y+hit.h>y-23;
     });
     if(!control)return false;
@@ -142,17 +152,21 @@
       if(!i?.naturalWidth||x>cam+width||x+i.naturalWidth*scale<cam)return;
       ctx.drawImage(i,x,y,i.naturalWidth*scale,i.naturalHeight*scale);
     }
-    const cx=lift.x+lift.w/2,platformScale=lift.w/2172,railScale=.17;
-    const railX=cx-362*railScale,railY=lift.high-25;
-    image('liftTop',railX,railY,railScale);
-    image('liftMid',railX,railY+530*railScale,railScale);
-    image('liftBottom',railX,railY+(530+590)*railScale,railScale);
-    image('liftPlatform',cx-1086*platformScale,state.platform.y-145*platformScale,platformScale);
-    if(state.liftActivated){
-      image('liftGlow',cx-1086*platformScale,state.platform.y-145*platformScale,platformScale);
-    }
+    const platformScale=lift.w/2172;
+    const railY=lift.high-56;
+    // The V1.1 middle module tiles against itself with matching edge
+    // pixels. Two copies cover the existing 205-unit travel.
+    image('liftTop',lift.x,railY,platformScale);
+    image('liftMid',lift.x,railY+530*platformScale,platformScale);
+    image('liftMid',lift.x,railY+(530+590)*platformScale,platformScale);
+    image('liftBottom',lift.x,railY+(530+2*590)*platformScale,platformScale);
+    const deckY=state.platform.y-145*platformScale;
+    image('liftCarriage',lift.x,deckY-115*platformScale,platformScale);
+    image('liftPlatform',lift.x,deckY,platformScale);
+    if(state.liftActivated)image('liftGlow',lift.x,deckY,platformScale);
     for(const control of controls){
-      const y=switchY(control,state),scale=.093,x=control.x-600*scale,top=y-1100*scale;
+      const {scale}=strikeArt;
+      const x=control.x-strikeArt.x*scale,top=strikeFoot(control,state)-strikeArt.y*scale;
       const lit=control.kind==='gate'?state.gateOpening:state.liftActivated;
       const impact=state.impact?.id===control.id&&state.impact.frames;
       image('strikeBase',x,top,scale);
@@ -170,7 +184,7 @@
     image('gateFrame',gx,gy,s);
     if(state.gateOpening)image('gateGlow',gx,gy,s);
   }
-  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,crossGate,draw};
+  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,strikeFoot,crossGate,draw};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;
 })(globalThis);

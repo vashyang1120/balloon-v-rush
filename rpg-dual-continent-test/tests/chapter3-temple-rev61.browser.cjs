@@ -1345,10 +1345,10 @@ async function jumpExit(page){
 test('Revision 8 traverses the dungeon from the hall to the exit using normal supplies', {timeout:240000},async()=>{
   const browser=await chromium.launch();
   try{
-    const {page,errors}=await open(browser,{viewport:{width:1280,height:720}});
+    const {page,errors,evidence:stop}=await open(browser,{viewport:{width:1280,height:720}},false,undefined,
+      page=>record(page,'r9-patch3-dungeon'));
     await page.evaluate(()=>rpgSetMode('off'));
     await wait(page,()=>Boolean(getAdventureItemIconImg('coin')));
-    const stop=await record(page,'r8-normal-exploration',true);
     await normalFall(page);
     const entry=await status(page);
     await walk(page,202);
@@ -1526,7 +1526,7 @@ test('Revision 8 merchant purchases preserve prices, pack sizes and repeat visit
   }finally{await browser.close();}
 });
 
-test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and persisted wear', {timeout:180000},async()=>{
+test('Revision 9 Patch 3 ordinary entry: floor contact, craft, lift, gate and preserved hammer', {timeout:180000},async()=>{
   const browser=await chromium.launch();
   try{
     const ordinarySaveKeys=page=>page.evaluate(()=>[
@@ -1537,7 +1537,7 @@ test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and pe
     const {page,errors,evidence:stop}=await open(browser,{viewport:{width:1280,height:720}},false,undefined,
       async page=>{
         beforeEntry=await ordinarySaveKeys(page);
-        return record(page,'r9-patch2-ordinary');
+        return record(page,'r9-patch3-ordinary');
       });
     await wait(page,()=>templeSurfaceReview().art);
     const surfaceState=()=>page.evaluate(()=>templeSurfaceReview());
@@ -1550,7 +1550,7 @@ test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and pe
       assert.equal(state.dogFrame.mode,'sprite');
       assert.ok(Math.abs(Math.abs(state.heroX-state.dog.x)-45)<1e-6);
       assert.equal(state.dog.y-state.floor,6);
-      await snap(page,'r9-patch2-'+name);
+      await snap(page,'r9-patch3-'+name);
     }
     const bag=()=>page.evaluate(()=>({
       b260:playerInventory.balloon260, round:playerInventory.roundBalloon,
@@ -1592,6 +1592,7 @@ test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and pe
     assert.equal((await surfaceState()).gear,'hammer');
     await page.keyboard.press('Digit1');
     await walk(page,1190);
+    await snap(page,'r9-patch3-covered-well');
     await page.keyboard.down('ArrowRight');
     await page.keyboard.press('Space');
     try{await wait(page,()=>templeNormalReview().x>1370);}
@@ -1605,10 +1606,35 @@ test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and pe
     await wait(page,()=>rpgTypeDone);
     await page.keyboard.press('Enter');
     await wait(page,()=>rpgActive?.id==='advnote_read:c35-gas-note');
+    const noteZoom=page.getByRole('button',{name:/放大/});
+    await noteZoom.click();
+    const noteScroll=page.locator('.advn-scroll');
+    const area=await noteScroll.boundingBox();
+    await page.mouse.move(area.x+area.width/2,area.y+area.height/2);
+    await page.mouse.wheel(220,260);
+    await wait(page,()=>document.querySelector('.advn-scroll').scrollTop>0);
+    assert.equal(await page.evaluate(()=>{
+      const scroll=document.querySelector('.advn-scroll');
+      return Math.abs(scroll.scrollWidth/scroll.clientWidth-1.8)<.01;
+    }),true);
+    await snap(page,'r9-patch3-note-zoom');
+    await page.getByRole('button',{name:/縮小/}).click();
+    await snap(page,'r9-patch3-note-fit');
     await page.getByRole('button',{name:'看完了'}).click();
     assert.equal((await status(page)).note,true);
     await walk(page,2750);
+    await walk(page,3010);
+    await snap(page,'r9-patch3-lower-switch');
+    await walk(page,3045);
+    await page.keyboard.press('Digit2');
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().platform.y===265);
+    assert.equal((await surfaceState()).hammer,6);
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().platform.y===470);
+    await page.keyboard.press('Digit1');
     await walk(page,3302);
+    await snap(page,'r9-patch3-lift-bottom');
     await page.keyboard.press('KeyZ');
     await page.waitForTimeout(460);
     assert.equal((await surfaceState()).platform.y,470);
@@ -1619,7 +1645,7 @@ test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and pe
     await snap(page,'r9-lift-moving');
     await wait(page,()=>templeSurfaceReview().platform.y===265);
     assert.equal((await status(page)).y,265);
-    assert.equal((await surfaceState()).hammer,before-1);
+    assert.equal((await surfaceState()).hammer,before);
     await contact(265,'lift-top');
     assert.ok((await surfaceState()).dogFrame.y<300);
     await page.keyboard.press('KeyZ');
@@ -1627,6 +1653,13 @@ test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and pe
     assert.equal((await status(page)).y,470);
     await page.keyboard.press('KeyZ');
     await wait(page,()=>templeSurfaceReview().platform.y===265);
+    await walk(page,3538);
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().platform.y===470);
+    await page.keyboard.press('KeyZ');
+    await wait(page,()=>templeSurfaceReview().platform.y===265);
+    assert.equal((await surfaceState()).hammer,6);
+    await snap(page,'r9-patch3-upper-switch');
     await walk(page,3730);
     await contact(265,'upper-ledge');
     await walk(page,4140);
@@ -1661,13 +1694,13 @@ test('Revision 9 Patch 2 ordinary entry: floor contact, craft, lift, gate and pe
     assert.deepEqual(errors,[]);
     assert.equal(await page.evaluate(()=>c2Flow().stage35?.claimed),true);
     const worn=await bag();
-    assert.equal(worn.savedDur,2);
+    assert.equal(worn.savedDur,crafted.savedDur);
     assert.deepEqual(await ordinarySaveKeys(page),beforeEntry);
     await page.reload();
     await page.locator('#btn-start-gate-go').click({timeout:65000});
     await wait(page,()=>document.querySelector('.c35-active')&&templeSurfaceReview().art);
     assert.deepEqual(await bag(),worn);
-    assert.equal((await surfaceState()).hammer,2);
+    assert.equal((await surfaceState()).hammer,6);
     await page.evaluate(()=>{
       const key=c34BagKey('3-5',c34BagMode());
       const saved=JSON.parse(localStorage.getItem(key));
@@ -1720,11 +1753,11 @@ test('Revision 9 QA links, touch lift and well wording', {timeout:125000},async(
     const dog=(await state()).dogFrame;
     assert.equal(dog.mode,'sprite');
     assert.ok(dog.y<300,'dog follows the platform to the upper floor');
-    assert.equal((await state()).hammer,5);
+    assert.equal((await state()).hammer,6);
     await page.reload();
     await page.locator('#btn-start-gate-go').click({timeout:65000});
     await wait(page,()=>!!window.templeSurfaceReview&&!!document.querySelector('.c35-active'));
-    assert.equal((await state()).hammer,5);
+    assert.equal((await state()).hammer,6);
     assert.equal((await status(page)).x,3302);
     assert.deepEqual(errors,[]);
     await page.close();
@@ -1746,8 +1779,8 @@ test('Revision 9 QA links, touch lift and well wording', {timeout:125000},async(
         await page.waitForTimeout(140);
         await tablet.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await wait(page,()=>templeSurfaceReview().gateTravel===729);
-        assert.equal(await page.evaluate(()=>equippedHammer.currentDur),5);
-        await snap(page,'r9-patch2-tablet-gate-open');
+        assert.equal(await page.evaluate(()=>equippedHammer.currentDur),6);
+        await snap(page,'r9-patch3-tablet-gate-open');
       }
       assert.deepEqual(errors,[]);
       await page.close();
