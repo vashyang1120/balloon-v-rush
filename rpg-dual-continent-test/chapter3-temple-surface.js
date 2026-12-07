@@ -4,6 +4,7 @@
   const floor=470;
   const lift={x:3200,w:300,low:floor,high:265};
   const gate={x:4910,y:floor,scale:.32};
+  const gateFrame={width:1133,height:1388,anchorX:566,anchorY:1369,openingRight:873,openingTop:655};
   const end=6520;
   const goal=6370;
   const gasNote={x:2520,y:420};
@@ -96,7 +97,7 @@
 
   const create=()=>({
     platform:{x:lift.x,w:lift.w,y:lift.low},liftGoal:lift.low,gateTravel:0,
-    gateOpening:false,impact:null,liftActivated:false
+    gateOpening:false,impact:null,liftActivated:false,standingOn:null
   });
   function step(state){
     const platform=state.platform;
@@ -122,7 +123,25 @@
       const y=strikeFoot(item,state)-(strikeArt.y-479)*strikeArt.scale;
       return hit.x<item.x+26&&hit.x+hit.w>item.x-26&&hit.y<y+23&&hit.y+hit.h>y-23;
     });
-    if(!control)return false;
+    return control ? activate(state,control) : false;
+  }
+  const buttonHalfWidth=19;
+  function buttonY(control,state){
+    const pressed=state.impact?.id===control.id&&state.impact.frames>12;
+    return strikeFoot(control,state)-(strikeArt.y-63)*strikeArt.scale+(pressed?46*strikeArt.scale:0);
+  }
+  function buttonContact(state,hero,oldY,previousButtonY){
+    if(hero.vy<0)return null;
+    for(const [index,control] of controls.entries()){
+      const top=buttonY(control,state);
+      if(Math.abs(hero.x-control.x)>=buttonHalfWidth||oldY>Math.max(top,previousButtonY[index])+.5||hero.y<top)continue;
+      const entered=state.standingOn!==control.id;
+      state.standingOn=control.id;
+      return {y:entered&&activate(state,control)?buttonY(control,state):top,entered};
+    }
+    return null;
+  }
+  function activate(state,control){
     if(control.kind==='gate'){
       if(state.gateOpening)return false;
       state.gateOpening=true;
@@ -169,22 +188,46 @@
       const x=control.x-strikeArt.x*scale,top=strikeFoot(control,state)-strikeArt.y*scale;
       const lit=control.kind==='gate'?state.gateOpening:state.liftActivated;
       const impact=state.impact?.id===control.id&&state.impact.frames;
-      image('strikeBase',x,top,scale);
-      image(impact>14?'strikePressed':lit?'strikeActive':'strikeIdle',x,top,scale);
-      if(lit)image('strikeGlow',x,top,scale);
-      if(impact)image('strikeImpact',x,top,scale);
+      const shake=impact>14?Math.sin(impact*2)*(impact-14)/3:0;
+      image('strikeBase',x+shake,top,scale);
+      image(impact>14?'strikePressed':lit?'strikeActive':'strikeIdle',x+shake,top,scale);
+      if(lit)image('strikeGlow',x+shake,top,scale);
+      if(impact)image('strikeImpact',x+shake,top,scale);
+      const y=buttonY(control,state);
+      ctx.save();
+      ctx.translate(control.x,y);
+      ctx.fillStyle='#544136';
+      ctx.fillRect(-buttonHalfWidth,0,buttonHalfWidth*2,10);
+      ctx.beginPath();ctx.ellipse(0,2,buttonHalfWidth,5,0,0,Math.PI*2);
+      ctx.fillStyle=lit?'#a6c89c':'#ae9268';ctx.fill();
+      ctx.strokeStyle='#65503c';ctx.stroke();
+      ctx.restore();
     }
-    const s=gate.scale,gx=gate.x-566*s,gy=gate.y-1369*s;
+    const s=gate.scale,gx=gate.x-gateFrame.anchorX*s,gy=gate.y-gateFrame.anchorY*s;
     ctx.save();
     ctx.beginPath();
     ctx.rect(gx,gy+50*s,1133*s,1319*s);
     ctx.clip();
     image('gatePanel',gx+208*s,gy+(629-state.gateTravel)*s,s);
     ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(gx,gy,gateFrame.width*s,gateFrame.openingTop*s);
+    ctx.rect(gx,gy+gateFrame.openingTop*s,gateFrame.openingRight*s,(gateFrame.height-gateFrame.openingTop)*s);
+    ctx.clip();
     image('gateFrame',gx,gy,s);
+    ctx.restore();
     if(state.gateOpening)image('gateGlow',gx,gy,s);
   }
-  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,strikeFoot,crossGate,draw};
+  function drawGateForeground(ctx,art,cam,width){
+    const frame=art.gateFrame, s=gate.scale;
+    const gx=gate.x-gateFrame.anchorX*s,gy=gate.y-gateFrame.anchorY*s;
+    const {openingRight:x,openingTop:y}=gateFrame;
+    if(!frame?.naturalWidth||gx+x*s>cam+width||gx+gateFrame.width*s<cam)return;
+    const w=gateFrame.width-x,h=gateFrame.height-y;
+    ctx.drawImage(frame,x,y,w,h,gx+x*s,gy+y*s,w*s,h*s);
+  }
+  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,strikeFoot,buttonY,buttonContact,crossGate,draw,drawGateForeground};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;
 })(globalThis);

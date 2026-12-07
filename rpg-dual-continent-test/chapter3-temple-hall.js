@@ -37,6 +37,7 @@
   const windows = [418, 689, 944, 1185, 1437, 1655, 1890, 2150, 2411, 2660, 3050, 3545, 3945, 4400, 4770, 5160, 5500, 5950, 6290];
   const extent=6520;
   const artFloor=460, base=448;
+  const paving=470;
   // Source-pixel axes of the recessed opening, measured at the sill.
   const nicheSupports = {
     1:[123,577], 2:[122,577], 3:[120,575],
@@ -82,7 +83,7 @@
       if(x+w/2<cam||x-w/2>cam+width)return;
       ctx.drawImage(image,x-w/2,feet-h,w,h);
     }
-    for(const x of corridors)place('corridor',x,artFloor);
+    for(const x of corridors)place('corridor',x,paving);
     for(const x of reliefs)place('relief',x,artFloor,.38);
     for(const {x} of guardians)place('guardianNiche',x,artFloor);
     for(const person of people){
@@ -93,7 +94,7 @@
       const {left,top,width:w,height}=statuePlacement(person,niche,statue);
       if(left+w>=cam&&left<=cam+width)ctx.drawImage(statue,left,top,w,height);
     }
-    for(const x of pillars)place('pillar',x,artFloor);
+    for(const x of pillars)place('pillar',x,paving);
     ctx.save();
     ctx.translate(cam,0);
     row(ctx,art.beam,cam,0,width,105);

@@ -23,9 +23,12 @@
 #game-wrapper.c35-active #btn-switch-tool{display:none}
 
 
-/* Keep the shared adventure-note reader's dimensions and controls. */
-#game-wrapper.c35-active #rpg-overlay.advn-reading .advn-scroll{
-  overscroll-behavior:contain;cursor:auto;
+/* The shared reader owns zoom sizing and native wheel/touch scrolling. */
+#game-wrapper.c35-active #rpg-overlay.advn-reading .advn-zoomed .advn-scroll{
+  overscroll-behavior:contain;cursor:grab;user-select:none;
+}
+#game-wrapper.c35-active #rpg-overlay.advn-reading .advn-zoomed .advn-scroll:active{
+  cursor:grabbing;
 }
 #game-wrapper.c35-active #rpg-overlay.advn-reading .rpg-showcase-img{
   -webkit-user-drag:none;

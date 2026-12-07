@@ -17,6 +17,28 @@ const flight=window.c35FlightModel;
 const hallArt=window.c35HallArt;
 const surface=window.c35Surface;
 let surfaceState, surfaceHammerQueued;
+let noteDrag;
+const zoomedNoteScroll=target=>target.closest('#rpg-overlay.advn-reading .advn-zoomed .advn-scroll');
+document.addEventListener('pointerdown',event=>{
+  if(!active||event.pointerType!=='mouse'||event.button!==0)return;
+  const scroll=zoomedNoteScroll(event.target);
+  if(!scroll)return;
+  event.preventDefault();
+  scroll.setPointerCapture(event.pointerId);
+  noteDrag={scroll,id:event.pointerId,x:event.clientX,y:event.clientY,left:scroll.scrollLeft,top:scroll.scrollTop};
+},true);
+document.addEventListener('pointermove',event=>{
+  if(noteDrag?.id!==event.pointerId)return;
+  const {scroll,x,y,left,top}=noteDrag;
+  scroll.scrollLeft=left+x-event.clientX;
+  scroll.scrollTop=top+y-event.clientY;
+},true);
+for(const name of ['pointerup','pointercancel','lostpointercapture']){
+  document.addEventListener(name,event=>{if(noteDrag?.id===event.pointerId)noteDrag=null},true);
+}
+document.addEventListener('click',event=>{
+  if(active&&zoomedNoteScroll(event.target))event.stopPropagation();
+},true);
 const WELL_HEAT=[{level:358,side:-1},{level:237,side:1}];
 const guide=window.createTempleFlightGuide(wrapper,WELL_HEAT,()=>{
   if(active&&mode==='flight-guide')play();
@@ -1397,13 +1419,17 @@ function update(){
   if(actionFlash>0)actionFlash--;
   if(swordVisual>0)swordVisual--;
   if(hammerVisual>0)hammerVisual--;
-  let platforms=underground, previousPlatformY;
+  let platforms=underground, previousPlatformY, previousButtonY;
   if(scene==='hall'){
+    previousButtonY=surface.controls.map(control=>surface.buttonY(control,surfaceState));
     updateSurfaceHammer();
     const platform=surfaceState.platform;
     previousPlatformY=platform.y;
     const liftDelta=surface.step(surfaceState);
-    if(p.ground&&Math.abs(p.y-previousPlatformY)<.5&&p.x>platform.x&&p.x<platform.x+platform.w){
+    const buttonIndex=surface.controls.findIndex(control=>control.id===surfaceState.standingOn);
+    if(p.ground&&buttonIndex>=0){
+      p.y=surface.buttonY(surface.controls[buttonIndex],surfaceState);
+    }else if(p.ground&&Math.abs(p.y-previousPlatformY)<.5&&p.x>platform.x&&p.x<platform.x+platform.w){
       p.y+=liftDelta;
     }
     platforms=[...hallPlatforms,platform];
@@ -1438,7 +1464,14 @@ function update(){
   if(scene==='under'&&landed)p.x=crossingWall(oldX,p.x,p.y);
   if(scene==='hall')p.x=surface.crossGate(surfaceState,oldX,p.x,p.y,player.h,player.w/2);
   p.ground=false;
-  for(const platform of platforms){
+  const button=scene==='hall'&&surface.buttonContact(surfaceState,p,oldY,previousButtonY);
+  if(button){
+    p.y=button.y;
+    p.vy=0;
+    p.ground=true;
+    if(button.entered)sound('player_land');
+  }else if(scene==='hall')surfaceState.standingOn=null;
+  for(const platform of p.ground?[]:platforms){
     const landingY=scene==='hall'&&platform===surfaceState.platform?Math.max(previousPlatformY,platform.y):platform.y;
     if(p.x>platform.x-9&&p.x<platform.x+platform.w+9&&oldY<=landingY+.5&&p.y>=platform.y&&p.vy>=0){
       if(platform.y===WELL_HAY_TOP&&p.vy>.55)playHayLanding();
@@ -2075,7 +2108,8 @@ if(scene==='hall'){
     const y=control.y??surfaceState.platform.y;
     if(Math.abs(control.x-p.x)<120&&Math.abs(y-p.y)<30){
       const hammer=img.surfaceHammerIcon;
-      if(assetReady(hammer))g.drawImage(hammer,control.x-15,surface.strikeFoot(control,surfaceState)-121,30,30);
+      if(equippedHammer.id&&assetReady(hammer))g.drawImage(hammer,control.x-15,surface.strikeFoot(control,surfaceState)-151,30,30);
+      txt(equippedHammer.id?'跳踩或槌擊':'跳踩按鈕',control.x,surface.strikeFoot(control,surfaceState)-112,14);
     }
   }
   if(availableTempleTreasure(hallGasNoteTreasure)){
@@ -2181,6 +2215,7 @@ if(finishedBalloon){
   drawInflationBalloon(x,y-age*4.6,type,size);
   g.restore();
 }
+if(scene==='hall')surface.drawGateForeground(g,img,cam,W);
 if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
 const [id,label,,action,k]=currentGear();
 const status=$('gearStatus');
