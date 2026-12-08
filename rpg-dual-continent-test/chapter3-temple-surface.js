@@ -276,7 +276,93 @@
     const w=gateFrame.width-x,h=gateFrame.height-y;
     ctx.drawImage(frame,x,y,w,h,gx+x*s,gy+y*s,w*s,h*s);
   }
-  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,strikeFoot,buttonY,buttonContact,crossGate,draw,drawGateForeground};
+  const scarabLedges=[
+    {x:447,y:407,w:64},{x:535,y:352,w:80},{x:645,y:295,w:125},
+    {x:5053,y:405,w:89},{x:5168,y:367,w:98},{x:5308,y:329,w:108},
+    {x:5458,y:367,w:97},{x:5584,y:405,w:92}
+  ];
+  const scarabControls=[
+    {id:'press',x:711,y:295},{id:'left',x:5090,y:405},{id:'right',x:5644,y:405}
+  ];
+  const scarabWalls=[{id:'left',x:5146},{id:'right',x:5575}];
+  const crusher={left:653,right:1112,rest:364,down:483,height:38};
+  const wallHalf=13, wallHeight=110, scarabButtonHeight=20;
+  const createScarabMechanisms=()=>({
+    press:{bottom:crusher.rest,direction:0},left:{height:0,target:0},right:{height:0,target:0},
+    standingOn:null,impact:null
+  });
+  function scarabActivate(state,control){
+    if(control.id==='press'){
+      if(state.press.direction)return false;
+      state.press.direction=1;
+    }else{
+      const wall=state[control.id];
+      wall.target=wall.target?0:wallHeight;
+    }
+    state.impact={id:control.id,frames:15};
+    return true;
+  }
+  function scarabStrike(state,hit){
+    const control=scarabControls.find(({x,y})=>hit.x<x+20&&hit.x+hit.w>x-20&&
+      hit.y<y-4&&hit.y+hit.h>y-47);
+    return Boolean(control&&scarabActivate(state,control));
+  }
+  function scarabButtonContact(state,hero,oldY){
+    if(hero.vy>=0){
+      for(const control of scarabControls){
+        const top=control.y-scarabButtonHeight;
+        if(Math.abs(hero.x-control.x)>=17||oldY>top+.5||hero.y<top)continue;
+        const entered=state.standingOn!==control.id;
+        state.standingOn=control.id;
+        if(entered)scarabActivate(state,control);
+        return {y:top,entered};
+      }
+    }
+    state.standingOn=null;
+    return null;
+  }
+  function stepScarabMechanisms(state,swarm,halfWidth){
+    for(const {id} of scarabWalls){
+      const wall=state[id];
+      wall.height+=Math.sign(wall.target-wall.height)*Math.min(5,Math.abs(wall.target-wall.height));
+    }
+    if(state.impact&&--state.impact.frames<=0)state.impact=null;
+    const press=state.press;
+    if(press.direction>0){
+      press.bottom=Math.min(crusher.down,press.bottom+11);
+      if(press.bottom===crusher.down)press.direction=-1;
+    }else if(press.direction<0){
+      press.bottom=Math.max(crusher.rest,press.bottom-4);
+      if(press.bottom===crusher.rest)press.direction=0;
+    }
+    if(!swarm||swarm.defeated||press.bottom<floor-16)return false;
+    if(swarm.x+halfWidth<crusher.left||swarm.x-halfWidth>crusher.right)return false;
+    swarm.defeated=true;
+    swarm.moving=false;
+    return true;
+  }
+  function scarabWallBounds(state,x,left,right,halfWidth){
+    for(const wall of scarabWalls){
+      if(state[wall.id].height<18)continue;
+      const edge=wallHalf+halfWidth;
+      if(x<wall.x)right=Math.min(right,wall.x-edge);
+      else left=Math.max(left,wall.x+edge);
+    }
+    return {left,right};
+  }
+  function crossScarabWalls(state,oldX,x,feet,halfWidth){
+    for(const wall of scarabWalls){
+      const height=state[wall.id].height;
+      if(height<=0||feet<=floor-height)continue;
+      const edge=wallHalf+halfWidth;
+      if(oldX<=wall.x-edge)x=Math.min(x,wall.x-edge);
+      else if(oldX>=wall.x+edge)x=Math.max(x,wall.x+edge);
+    }
+    return x;
+  }
+  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,strikeFoot,buttonY,buttonContact,crossGate,draw,drawGateForeground,
+    scarabLedges,scarabControls,scarabWalls,crusher,wallHalf,scarabButtonHeight,createScarabMechanisms,
+    scarabStrike,scarabButtonContact,stepScarabMechanisms,scarabWallBounds,crossScarabWalls};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;
 })(globalThis);

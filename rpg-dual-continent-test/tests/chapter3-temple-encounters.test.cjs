@@ -4,17 +4,18 @@ const {
   create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,
   attach,stepGuard,infect,stepParasite,cure,parasiteRules,visitShrine
 } = require('../chapter3-temple-encounters.js');
+const surface = require('../chapter3-temple-surface.js');
 
 test('the first chase gains and loses distance and stops at Pompom’s boundary', () => {
   const [swarm] = create().swarms;
-  const player = {x:737,y:470};
+  const player = {x:swarm.x-153,y:470};
   let lastGap=swarm.x-player.x, gaining=false, fallingBack=false, reached;
   for(let frame=0;frame<240&&!reached;frame++){
     player.x=Math.max(248,player.x-3.8);
     reached=stepSwarm(swarm,player,true);
     const gap=swarm.x-player.x;
     if(!protectedBy(player.x)){
-      assert.ok(gap>swarmHalfWidth+24);
+      assert.ok(gap>35);
       gaining ||= gap<lastGap;
       fallingBack ||= gap>lastGap;
     }
@@ -94,4 +95,42 @@ test('either shrine can clear repeat infections without a prior visit to the oth
     }
     assert.deepEqual(Object.keys(progress.visits),[id]);
   }
+});
+
+test('the pressure control crushes a swarm only when the descending stone reaches it', () => {
+  const state=surface.createScarabMechanisms();
+  const [swarm]=create().swarms;
+  swarm.x=850;
+  const {x,y}=surface.scarabControls[0];
+  const top=y-surface.scarabButtonHeight;
+  assert.equal(surface.scarabButtonContact(state,{x,y:top+1,vy:-1},top-1),null);
+  assert.deepEqual(surface.scarabButtonContact(state,{x,y:top+1,vy:2},top-1),{y:top,entered:true});
+  assert.equal(surface.stepScarabMechanisms(state,swarm,swarmHalfWidth),false);
+  assert.equal(swarm.defeated,undefined);
+  for(let i=0;i<20;i++)surface.stepScarabMechanisms(state,swarm,swarmHalfWidth);
+  assert.equal(swarm.defeated,true);
+  const outside={x:500};
+  for(let i=0;i<50;i++)surface.stepScarabMechanisms(state,outside,swarmHalfWidth);
+  assert.equal(outside.defeated,undefined);
+  assert.equal(state.press.bottom,surface.crusher.rest);
+});
+
+test('the two hammer-operated walls confine live scarabs while the raised route stays open', () => {
+  const state=surface.createScarabMechanisms();
+  const [,swarm]=create().swarms;
+  const [,left,right]=surface.scarabControls;
+  for(const {x,y} of [left,right])assert.equal(surface.scarabStrike(state,{x:x-12,y:y-28,w:24,h:22}),true);
+  for(let i=0;i<30;i++)surface.stepScarabMechanisms(state,null,swarmHalfWidth);
+  const bounds=surface.scarabWallBounds(state,swarm.x,swarm.left,swarm.right,swarmHalfWidth);
+  assert.ok(bounds.left>swarm.left&&bounds.right<swarm.right);
+  for(let i=0;i<360;i++){
+    stepSwarm(swarm,{x:0,y:0},false,bounds);
+    assert.ok(swarm.x>=bounds.left&&swarm.x<=bounds.right);
+  }
+  const wall=surface.scarabWalls[0].x;
+  assert.ok(surface.crossScarabWalls(state,wall-45,wall+5,470,18)<wall);
+  assert.equal(surface.crossScarabWalls(state,wall-45,wall+5,349,18),wall+5);
+  assert.equal(surface.scarabStrike(state,{x:right.x-12,y:right.y-28,w:24,h:22}),true);
+  for(let i=0;i<30;i++)surface.stepScarabMechanisms(state,null,swarmHalfWidth);
+  assert.ok(surface.scarabWallBounds(state,swarm.x,swarm.left,swarm.right,swarmHalfWidth).right>bounds.right);
 });

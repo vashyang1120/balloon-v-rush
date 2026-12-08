@@ -10,7 +10,7 @@
     {id:'hammer',x:2150,y:470,left:1995,right:2250,fire:[2230,2270]}
   ];
   const swarmStarts=[
-    {id:'west',x:890,face:-1,left:shrines[0].x+shrineRadius+swarmHalfWidth,right:1115,sanctuary:'pompom'},
+    {id:'west',x:1065,face:-1,left:shrines[0].x+shrineRadius+swarmHalfWidth,right:1155,sanctuary:'pompom'},
     {id:'east',x:5410,face:1,left:5030,right:shrines[1].x-shrineRadius-swarmHalfWidth,sanctuary:'eric'}
   ];
 
@@ -36,7 +36,8 @@
   function protectedBy(x){
     return shrines.find(shrine=>Math.abs(shrine.x-x)<=shrineRadius)?.id;
   }
-  function stepSwarm(s,p,lesson=false){
+  function stepSwarm(s,p,lesson=false,bounds=s){
+    const {left,right}=bounds;
     s.moving=false;
     if(s.boundaryHold>0){s.boundaryHold--;return null;}
     const protectedId=protectedBy(p.x);
@@ -48,7 +49,7 @@
       const speed=4.45+1.08*Math.sin(age*.109)+.33*Math.sin(age*.241);
       const target=protectedId===s.sanctuary?(s.id==='west'?s.left:s.right):p.x;
       const before=s.x;
-      s.x=Math.max(s.left,Math.min(s.right,approach(s.x,target,speed)));
+      s.x=Math.max(left,Math.min(right,approach(s.x,target,speed)));
       s.moving=s.x!==before;
       if(protectedId===s.sanctuary&&s.x===target){
         s.boundaryHold=32;
@@ -60,15 +61,15 @@
     }
     s.pursuitAge=0;
     s.moving=true;
-    s.x=Math.max(s.left,Math.min(s.right,s.x+s.face*2.6));
-    if(s.x===s.left||s.x===s.right){
-      s.face=s.x===s.left?1:-1;
+    s.x=Math.max(left,Math.min(right,s.x+s.face*2.6));
+    if(s.x===left||s.x===right){
+      s.face=s.x===left?1:-1;
       s.patrolOnly=false;
     }
     return null;
   }
-  function repelSwarm(s,face,x){
-    s.x=Math.max(s.left,Math.min(s.right,x));
+  function repelSwarm(s,face,x,bounds=s){
+    s.x=Math.max(bounds.left,Math.min(bounds.right,x));
     s.face=face;
     s.patrolOnly=true;
     s.boundaryHold=0;
