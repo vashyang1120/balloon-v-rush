@@ -3,26 +3,39 @@
   'use strict';
   const floor=470;
   const lift={x:3200,w:300,low:floor,high:265};
-  const gate={x:4910,y:floor,scale:.32};
-  const gateFrame={width:1133,height:1388,anchorX:566,anchorY:1369,openingRight:873,openingTop:655};
+  const gate={id:'westGate',x:4910,y:floor,scale:.32};
+  const gates=[gate,{...gate,id:'eastGate',x:5575}];
+  const gateTravel=729, gateCollisionHalf=358*gate.scale;
   // ART-A45 V1.1 layers share the 1000 × 1570 reference canvas.
   // Keep the rear cap aligned and set the nearer column down by the paving rim.
   const gateArtScale=716*gate.scale/578;
   const gateArt={width:1000,height:1570,axisX:499,rearFootY:1461,
     scale:gateArtScale,scaleY:gateArtScale*(1521-730)/(1461-730),travel:740};
-  const end=6520;
-  const goal=6370;
+  const eastExtension=195;
+  const end=6520+eastExtension;
+  const goal=6370+eastExtension;
   const gasNote={x:2520,y:420};
-  const bossNote={x:5610,y:420};
+  const bossNote={x:5935,y:420};
+  const crusher={left:1763,right:2222,rest:370,down:483};
+  const platformScale=lift.w/2172;
+  const platformArt={width:2172,height:440,standing:145,front:180,bottom:415};
   const ledges=[
     {x:3500,y:lift.high,w:510},{x:4030,y:329,w:185},
     {x:4240,y:392,w:190},{x:4450,y:floor,w:end-4450},
   ];
+  const decks=[
+    {x:1535,y:408,w:109},{x:1648,y:351,w:106},{x:1680,y:300,w:111},
+    {x:4580,y:414,w:122},{x:5113,y:415,w:103},{x:5229,y:364,w:99},
+    {x:5330,y:414,w:103},{x:5777,y:415,w:120}
+  ];
   const controls=[
-    {id:'low',x:3100,y:floor,kind:'lift',target:lift.low,nearTarget:lift.high},
-    {id:'ride',x:3360,kind:'lift'},
-    {id:'high',x:3600,y:lift.high,kind:'lift',target:lift.high,nearTarget:lift.low},
-    {id:'gate',x:4700,y:floor,kind:'gate'},
+    {id:'low',x:3100,y:floor,kind:'lift'},
+    {id:'ride',x:3360,kind:'lift',mounted:true},
+    {id:'press',x:1736,y:300,kind:'crusher',deck:true},
+    {id:'gate',x:4659,y:414,kind:'gate',target:gate.id,deck:true},
+    {id:'gateInner',x:5164,y:415,kind:'gate',target:gate.id,deck:true},
+    {id:'rightInner',x:5369,y:414,kind:'gate',target:gates[1].id,deck:true},
+    {id:'rightOuter',x:5833,y:415,kind:'gate',target:gates[1].id,deck:true}
   ];
   const locations={
     'surface-route':{x:130,y:floor},'surface-strike':{x:3040,y:floor},
@@ -40,7 +53,6 @@
     liftPlatform:file('lift_platform'),liftGlow:file('lift_activation_glow'),
     liftTop:file('lift_rail_top','1_1'),liftMid:file('lift_rail_middle','1_1'),
     liftBottom:file('lift_rail_bottom','1_1'),liftCarriage:file('lift_rail_carriage','1_1'),
-    gateFrame:file('gate_frame'),gatePanel:file('gate_panel'),
     gateRearV11:file('gate_rear_column','1_1'),gateLintelV11:file('gate_lintel','1_1'),
     gatePanelV11:file('gate_panel','1_1'),gateMaskV11:file('gate_aperture_mask','1_1'),
     gateFrontV11:file('gate_front_column','1_1'),
@@ -107,19 +119,44 @@
   }
 
   const create=()=>({
-    platform:{x:lift.x,w:lift.w,y:lift.low},liftGoal:lift.low,gateTravel:0,
-    gateOpening:false,impact:null,liftActivated:false,standingOn:null
+    platform:{x:lift.x,w:lift.w,y:lift.low},liftGoal:lift.low,liftActivated:false,
+    gates:Object.fromEntries(gates.map(({id})=>[id,{travel:0,target:0}])),
+    crusher:{bottom:crusher.rest,direction:0},impact:null,standingOn:null
   });
-  function step(state){
-    const platform=state.platform;
-    const old=platform.y;
-    platform.y+=Math.sign(state.liftGoal-old)*Math.min(2.15,Math.abs(state.liftGoal-old));
-    if(state.gateOpening)state.gateTravel=Math.min(729,state.gateTravel+12);
+  function towards(current,target,speed){
+    return current+Math.sign(target-current)*Math.min(speed,Math.abs(target-current));
+  }
+  function step(state,hero){
+    const platform=state.platform, old=platform.y;
+    platform.y=towards(old,state.liftGoal,2.15);
+    for(const door of gates){
+      const motion=state.gates[door.id];
+      const travel=towards(motion.travel,motion.target,12);
+      const occupied=hero&&Math.abs(hero.x-door.x)<gateCollisionHalf+hero.halfWidth;
+      // Hold the descending panel while someone occupies the doorway.
+      if(travel<motion.travel&&occupied&&hero.y-hero.height<door.y-travel*door.scale)continue;
+      motion.travel=travel;
+    }
+    const press=state.crusher;
+    if(press.direction>0){
+      press.bottom=towards(press.bottom,crusher.down,11);
+      if(press.bottom===crusher.down)press.direction=-1;
+    }else if(press.direction<0){
+      press.bottom=towards(press.bottom,crusher.rest,4);
+      if(press.bottom===crusher.rest)press.direction=0;
+    }
     if(state.impact&&--state.impact.frames===0)state.impact=null;
     return platform.y-old;
   }
+  function crushScarab(state,swarm,halfWidth){
+    if(!swarm||swarm.defeated||state.crusher.bottom<floor-16)return false;
+    if(swarm.x+halfWidth<crusher.left||swarm.x-halfWidth>crusher.right)return false;
+    swarm.defeated=true;
+    swarm.moving=false;
+    return true;
+  }
   function switchY(control,state){
-    return control.id==='ride'?state.platform.y:control.y;
+    return control.mounted?state.platform.y:control.y;
   }
   // ART-A43 V1.1 uses a common 1200 × 1200 canvas for all four top layers.
   const strikeArt={x:600,y:1100,scale:.093,standingY:63,pressTravel:46};
@@ -127,7 +164,7 @@
     // A43's anchor is the pedestal's front bottom edge. Seat it on
     // the middle of the static paving, or between A44's standing
     // line (145) and front lip (180) on the narrower moving platform.
-    const depth=control.id==='ride'?18*lift.w/2172:54*ground.scale;
+    const depth=control.mounted||control.deck?18*platformScale:54*ground.scale;
     return switchY(control,state)+depth;
   }
   function strike(state,hit){
@@ -157,55 +194,99 @@
   }
   function activate(state,control){
     if(control.kind==='gate'){
-      if(state.gateOpening)return false;
-      state.gateOpening=true;
+      const motion=state.gates[control.target];
+      motion.target=motion.target?0:gateTravel;
+    }else if(control.kind==='crusher'){
+      if(state.crusher.direction)return false;
+      state.crusher.direction=1;
     }else{
       if(state.platform.y!==state.liftGoal)return false;
-      const otherEnd=state.platform.y===lift.low?lift.high:lift.low;
-      state.liftGoal=control.id==='ride'?otherEnd:
-        state.platform.y===control.target?control.nearTarget:control.target;
+      state.liftGoal=state.platform.y===lift.low?lift.high:lift.low;
       state.liftActivated=true;
     }
     state.impact={id:control.id,frames:20};
     return true;
   }
-  function crossGate(state,oldX,x,feet,height,halfWidth){
-    const bottom=gate.y-state.gateTravel*gate.scale;
-    if(feet-height>=bottom)return x;
-    // The raised slab only blocks its own passage and only while overlapping the hero.
-    const edge=358*gate.scale+halfWidth;
-    const left=gate.x-edge,right=gate.x+edge;
-    if(oldX<=left)return Math.min(x,left);
-    if(oldX>=right)return Math.max(x,right);
-    return oldX;
+  function gateBlocks(state,door,feet,height){
+    return feet-height<door.y-state.gates[door.id].travel*door.scale;
   }
-  let maskedPanel, lastMask, lastPanel, lastOffset;
+  function crossGate(state,oldX,x,feet,height,halfWidth){
+    const edge=gateCollisionHalf+halfWidth;
+    for(const door of gates){
+      if(!gateBlocks(state,door,feet,height))continue;
+      const left=door.x-edge,right=door.x+edge;
+      if(oldX<=left)x=Math.min(x,left);
+      else if(oldX>=right)x=Math.max(x,right);
+      else if((oldX-door.x)*(x-oldX)<0)x=oldX;
+    }
+    return x;
+  }
+  function eastSwarmBounds(state,halfWidth){
+    const [west,east]=gates;
+    const inset=gateCollisionHalf+halfWidth;
+    return {
+      left:west.x+(gateBlocks(state,west,floor,22)?inset:16),
+      right:east.x-(gateBlocks(state,east,floor,22)?inset:16)
+    };
+  }
+  const gateMasks=new WeakMap();
   function gateLayersReady(art){
     return [art.gateRearV11,art.gateLintelV11,art.gatePanelV11,art.gateMaskV11,art.gateFrontV11]
       .every(img=>img?.naturalWidth>0);
   }
-  function drawLayeredGate(ctx,art,state,cam,width){
-    const {scale,scaleY,axisX,rearFootY,travel}=gateArt;
-    const x=gate.x-axisX*scale,y=gate.y-rearFootY*scaleY,w=gateArt.width*scale,h=gateArt.height*scaleY;
+  function gateRect(door){
+    const {scale,scaleY,axisX,rearFootY,width,height}=gateArt;
+    return [door.x-axisX*scale,door.y-rearFootY*scaleY,width*scale,height*scaleY];
+  }
+  function drawLayeredGate(ctx,art,door,motion,cam,width){
+    const [x,y,w,h]=gateRect(door);
     if(x>cam+width||x+w<cam)return;
-    const offset=Math.round(state.gateTravel*travel/729);
-    if(!maskedPanel){
-      maskedPanel=ctx.canvas.ownerDocument.createElement('canvas');
-      maskedPanel.width=gateArt.width;
-      maskedPanel.height=gateArt.height;
+    const offset=Math.round(motion.travel*gateArt.travel/gateTravel);
+    let mask=gateMasks.get(door);
+    if(!mask||mask.canvas.ownerDocument!==ctx.canvas.ownerDocument){
+      const canvas=ctx.canvas.ownerDocument.createElement('canvas');
+      canvas.width=gateArt.width;
+      canvas.height=gateArt.height;
+      mask={canvas};
+      gateMasks.set(door,mask);
     }
-    if(offset!==lastOffset||art.gateMaskV11!==lastMask||art.gatePanelV11!==lastPanel){
-      const panel=maskedPanel.getContext('2d');
+    if(offset!==mask.offset||art.gateMaskV11!==mask.source||art.gatePanelV11!==mask.panel){
+      const panel=mask.canvas.getContext('2d');
       panel.clearRect(0,0,gateArt.width,gateArt.height);
       panel.drawImage(art.gatePanelV11,0,-offset);
       panel.globalCompositeOperation='destination-in';
       panel.drawImage(art.gateMaskV11,0,0);
       panel.globalCompositeOperation='source-over';
-      lastOffset=offset;lastMask=art.gateMaskV11;lastPanel=art.gatePanelV11;
+      Object.assign(mask,{offset,source:art.gateMaskV11,panel:art.gatePanelV11});
     }
     ctx.drawImage(art.gateRearV11,x,y,w,h);
-    ctx.drawImage(maskedPanel,x,y,w,h);
+    ctx.drawImage(mask.canvas,x,y,w,h);
     ctx.drawImage(art.gateLintelV11,x,y,w,h);
+  }
+  function drawPlatformDeck(ctx,art,x,top,width){
+    const image=art.liftPlatform;
+    if(!image?.naturalWidth)return;
+    const {width:sourceWidth,height}=platformArt;
+    if(width===lift.w){
+      ctx.drawImage(image,x,top,width,height*platformScale);
+      return;
+    }
+    // Extend only the official A44 deck's straight runs, preserving both caps.
+    const cap=170, centerpiece=360, tileWidth=212;
+    const center=x+(width-centerpiece*platformScale)/2;
+    function slice(source,amount,left){
+      ctx.drawImage(image,source,0,amount,height,left,top,amount*platformScale,height*platformScale);
+    }
+    function fill(from,to,source){
+      for(let left=from;left<to-1e-5;left+=tileWidth*platformScale){
+        slice(source,Math.min(tileWidth,(to-left)/platformScale),left);
+      }
+    }
+    slice(0,cap,x);
+    fill(x+cap*platformScale,center,442);
+    slice((sourceWidth-centerpiece)/2,centerpiece,center);
+    fill(center+centerpiece*platformScale,x+width-cap*platformScale,1430);
+    slice(sourceWidth-cap,cap,x+width-cap*platformScale);
   }
   function draw(ctx,art,state,cam,width){
     function image(key,x,y,scale){
@@ -213,22 +294,29 @@
       if(!i?.naturalWidth||x>cam+width||x+i.naturalWidth*scale<cam)return;
       ctx.drawImage(i,x,y,i.naturalWidth*scale,i.naturalHeight*scale);
     }
-    const platformScale=lift.w/2172;
-    const railY=lift.high-56;
-    // The V1.1 middle module tiles against itself with matching edge
-    // pixels. Two copies cover the existing 205-unit travel.
-    image('liftTop',lift.x,railY,platformScale);
-    image('liftMid',lift.x,railY+530*platformScale,platformScale);
-    image('liftMid',lift.x,railY+(530+590)*platformScale,platformScale);
-    image('liftBottom',lift.x,railY+(530+2*590)*platformScale,platformScale);
-    const deckY=state.platform.y-145*platformScale;
-    image('liftCarriage',lift.x,deckY-115*platformScale,platformScale);
-    image('liftPlatform',lift.x,deckY,platformScale);
+    function liftRail(x,railY,deckY){
+      image('liftTop',x,railY,platformScale);
+      image('liftMid',x,railY+530*platformScale,platformScale);
+      image('liftMid',x,railY+(530+590)*platformScale,platformScale);
+      image('liftBottom',x,railY+(530+2*590)*platformScale,platformScale);
+      image('liftCarriage',x,deckY-115*platformScale,platformScale);
+    }
+    function deck(x,top,w){
+      if(x<=cam+width&&x+w>=cam)drawPlatformDeck(ctx,art,x,top,w);
+    }
+    const deckY=state.platform.y-platformArt.standing*platformScale;
+    liftRail(lift.x,lift.high-56,deckY);
+    deck(lift.x,deckY,lift.w);
     if(state.liftActivated)image('liftGlow',lift.x,deckY,platformScale);
+    const crushDeckY=state.crusher.bottom-platformArt.bottom*platformScale;
+    liftRail((crusher.left+crusher.right-lift.w)/2,crusher.rest-154,crushDeckY);
+    deck(crusher.left,crushDeckY,crusher.right-crusher.left);
+    for(const {x,y,w} of decks)deck(x,y-platformArt.standing*platformScale,w);
     for(const control of controls){
       const {scale}=strikeArt;
       const top=strikeFoot(control,state)-strikeArt.y*scale;
-      const lit=control.kind==='gate'?state.gateOpening:state.liftActivated;
+      const lit=control.kind==='gate'?state.gates[control.target].target>0:
+        control.kind==='crusher'?state.crusher.direction!==0:state.liftActivated;
       const impact=state.impact?.id===control.id&&state.impact.frames;
       const shake=impact>14?Math.sin(impact*2)*(impact-14)/3:0;
       const x=control.x-strikeArt.x*scale+shake;
@@ -240,151 +328,19 @@
       image('strikeSocketFront',x,top,scale);
       if(impact)image('strikeImpact',x,top,scale);
     }
-    if(gateLayersReady(art)){
-      drawLayeredGate(ctx,art,state,cam,width);
-      return;
-    }
-    const s=gate.scale,gx=gate.x-gateFrame.anchorX*s,gy=gate.y-gateFrame.anchorY*s;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(gx,gy+50*s,1133*s,1319*s);
-    ctx.clip();
-    image('gatePanel',gx+208*s,gy+(629-state.gateTravel)*s,s);
-    ctx.restore();
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(gx,gy,gateFrame.width*s,gateFrame.openingTop*s);
-    ctx.rect(gx,gy+gateFrame.openingTop*s,gateFrame.openingRight*s,(gateFrame.height-gateFrame.openingTop)*s);
-    ctx.clip();
-    image('gateFrame',gx,gy,s);
-    ctx.restore();
+    if(!gateLayersReady(art))return;
+    for(const door of gates)drawLayeredGate(ctx,art,door,state.gates[door.id],cam,width);
   }
   function drawGateForeground(ctx,art,cam,width){
-    if(gateLayersReady(art)){
-      const {scale,scaleY,axisX,rearFootY}=gateArt;
-      const x=gate.x-axisX*scale,y=gate.y-rearFootY*scaleY;
-      const w=gateArt.width*scale,h=gateArt.height*scaleY;
-      if(x<=cam+width&&x+w>=cam){
-        ctx.drawImage(art.gateFrontV11,x,y,w,h);
-      }
-      return;
+    if(!gateLayersReady(art))return;
+    for(const door of gates){
+      const [x,y,w,h]=gateRect(door);
+      if(x<=cam+width&&x+w>=cam)ctx.drawImage(art.gateFrontV11,x,y,w,h);
     }
-    const frame=art.gateFrame, s=gate.scale;
-    const gx=gate.x-gateFrame.anchorX*s,gy=gate.y-gateFrame.anchorY*s;
-    const {openingRight:x,openingTop:y}=gateFrame;
-    if(!frame?.naturalWidth||gx+x*s>cam+width||gx+gateFrame.width*s<cam)return;
-    const w=gateFrame.width-x,h=gateFrame.height-y;
-    ctx.drawImage(frame,x,y,w,h,gx+x*s,gy+y*s,w*s,h*s);
   }
-  const scarabLedges=[
-    {x:1557,y:407,w:64},{x:1645,y:352,w:80},{x:1755,y:295,w:125},
-    {x:5053,y:405,w:89},{x:5168,y:367,w:98},{x:5308,y:329,w:108},
-    {x:5458,y:367,w:97},{x:5584,y:405,w:92}
-  ];
-  const scarabControls=[
-    {id:'press',x:1821,y:295},{id:'left',x:5090,y:405},{id:'right',x:5644,y:405}
-  ];
-  const scarabWalls=[{id:'left',x:5146},{id:'right',x:5575}];
-  const crusher={left:1763,right:2222,rest:364,down:483,height:38};
-  const wallHalf=13, wallHeight=110, scarabButtonHeight=20;
-  const scarabDeckScale=crusher.height/440;
-  function drawScarabDeck(ctx,art,x,top,width){
-    const image=art.liftPlatform;
-    if(!image?.naturalWidth)return;
-    // Keep the A44 caps, ornament, thickness and perspective at one scale.
-    const scale=scarabDeckScale, cap=170, centerpiece=360;
-    const center=x+(width-centerpiece*scale)/2;
-    const tileWidth=212;
-    function slice(source,sourceWidth,left){
-      ctx.drawImage(image,source,0,sourceWidth,440,left,top,sourceWidth*scale,440*scale);
-    }
-    function fill(from,to,source){
-      for(let left=from;left<to-1e-5;left+=tileWidth*scale){
-        slice(source,Math.min(tileWidth,(to-left)/scale),left);
-      }
-    }
-    slice(0,cap,x);
-    fill(x+cap*scale,center,442);
-    slice((2172-centerpiece)/2,centerpiece,center);
-    fill(center+centerpiece*scale,x+width-cap*scale,1430);
-    slice(2172-cap,cap,x+width-cap*scale);
-  }
-  const createScarabMechanisms=()=>({
-    press:{bottom:crusher.rest,direction:0},left:{height:0,target:0},right:{height:0,target:0},
-    standingOn:null,impact:null
-  });
-  function scarabActivate(state,control){
-    if(control.id==='press'){
-      if(state.press.direction)return false;
-      state.press.direction=1;
-    }else{
-      const wall=state[control.id];
-      wall.target=wall.target?0:wallHeight;
-    }
-    state.impact={id:control.id,frames:15};
-    return true;
-  }
-  function scarabStrike(state,hit){
-    const control=scarabControls.find(({x,y})=>hit.x<x+20&&hit.x+hit.w>x-20&&
-      hit.y<y-4&&hit.y+hit.h>y-47);
-    return Boolean(control&&scarabActivate(state,control));
-  }
-  function scarabButtonContact(state,hero,oldY){
-    if(hero.vy>=0){
-      for(const control of scarabControls){
-        const top=control.y-scarabButtonHeight;
-        if(Math.abs(hero.x-control.x)>=17||oldY>top+.5||hero.y<top)continue;
-        const entered=state.standingOn!==control.id;
-        state.standingOn=control.id;
-        if(entered)scarabActivate(state,control);
-        return {y:top,entered};
-      }
-    }
-    state.standingOn=null;
-    return null;
-  }
-  function stepScarabMechanisms(state,swarm,halfWidth){
-    for(const {id} of scarabWalls){
-      const wall=state[id];
-      wall.height+=Math.sign(wall.target-wall.height)*Math.min(5,Math.abs(wall.target-wall.height));
-    }
-    if(state.impact&&--state.impact.frames<=0)state.impact=null;
-    const press=state.press;
-    if(press.direction>0){
-      press.bottom=Math.min(crusher.down,press.bottom+11);
-      if(press.bottom===crusher.down)press.direction=-1;
-    }else if(press.direction<0){
-      press.bottom=Math.max(crusher.rest,press.bottom-4);
-      if(press.bottom===crusher.rest)press.direction=0;
-    }
-    if(!swarm||swarm.defeated||press.bottom<floor-16)return false;
-    if(swarm.x+halfWidth<crusher.left||swarm.x-halfWidth>crusher.right)return false;
-    swarm.defeated=true;
-    swarm.moving=false;
-    return true;
-  }
-  function scarabWallBounds(state,x,left,right,halfWidth){
-    for(const wall of scarabWalls){
-      if(state[wall.id].height<18)continue;
-      const edge=wallHalf+halfWidth;
-      if(x<wall.x)right=Math.min(right,wall.x-edge);
-      else left=Math.max(left,wall.x+edge);
-    }
-    return {left,right};
-  }
-  function crossScarabWalls(state,oldX,x,feet,halfWidth){
-    for(const wall of scarabWalls){
-      const height=state[wall.id].height;
-      if(height<=0||feet<=floor-height)continue;
-      const edge=wallHalf+halfWidth;
-      if(oldX<=wall.x-edge)x=Math.min(x,wall.x-edge);
-      else if(oldX>=wall.x+edge)x=Math.max(x,wall.x+edge);
-    }
-    return x;
-  }
-  const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,strikeFoot,buttonY,buttonContact,crossGate,draw,drawGateForeground,
-    scarabLedges,scarabControls,scarabWalls,crusher,wallHalf,scarabButtonHeight,scarabDeckScale,drawScarabDeck,createScarabMechanisms,
-    scarabStrike,scarabButtonContact,stepScarabMechanisms,scarabWallBounds,crossScarabWalls};
+  const api={files,readiness,lift,gate,gates,end,goal,eastExtension,gasNote,bossNote,ledges,decks,controls,locations,ground,crusher,
+    drawFloor,drawPlatformDeck,create,step,strike,switchY,strikeFoot,buttonY,buttonContact,crossGate,
+    eastSwarmBounds,crushScarab,draw,drawGateForeground};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;
 })(globalThis);

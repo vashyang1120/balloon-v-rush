@@ -1,17 +1,19 @@
 // Temple surface swarms and dungeon guards. Durations use the 60 Hz simulation.
 (function(root){
   'use strict';
+  const surface=typeof module!=='undefined'&&module.exports?require('./chapter3-temple-surface.js'):root.c35Surface;
   const parasiteRules=Object.freeze({tick:240,duration:1440});
-  const shrines=Object.freeze([{id:'pompom',x:248},{id:'eric',x:5900}]);
+  const shrines=Object.freeze([{id:'pompom',x:248},{id:'eric',x:5900+surface.eastExtension}]);
   const shrineRadius=195, swarmHalfWidth=57;
   const guardRules=Object.freeze({detect:130,warning:42,attack:18,stuck:156,recover:34,reach:73});
   const guardians=[
     {id:'sword',x:437,y:470,left:313,right:540,fire:[546,600]},
     {id:'hammer',x:2150,y:470,left:1995,right:2250,fire:[2230,2270]}
   ];
+  const eastBounds=surface.eastSwarmBounds(surface.create(),swarmHalfWidth);
   const swarmStarts=[
     {id:'west',x:3172,face:-1,left:1585,right:3172,sanctuary:'pompom'},
-    {id:'east',x:5410,face:1,left:5030,right:shrines[1].x-shrineRadius-swarmHalfWidth,sanctuary:'eric'}
+    {id:'east',x:(eastBounds.left+eastBounds.right)/2,face:1,...eastBounds,sanctuary:'eric'}
   ];
   const westEscapeStop=shrines[0].x+shrineRadius+swarmHalfWidth;
   function escapeJump(hero,wellLip,holdingLeft){
@@ -42,7 +44,9 @@
   }
   function stepSwarm(s,p,lesson=false,bounds={},allowPursuit=true){
     const {left=lesson?westEscapeStop:s.left,right=s.right}=bounds;
-    s.moving=false;
+    const before=s.x;
+    s.x=Math.max(left,Math.min(right,s.x));
+    s.moving=s.x!==before;
     if(s.boundaryHold>0){s.boundaryHold--;return null;}
     const protectedId=protectedBy(p.x);
     const pursue=allowPursuit&&!s.patrolOnly&&(lesson||(Math.abs(p.y-s.y)<90&&Math.abs(p.x-s.x)<205));

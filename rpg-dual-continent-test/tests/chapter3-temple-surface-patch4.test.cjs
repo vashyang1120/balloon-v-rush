@@ -12,9 +12,6 @@ for (const control of surface.controls) {
   test(`${control.id}: a downward landing and hammer contact activate the same mechanism`, () => {
     const stepped = surface.create();
     const hammered = surface.create();
-    if (control.id === 'high') {
-      for (const state of [stepped, hammered]) state.platform.y = state.liftGoal = surface.lift.high;
-    }
     const top = surface.buttonY(control, stepped);
     const contact = arrive(stepped, control);
     assert.equal(contact.entered, true);
@@ -22,7 +19,8 @@ for (const control of surface.controls) {
     const disk = surface.strikeFoot(control, hammered) - (1100 - 479) * .093;
     assert.equal(surface.strike(hammered, { x: control.x - 5, y: disk - 5, w: 10, h: 10 }), true);
     assert.equal(stepped.liftGoal, hammered.liftGoal);
-    assert.equal(stepped.gateOpening, hammered.gateOpening);
+    assert.deepEqual(stepped.gates, hammered.gates);
+    assert.deepEqual(stepped.crusher, hammered.crusher);
     for (let frame = 0; frame < 110; frame++) surface.step(stepped);
     assert.equal(arrive(stepped, control).entered, false);
     assert.equal(stepped.liftGoal, hammered.liftGoal);
@@ -40,16 +38,28 @@ test('walking into the button from the side or rising through it does not trigge
   assert.equal(state.liftGoal, surface.lift.low);
 });
 
-test('the lowered and raised gate block and release both travel directions', () => {
+test('both gate controls reopen and close their own doorway without toggling the other', () => {
   const state = surface.create();
-  const { x, y } = surface.gate;
-  assert.ok(surface.crossGate(state, x - 200, x, y, 90, 21) < x);
-  assert.ok(surface.crossGate(state, x + 200, x, y, 90, 21) > x);
-  const control = surface.controls.find(item => item.kind === 'gate');
-  arrive(state, control);
-  for (let frame = 0; frame < 65; frame++) surface.step(state);
-  assert.equal(surface.crossGate(state, x - 200, x, y, 90, 21), x);
-  assert.equal(surface.crossGate(state, x + 200, x, y, 90, 21), x);
+  const wait=hero=>{for(let frame=0;frame<65;frame++)surface.step(state,hero);};
+  for(const gate of surface.gates){
+    const {x,y}=gate;
+    const [outside,inside]=surface.controls.filter(item=>item.target===gate.id);
+    const other=surface.gates.find(door=>door!==gate);
+    assert.ok(surface.crossGate(state,x-200,x,y,90,21)<x);
+    assert.ok(surface.crossGate(state,x+200,x,y,90,21)>x);
+    arrive(state,outside);
+    wait();
+    assert.equal(surface.crossGate(state,x-200,x,y,90,21),x);
+    assert.equal(surface.crossGate(state,x+200,x,y,90,21),x);
+    assert.equal(state.gates[other.id].travel,0);
+    arrive(state,inside);
+    wait({x,y,height:90,halfWidth:21});
+    assert.equal(surface.crossGate(state,x,x+150,y,90,21),x+150);
+    assert.ok(state.gates[gate.id].travel>0);
+    wait();
+    assert.equal(state.gates[gate.id].travel,0);
+    assert.ok(surface.crossGate(state,x-200,x,y,90,21)<x);
+  }
 });
 
 test('formal A43 draws the moving button below the rim and moves the standing surface by 46 source pixels', () => {
@@ -94,7 +104,7 @@ test('formal A45 masks the lifted panel and draws the front column in a separate
     }
   };
   const room=surface.create();
-  room.gateTravel=729;
+  room.gates[surface.gate.id].travel=729;
   surface.draw(ctx,art,room,4650,520);
   assert.deepEqual(maskCalls,[
     ['gatePanelV11',0,-740,'source-over'],
@@ -108,4 +118,25 @@ test('formal A45 masks the lifted panel and draws the front column in a separate
   assert.ok(Math.abs(rear.y+1461*rear.h/1570-surface.gate.y)<1e-6);
   const frontRim=front.y+1527*front.h/1570;
   assert.ok(frontRim>=surface.gate.y+28&&frontRim<=surface.gate.y+29);
+});
+
+test('both full A45 masks render in the same frame at independent heights', () => {
+  const names=['gateRearV11','gatePanelV11','gateMaskV11','gateLintelV11','gateFrontV11'];
+  const art=Object.fromEntries(names.map(name=>[name,{name,naturalWidth:1000,naturalHeight:1570}]));
+  const masks=[], draw=[];
+  const ownerDocument={createElement(){
+    return {name:'mask',ownerDocument,getContext:()=>({
+      clearRect(){},drawImage(img,x,y){if(img.name==='gatePanelV11')masks.push(y);}
+    })};
+  }};
+  const ctx={canvas:{ownerDocument},drawImage(img,x,y,w,h){draw.push({name:img.name,x,y,w,h});}};
+  const state=surface.create();
+  state.gates[surface.gates[1].id].travel=729;
+  surface.draw(ctx,art,state,4690,1100);
+  surface.drawGateForeground(ctx,art,4690,1100);
+  assert.deepEqual(masks,[-0,-740]);
+  const rear=draw.filter(x=>x.name==='gateRearV11');
+  const front=draw.filter(x=>x.name==='gateFrontV11');
+  assert.equal(rear.length,2);
+  assert.deepEqual(rear.map(({x,y,w,h})=>[x,y,w,h]),front.map(({x,y,w,h})=>[x,y,w,h]));
 });

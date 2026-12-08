@@ -43,20 +43,20 @@ test('holding left during the lesson provides enough jump range to cross the ope
   assert.ok(hero.x<1227);
 });
 
-test('Eric’s boundary stops the eastern swarm and a blocked swarm patrols to the far end', () => {
+test('the eastern swarm stays inside the two closed A45 doors and can be repelled', () => {
   const [,swarm] = create().swarms;
-  const player={x:5707,y:470};
-  swarm.x=5560;
-  let reached;
-  for(let frame=0;frame<80&&!reached;frame++)reached=stepSwarm(swarm,player);
-  assert.equal(reached,'eric');
-  assert.equal(protectedBy(swarm.x+swarmHalfWidth-1),undefined);
-  repelSwarm(swarm,-1,swarm.x-10);
+  const state=surface.create();
+  const bounds=surface.eastSwarmBounds(state,swarmHalfWidth);
+  assert.equal(swarm.left,bounds.left);
+  assert.equal(swarm.right,bounds.right);
+  for(let frame=0;frame<100;frame++)stepSwarm(swarm,{x:5460,y:470},false,bounds);
+  assert.equal(swarm.x,swarm.right);
+  repelSwarm(swarm,-1,swarm.x-10,bounds);
   assert.equal(swarm.boundaryHold,0);
   for(let frame=0;frame<300&&swarm.face===-1;frame++)stepSwarm(swarm,{x:5460,y:470});
   assert.equal(swarm.x,swarm.left);
   assert.equal(swarm.face,1);
-  stepSwarm(swarm,player);
+  stepSwarm(swarm,{x:5460,y:470},false,bounds);
   assert.ok(swarm.x>swarm.left);
 });
 
@@ -113,36 +113,44 @@ test('either shrine can clear repeat infections without a prior visit to the oth
   }
 });
 
-test('the pressure control crushes a swarm only when the descending stone reaches it', () => {
-  const state=surface.createScarabMechanisms();
+test('the unified A43 pressure control crushes a swarm only when the A44 deck reaches it', () => {
+  const state=surface.create();
   const [swarm]=create().swarms;
   swarm.x=(surface.crusher.left+surface.crusher.right)/2;
-  const {x,y}=surface.scarabControls[0];
-  const top=y-surface.scarabButtonHeight;
-  assert.equal(surface.scarabButtonContact(state,{x,y:top+1,vy:-1},top-1),null);
-  assert.deepEqual(surface.scarabButtonContact(state,{x,y:top+1,vy:2},top-1),{y:top,entered:true});
-  assert.equal(surface.stepScarabMechanisms(state,swarm,swarmHalfWidth),false);
+  const control=surface.controls.find(({kind})=>kind==='crusher');
+  const tops=surface.controls.map(item=>surface.buttonY(item,state));
+  const top=surface.buttonY(control,state);
+  assert.equal(surface.buttonContact(state,{x:control.x,y:top+1,vy:-1},top-1,tops),null);
+  assert.equal(surface.buttonContact(state,{x:control.x,y:top+1,vy:2},top-1,tops).entered,true);
+  surface.step(state);
+  assert.equal(surface.crushScarab(state,swarm,swarmHalfWidth),false);
   assert.equal(swarm.defeated,undefined);
-  for(let i=0;i<20;i++)surface.stepScarabMechanisms(state,swarm,swarmHalfWidth);
+  for(let i=0;i<20;i++){
+    surface.step(state);
+    surface.crushScarab(state,swarm,swarmHalfWidth);
+  }
   assert.equal(swarm.defeated,true);
   const outside={x:500};
-  for(let i=0;i<50;i++)surface.stepScarabMechanisms(state,outside,swarmHalfWidth);
+  for(let i=0;i<50;i++){
+    surface.step(state);
+    surface.crushScarab(state,outside,swarmHalfWidth);
+  }
   assert.equal(outside.defeated,undefined);
-  assert.equal(state.press.bottom,surface.crusher.rest);
+  assert.equal(state.crusher.bottom,surface.crusher.rest);
 });
 
 test('short and wide A44 platforms have identical thickness and unscaled end caps', () => {
   const image={naturalWidth:2172,naturalHeight:440};
-  const scale=surface.scarabDeckScale;
-  for(const width of [64,125,459]){
+  const scale=surface.lift.w/2172;
+  for(const width of [99,125,459]){
     const calls=[];
-    surface.drawScarabDeck({drawImage:(...args)=>calls.push(args)}, {liftPlatform:image}, 100, 310, width);
+    surface.drawPlatformDeck({drawImage:(...args)=>calls.push(args)}, {liftPlatform:image}, 100, 310, width);
     let edge=100;
     for(const [img,sx,sy,sw,sh,dx,dy,dw,dh] of calls){
       assert.equal(img,image);
       assert.ok(Math.abs(dx-edge)<1e-6);
       assert.equal(dy,310);
-      assert.equal(dh,38);
+      assert.equal(dh,440*scale);
       assert.equal(sh*scale,dh);
       assert.equal(sw*scale,dw);
       edge=dx+dw;
@@ -153,22 +161,22 @@ test('short and wide A44 platforms have identical thickness and unscaled end cap
   }
 });
 
-test('the two hammer-operated walls confine live scarabs while the raised route stays open', () => {
-  const state=surface.createScarabMechanisms();
+test('the A45 frames bracket the real swarm footprint and opening one releases only its edge', () => {
+  const state=surface.create();
   const [,swarm]=create().swarms;
-  const [,left,right]=surface.scarabControls;
-  for(const {x,y} of [left,right])assert.equal(surface.scarabStrike(state,{x:x-12,y:y-28,w:24,h:22}),true);
-  for(let i=0;i<30;i++)surface.stepScarabMechanisms(state,null,swarmHalfWidth);
-  const bounds=surface.scarabWallBounds(state,swarm.x,swarm.left,swarm.right,swarmHalfWidth);
-  assert.ok(bounds.left>swarm.left&&bounds.right<swarm.right);
+  const [left,right]=surface.gates;
+  const bounds=surface.eastSwarmBounds(state,swarmHalfWidth);
+  assert.ok(bounds.left-swarmHalfWidth>left.x);
+  assert.ok(bounds.right+swarmHalfWidth<right.x);
   for(let i=0;i<360;i++){
     stepSwarm(swarm,{x:0,y:0},false,bounds);
     assert.ok(swarm.x>=bounds.left&&swarm.x<=bounds.right);
   }
-  const wall=surface.scarabWalls[0].x;
-  assert.ok(surface.crossScarabWalls(state,wall-45,wall+5,470,18)<wall);
-  assert.equal(surface.crossScarabWalls(state,wall-45,wall+5,349,18),wall+5);
-  assert.equal(surface.scarabStrike(state,{x:right.x-12,y:right.y-28,w:24,h:22}),true);
-  for(let i=0;i<30;i++)surface.stepScarabMechanisms(state,null,swarmHalfWidth);
-  assert.ok(surface.scarabWallBounds(state,swarm.x,swarm.left,swarm.right,swarmHalfWidth).right>bounds.right);
+  const control=surface.controls.find(item=>item.target===right.id);
+  const strikeY=surface.strikeFoot(control,state)-(1100-479)*.093;
+  assert.equal(surface.strike(state,{x:control.x-8,y:strikeY-4,w:16,h:8}),true);
+  for(let i=0;i<65;i++)surface.step(state);
+  const open=surface.eastSwarmBounds(state,swarmHalfWidth);
+  assert.equal(open.left,bounds.left);
+  assert.ok(open.right>bounds.right);
 });

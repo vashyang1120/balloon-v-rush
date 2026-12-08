@@ -21,8 +21,8 @@
     {x:1500, niche:3, statue:'legacyStatue3', pedestal:[143,373]},
     {x:1940, niche:4, statue:'legacyStatue4', pedestal:[70,357]},
     {x:2820, niche:5, statue:'legacyStatue5', pedestal:[104,366]},
-    {x:5210, niche:6, statue:'companion_bubble', pedestal:[204,750]},
-    {x:5520, niche:2, statue:'companion_curl', pedestal:[127,750]}
+    {x:5192, niche:6, statue:'companion_bubble', pedestal:[204,750]},
+    {x:5318, niche:2, statue:'companion_curl', pedestal:[127,750]}
   ];
   for(let i=1;i<=6;i++){
     files['humanNiche'+i]=hallArt('bg_human_niche_0'+i);
@@ -119,8 +119,10 @@
     ctx.restore();
   }
 
-  function architecture(ctx,art,cam,width,shrineId,shrineAge){
-    function place(key,x,feet,scale=.5){
+  function architecture(ctx,art,cam,width,shrineId,shrineAge,eastExtension=0){
+    const position=x=>x>=5670?x+eastExtension:x;
+    function place(key,anchor,feet,scale=.5){
+      const x=position(anchor);
       const image=art[key];
       if(!image?.naturalWidth)return;
       const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
@@ -147,7 +149,8 @@
     ctx.restore();
     for(const x of windows)place('clerestory',x,131);
     for(const x of [420,943,1438,2140,2655,3280,3830,4460,4900,5360,5880,6315])place('light',x+30,431);
-    for(const {x,statue,eyes} of guardians){
+    for(const {x:anchor,statue,eyes} of guardians){
+      const x=position(anchor);
       const image=art[statue];
       if(!image?.naturalWidth||x+137<cam||x-137>cam+width)continue;
       const scale=274/image.naturalWidth;
@@ -158,11 +161,11 @@
     }
   }
 
-  function foreground(ctx,art){
+  function foreground(ctx,art,end=extent){
     const pillar=art.pillar;
     if(!pillar?.naturalWidth)return;
     const width=83;
-    for(const x of [-37,extent-51]){
+    for(const x of [-37,end-51]){
       ctx.drawImage(pillar,x,-14,width,509);
     }
   }
