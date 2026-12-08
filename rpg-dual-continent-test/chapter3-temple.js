@@ -485,6 +485,7 @@ const shrineSites={
   hall:[{id:'pompom',x:248},{id:'eric',x:5900},{id:'altar',x:6100}],
   under:[{id:'pompom',x:223},{id:'eric',x:832},{id:'altar',x:4770}]
 };
+let hallShrineFeedback;
 const exitSummary=document.createElement('h2');
 exitSummary.className='c35-exit-summary';
 exitSummary.textContent='已抵達出口天井 · 後續通往 3-6';
@@ -775,6 +776,7 @@ function useShrine(site){
     return;
   }
   const first=encounters.visitShrine(progress,site.id);
+  if(scene==='hall')hallShrineFeedback={site,until:t+90};
   if(site.id==='eric'&&encounters.cure(dungeonEncounter)){
     delete save.parasite;
     rescueEffect={scene,x:site.x,target:p.x,frames:54};
@@ -2312,7 +2314,10 @@ function drawShrines(){
     }else if(scene==='under'){
       sprite(id,x,floor,130);
     }
-    if(nearShrine()===site){
+    if(scene==='hall'&&hallShrineFeedback?.site===site&&t<hallShrineFeedback.until){
+      rect(x-44,floor-166,88,26,'#172136ec');
+      txt('✓ 已互動',x,floor-147,16,'#fff2bd');
+    }else if(nearShrine()===site){
       const name={pompom:'蓬蓬神像',eric:'Eric 神像',altar:'守護祭壇'}[id];
       txt((isTouchPlayDevice()||lastInputTouch?'互動 · ':'E · ')+name,x,floor-(id==='altar'?85:145),16);
     }
@@ -2467,7 +2472,7 @@ if(finishedBalloon){
   drawInflationBalloon(x,y-age*4.6,type,size);
   g.restore();
 }
-if(scene==='hall')surface.drawGateForeground(g,img,cam,W,surfaceState);
+if(scene==='hall')surface.drawGateForeground(g,img,cam,W);
 if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
 const [id,label,,action,k]=currentGear();
 const status=$('gearStatus');
@@ -2502,6 +2507,7 @@ const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devP
 const native=(name,make)=>{window[name]=make(window[name])};
 
 function begin(fresh=false){
+  hallShrineFeedback=null;
   const retryAfterDeath=mode==='failed';
   exitSummary.remove();
   if(!active){

@@ -6,9 +6,10 @@
   const gate={x:4910,y:floor,scale:.32};
   const gateFrame={width:1133,height:1388,anchorX:566,anchorY:1369,openingRight:873,openingTop:655};
   // ART-A45 V1.1 layers share the 1000 × 1570 reference canvas.
-  // Match the existing slab width in world space, with the front column on the paving.
-  const gateArt={width:1000,height:1570,axisX:499,frontFootY:1521,rearTopY:730,rearFootY:1461,
-    scale:716*gate.scale/578,travel:740};
+  // Keep the rear cap aligned and set the nearer column down by the paving rim.
+  const gateArtScale=716*gate.scale/578;
+  const gateArt={width:1000,height:1570,axisX:499,rearFootY:1461,
+    scale:gateArtScale,scaleY:gateArtScale*(1521-730)/(1461-730),travel:740};
   const end=6520;
   const goal=6370;
   const gasNote={x:2520,y:420};
@@ -39,10 +40,10 @@
     liftPlatform:file('lift_platform'),liftGlow:file('lift_activation_glow'),
     liftTop:file('lift_rail_top','1_1'),liftMid:file('lift_rail_middle','1_1'),
     liftBottom:file('lift_rail_bottom','1_1'),liftCarriage:file('lift_rail_carriage','1_1'),
-    gateFrame:file('gate_frame'),gatePanel:file('gate_panel'),gateGlow:file('gate_activation_glow'),
+    gateFrame:file('gate_frame'),gatePanel:file('gate_panel'),
     gateRearV11:file('gate_rear_column','1_1'),gateLintelV11:file('gate_lintel','1_1'),
     gatePanelV11:file('gate_panel','1_1'),gateMaskV11:file('gate_aperture_mask','1_1'),
-    gateFrontV11:file('gate_front_column','1_1'),gateGlowV11:file('gate_activation_glow','1_1'),
+    gateFrontV11:file('gate_front_column','1_1'),
     groundLeft:'temple_ground_left_end_v2_2.png',groundRight:'temple_ground_right_end_v2_2.png'
   };
   const readiness={
@@ -184,8 +185,8 @@
       .every(img=>img?.naturalWidth>0);
   }
   function drawLayeredGate(ctx,art,state,cam,width){
-    const {scale,axisX,frontFootY,rearTopY,rearFootY,travel}=gateArt;
-    const x=gate.x-axisX*scale,y=gate.y-frontFootY*scale,w=gateArt.width*scale,h=gateArt.height*scale;
+    const {scale,scaleY,axisX,rearFootY,travel}=gateArt;
+    const x=gate.x-axisX*scale,y=gate.y-rearFootY*scaleY,w=gateArt.width*scale,h=gateArt.height*scaleY;
     if(x>cam+width||x+w<cam)return;
     const offset=Math.round(state.gateTravel*travel/729);
     if(!maskedPanel){
@@ -202,11 +203,7 @@
       panel.globalCompositeOperation='source-over';
       lastOffset=offset;lastMask=art.gateMaskV11;lastPanel=art.gatePanelV11;
     }
-    // The temple uses a flat paving surface. Keep the rear column attached
-    // under the lintel and extend its foot to the same paving as the front.
-    const rearFit=(frontFootY-rearTopY)/(rearFootY-rearTopY);
-    const rearY=y+rearTopY*scale*(1-rearFit);
-    ctx.drawImage(art.gateRearV11,x,rearY,w,h*rearFit);
+    ctx.drawImage(art.gateRearV11,x,y,w,h);
     ctx.drawImage(maskedPanel,x,y,w,h);
     ctx.drawImage(art.gateLintelV11,x,y,w,h);
   }
@@ -261,16 +258,14 @@
     ctx.clip();
     image('gateFrame',gx,gy,s);
     ctx.restore();
-    if(state.gateOpening)image('gateGlow',gx,gy,s);
   }
-  function drawGateForeground(ctx,art,cam,width,state){
+  function drawGateForeground(ctx,art,cam,width){
     if(gateLayersReady(art)){
-      const {scale,axisX,frontFootY}=gateArt;
-      const x=gate.x-axisX*scale,y=gate.y-frontFootY*scale;
-      const w=gateArt.width*scale,h=gateArt.height*scale;
+      const {scale,scaleY,axisX,rearFootY}=gateArt;
+      const x=gate.x-axisX*scale,y=gate.y-rearFootY*scaleY;
+      const w=gateArt.width*scale,h=gateArt.height*scaleY;
       if(x<=cam+width&&x+w>=cam){
         ctx.drawImage(art.gateFrontV11,x,y,w,h);
-        if(state?.gateOpening&&art.gateGlowV11?.naturalWidth)ctx.drawImage(art.gateGlowV11,x,y,w,h);
       }
       return;
     }

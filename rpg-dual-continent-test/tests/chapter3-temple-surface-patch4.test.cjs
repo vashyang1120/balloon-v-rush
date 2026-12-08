@@ -104,7 +104,8 @@ test('formal A45 masks the lifted panel and draws the front column in a separate
   surface.drawGateForeground(ctx,art,4650,520);
   assert.equal(sceneCalls.at(-1),'gateFrontV11');
   const rear=columnBounds.get('gateRearV11'), front=columnBounds.get('gateFrontV11');
-  assert.ok(Math.abs(rear.y+730*rear.h/1570-(front.y+730*front.h/1570))<1e-6);
+  assert.deepEqual(rear,front);
   assert.ok(Math.abs(rear.y+1461*rear.h/1570-surface.gate.y)<1e-6);
-  assert.ok(Math.abs(front.y+1521*front.h/1570-surface.gate.y)<1e-6);
+  const frontRim=front.y+1527*front.h/1570;
+  assert.ok(frontRim>=surface.gate.y+28&&frontRim<=surface.gate.y+29);
 });
