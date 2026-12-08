@@ -79,7 +79,7 @@ test('formal A43 draws the moving button below the rim and moves the standing su
 test('formal A45 masks the lifted panel and draws the front column in a separate pass', () => {
   const names=['gateRearV11','gatePanelV11','gateMaskV11','gateLintelV11','gateFrontV11'];
   const art=Object.fromEntries(names.map(name=>[name,{name,naturalWidth:1000,naturalHeight:1570}]));
-  const maskCalls=[], sceneCalls=[];
+  const maskCalls=[], sceneCalls=[], columnBounds=new Map();
   const panel={
     clearRect(){},
     globalCompositeOperation:'source-over',
@@ -88,7 +88,10 @@ test('formal A45 masks the lifted panel and draws the front column in a separate
   const layer={name:'masked panel',getContext:()=>panel};
   const ctx={
     canvas:{ownerDocument:{createElement:()=>layer}},
-    drawImage(image){sceneCalls.push(image.name);}
+    drawImage(image,x,y,w,h){
+      sceneCalls.push(image.name);
+      columnBounds.set(image.name,{y,h});
+    }
   };
   const room=surface.create();
   room.gateTravel=729;
@@ -100,4 +103,8 @@ test('formal A45 masks the lifted panel and draws the front column in a separate
   assert.deepEqual(sceneCalls,['gateRearV11','masked panel','gateLintelV11']);
   surface.drawGateForeground(ctx,art,4650,520);
   assert.equal(sceneCalls.at(-1),'gateFrontV11');
+  const rear=columnBounds.get('gateRearV11'), front=columnBounds.get('gateFrontV11');
+  assert.ok(Math.abs(rear.y+730*rear.h/1570-(front.y+730*front.h/1570))<1e-6);
+  assert.ok(Math.abs(rear.y+1461*rear.h/1570-surface.gate.y)<1e-6);
+  assert.ok(Math.abs(front.y+1521*front.h/1570-surface.gate.y)<1e-6);
 });

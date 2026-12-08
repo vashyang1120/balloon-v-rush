@@ -7,7 +7,8 @@
   const gateFrame={width:1133,height:1388,anchorX:566,anchorY:1369,openingRight:873,openingTop:655};
   // ART-A45 V1.1 layers share the 1000 × 1570 reference canvas.
   // Match the existing slab width in world space, with the front column on the paving.
-  const gateArt={width:1000,height:1570,axisX:499,frontFootY:1521,scale:716*gate.scale/578,travel:740};
+  const gateArt={width:1000,height:1570,axisX:499,frontFootY:1521,rearTopY:730,rearFootY:1461,
+    scale:716*gate.scale/578,travel:740};
   const end=6520;
   const goal=6370;
   const gasNote={x:2520,y:420};
@@ -183,7 +184,7 @@
       .every(img=>img?.naturalWidth>0);
   }
   function drawLayeredGate(ctx,art,state,cam,width){
-    const {scale,axisX,frontFootY,travel}=gateArt;
+    const {scale,axisX,frontFootY,rearTopY,rearFootY,travel}=gateArt;
     const x=gate.x-axisX*scale,y=gate.y-frontFootY*scale,w=gateArt.width*scale,h=gateArt.height*scale;
     if(x>cam+width||x+w<cam)return;
     const offset=Math.round(state.gateTravel*travel/729);
@@ -201,7 +202,11 @@
       panel.globalCompositeOperation='source-over';
       lastOffset=offset;lastMask=art.gateMaskV11;lastPanel=art.gatePanelV11;
     }
-    ctx.drawImage(art.gateRearV11,x,y,w,h);
+    // The temple uses a flat paving surface. Keep the rear column attached
+    // under the lintel and extend its foot to the same paving as the front.
+    const rearFit=(frontFootY-rearTopY)/(rearFootY-rearTopY);
+    const rearY=y+rearTopY*scale*(1-rearFit);
+    ctx.drawImage(art.gateRearV11,x,rearY,w,h*rearFit);
     ctx.drawImage(maskedPanel,x,y,w,h);
     ctx.drawImage(art.gateLintelV11,x,y,w,h);
   }
