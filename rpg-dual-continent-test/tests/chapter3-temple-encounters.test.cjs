@@ -1,16 +1,17 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
-  create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,
+  create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,escapeJump,returnWestSwarm,
   attach,stepGuard,infect,stepParasite,cure,parasiteRules,visitShrine
 } = require('../chapter3-temple-encounters.js');
 const surface = require('../chapter3-temple-surface.js');
 
 test('the first chase gains and loses distance and stops at Pompom’s boundary', () => {
   const [swarm] = create().swarms;
-  const player = {x:swarm.x-153,y:470};
+  const player = {x:swarm.x-153,y:470,vx:-3.8};
   let lastGap=swarm.x-player.x, gaining=false, fallingBack=false, reached;
-  for(let frame=0;frame<240&&!reached;frame++){
+  assert.ok(swarm.left>1343);
+  for(let frame=0;frame<900&&!reached;frame++){
     player.x=Math.max(248,player.x-3.8);
     reached=stepSwarm(swarm,player,true);
     const gap=swarm.x-player.x;
@@ -25,6 +26,21 @@ test('the first chase gains and loses distance and stops at Pompom’s boundary'
   assert.equal(reached,'pompom');
   assert.equal(protectedBy(swarm.x-swarmHalfWidth),'pompom');
   assert.equal(protectedBy(swarm.x-swarmHalfWidth+1),undefined);
+  while(returnWestSwarm(swarm))assert.ok(swarm.face>0);
+  assert.equal(swarm.x,swarm.left);
+});
+
+test('holding left during the lesson provides enough jump range to cross the open well', () => {
+  const lip=1343, hero={x:lip+14,y:470,ground:true};
+  assert.equal(escapeJump(hero,lip,false),false);
+  assert.equal(escapeJump(hero,lip,true),true);
+  let vy=-11.4;
+  do{
+    vy+=.55;
+    hero.y+=vy;
+    hero.x-=3.8;
+  }while(hero.y<470);
+  assert.ok(hero.x<1227);
 });
 
 test('Eric’s boundary stops the eastern swarm and a blocked swarm patrols to the far end', () => {
@@ -100,7 +116,7 @@ test('either shrine can clear repeat infections without a prior visit to the oth
 test('the pressure control crushes a swarm only when the descending stone reaches it', () => {
   const state=surface.createScarabMechanisms();
   const [swarm]=create().swarms;
-  swarm.x=850;
+  swarm.x=(surface.crusher.left+surface.crusher.right)/2;
   const {x,y}=surface.scarabControls[0];
   const top=y-surface.scarabButtonHeight;
   assert.equal(surface.scarabButtonContact(state,{x,y:top+1,vy:-1},top-1),null);
@@ -113,6 +129,28 @@ test('the pressure control crushes a swarm only when the descending stone reache
   for(let i=0;i<50;i++)surface.stepScarabMechanisms(state,outside,swarmHalfWidth);
   assert.equal(outside.defeated,undefined);
   assert.equal(state.press.bottom,surface.crusher.rest);
+});
+
+test('short and wide A44 platforms have identical thickness and unscaled end caps', () => {
+  const image={naturalWidth:2172,naturalHeight:440};
+  const scale=surface.scarabDeckScale;
+  for(const width of [64,125,459]){
+    const calls=[];
+    surface.drawScarabDeck({drawImage:(...args)=>calls.push(args)}, {liftPlatform:image}, 100, 310, width);
+    let edge=100;
+    for(const [img,sx,sy,sw,sh,dx,dy,dw,dh] of calls){
+      assert.equal(img,image);
+      assert.ok(Math.abs(dx-edge)<1e-6);
+      assert.equal(dy,310);
+      assert.equal(dh,38);
+      assert.equal(sh*scale,dh);
+      assert.equal(sw*scale,dw);
+      edge=dx+dw;
+    }
+    assert.equal(calls[0][1],0);
+    assert.equal(calls.at(-1)[1]+calls.at(-1)[3],2172);
+    assert.ok(Math.abs(edge-100-width)<1e-6);
+  }
 });
 
 test('the two hammer-operated walls confine live scarabs while the raised route stays open', () => {

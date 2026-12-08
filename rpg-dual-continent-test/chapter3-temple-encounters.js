@@ -10,9 +10,13 @@
     {id:'hammer',x:2150,y:470,left:1995,right:2250,fire:[2230,2270]}
   ];
   const swarmStarts=[
-    {id:'west',x:1065,face:-1,left:shrines[0].x+shrineRadius+swarmHalfWidth,right:1155,sanctuary:'pompom'},
+    {id:'west',x:3172,face:-1,left:1585,right:3172,sanctuary:'pompom'},
     {id:'east',x:5410,face:1,left:5030,right:shrines[1].x-shrineRadius-swarmHalfWidth,sanctuary:'eric'}
   ];
+  const westEscapeStop=shrines[0].x+shrineRadius+swarmHalfWidth;
+  function escapeJump(hero,wellLip,holdingLeft){
+    return holdingLeft&&hero.ground&&hero.x>=wellLip+9&&hero.x<=wellLip+17;
+  }
 
   function create(saved,parasite){
     return {
@@ -36,18 +40,20 @@
   function protectedBy(x){
     return shrines.find(shrine=>Math.abs(shrine.x-x)<=shrineRadius)?.id;
   }
-  function stepSwarm(s,p,lesson=false,bounds=s){
-    const {left,right}=bounds;
+  function stepSwarm(s,p,lesson=false,bounds={},allowPursuit=true){
+    const {left=lesson?westEscapeStop:s.left,right=s.right}=bounds;
     s.moving=false;
     if(s.boundaryHold>0){s.boundaryHold--;return null;}
     const protectedId=protectedBy(p.x);
-    const pursue=!s.patrolOnly&&(lesson||(Math.abs(p.y-s.y)<90&&Math.abs(p.x-s.x)<205));
+    const pursue=allowPursuit&&!s.patrolOnly&&(lesson||(Math.abs(p.y-s.y)<90&&Math.abs(p.x-s.x)<205));
     if(pursue){
       const delta=p.x-s.x;
       if(Math.abs(delta)>12)s.face=Math.sign(delta);
       const age=++s.pursuitAge;
-      const speed=4.45+1.08*Math.sin(age*.109)+.33*Math.sin(age*.241);
-      const target=protectedId===s.sanctuary?(s.id==='west'?s.left:s.right):p.x;
+      const wave=.76*Math.sin(age*.109)+.27*Math.sin(age*.241);
+      const gap=Math.abs(delta);
+      const speed=lesson&&p.vx<0?3.8+wave+Math.max(-.95,Math.min(.95,(gap-117)*.022)):4.65+wave;
+      const target=protectedId===s.sanctuary?(s.id==='west'?left:s.right):p.x;
       const before=s.x;
       s.x=Math.max(left,Math.min(right,approach(s.x,target,speed)));
       s.moving=s.x!==before;
@@ -67,6 +73,15 @@
       s.patrolOnly=false;
     }
     return null;
+  }
+  function returnWestSwarm(s){
+    s.moving=s.x<s.left;
+    if(!s.moving)return false;
+    s.x=approach(s.x,s.left,3.1);
+    s.face=1;
+    s.boundaryHold=0;
+    s.patrolOnly=true;
+    return true;
   }
   function repelSwarm(s,face,x,bounds=s){
     s.x=Math.max(bounds.left,Math.min(bounds.right,x));
@@ -141,7 +156,8 @@
     }
     return null;
   }
-  const api={create,near,shrines,swarmHalfWidth,protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,stepGuard,parasiteRules,visitShrine};
+  const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,returnWestSwarm,
+    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,stepGuard,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;
 })(globalThis);

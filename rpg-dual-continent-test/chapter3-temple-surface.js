@@ -277,16 +277,38 @@
     ctx.drawImage(frame,x,y,w,h,gx+x*s,gy+y*s,w*s,h*s);
   }
   const scarabLedges=[
-    {x:447,y:407,w:64},{x:535,y:352,w:80},{x:645,y:295,w:125},
+    {x:1557,y:407,w:64},{x:1645,y:352,w:80},{x:1755,y:295,w:125},
     {x:5053,y:405,w:89},{x:5168,y:367,w:98},{x:5308,y:329,w:108},
     {x:5458,y:367,w:97},{x:5584,y:405,w:92}
   ];
   const scarabControls=[
-    {id:'press',x:711,y:295},{id:'left',x:5090,y:405},{id:'right',x:5644,y:405}
+    {id:'press',x:1821,y:295},{id:'left',x:5090,y:405},{id:'right',x:5644,y:405}
   ];
   const scarabWalls=[{id:'left',x:5146},{id:'right',x:5575}];
-  const crusher={left:653,right:1112,rest:364,down:483,height:38};
+  const crusher={left:1763,right:2222,rest:364,down:483,height:38};
   const wallHalf=13, wallHeight=110, scarabButtonHeight=20;
+  const scarabDeckScale=crusher.height/440;
+  function drawScarabDeck(ctx,art,x,top,width){
+    const image=art.liftPlatform;
+    if(!image?.naturalWidth)return;
+    // Keep the A44 caps, ornament, thickness and perspective at one scale.
+    const scale=scarabDeckScale, cap=170, centerpiece=360;
+    const center=x+(width-centerpiece*scale)/2;
+    const tileWidth=212;
+    function slice(source,sourceWidth,left){
+      ctx.drawImage(image,source,0,sourceWidth,440,left,top,sourceWidth*scale,440*scale);
+    }
+    function fill(from,to,source){
+      for(let left=from;left<to-1e-5;left+=tileWidth*scale){
+        slice(source,Math.min(tileWidth,(to-left)/scale),left);
+      }
+    }
+    slice(0,cap,x);
+    fill(x+cap*scale,center,442);
+    slice((2172-centerpiece)/2,centerpiece,center);
+    fill(center+centerpiece*scale,x+width-cap*scale,1430);
+    slice(2172-cap,cap,x+width-cap*scale);
+  }
   const createScarabMechanisms=()=>({
     press:{bottom:crusher.rest,direction:0},left:{height:0,target:0},right:{height:0,target:0},
     standingOn:null,impact:null
@@ -361,7 +383,7 @@
     return x;
   }
   const api={files,readiness,lift,gate,end,goal,gasNote,bossNote,ledges,controls,locations,ground,drawFloor,create,step,strike,strikeFoot,buttonY,buttonContact,crossGate,draw,drawGateForeground,
-    scarabLedges,scarabControls,scarabWalls,crusher,wallHalf,scarabButtonHeight,createScarabMechanisms,
+    scarabLedges,scarabControls,scarabWalls,crusher,wallHalf,scarabButtonHeight,scarabDeckScale,drawScarabDeck,createScarabMechanisms,
     scarabStrike,scarabButtonContact,stepScarabMechanisms,scarabWallBounds,crossScarabWalls};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;

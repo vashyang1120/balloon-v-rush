@@ -18,7 +18,7 @@ const hallArt=window.c35HallArt;
 const surface=window.c35Surface;
 const encounters=window.c35Encounters;
 let dungeonEncounter, guardBlast;
-let rescueEffect, scarabLesson, parasitePainFrames=0;
+let rescueEffect, scarabLesson, parasitePainFrames=0, parasiteInspectFrames=0;
 let surfaceState, scarabMechanisms, surfaceHammerQueued, scarabWarningPointer;
 let noteDrag;
 const zoomedNoteScroll=target=>target.closest('#rpg-overlay.advn-reading .advn-zoomed .advn-scroll');
@@ -464,8 +464,28 @@ window.c35TempleMediaReady=Promise.all([
   ...Object.entries(officialArt).map(([key,file])=>loadTempleArt(key,file)),
   ...['scarabCrawl','scarabCrowd','parasiteStart','parasitePain','parasitePortrait'].map(key=>loadTempleArt(key,encounterArt[key])),
   loadImageRecord(getAssetRecord({path:RPG_ASSETS.balloonv_panic,type:'image',label:'小V慌張立繪'})),
+  prepareTempleUmbrella(),
   ...Object.keys(templeSfx).map(sfxLoad)
 ]).then(prepareMerchantBalloonPortrait);
+function prepareTempleUmbrella(){
+  const loader=AdventureAssetLoader;
+  return Promise.all(c2UmbArtEntries().map(async entry=>{
+    const key=entry.label.slice('umbrella:'.length);
+    if(c2UmbArtReady(key))return;
+    // Direct 3-5 entry can restore the profile after the normal preload has run.
+    // Prefer the shared first-continent assets beside this fixed-SHA page.
+    const pinned=path=>new URL('../'+path,location.href).href;
+    const candidates=loader.candidates(entry.path,[],pinned,GAME_VERSION);
+    try{
+      const {value}=await loader.load(candidates,{priority:loader.Priority.SCENE},blob=>loader.imageFromBlob(blob));
+      entry.apply(value);
+    }catch{
+      const record=getAssetRecord(entry);
+      if(record.status==='failed')resetFailedAsset(record);
+      await loadImageRecord(record);
+    }
+  }));
+}
 let surfacePreparation;
 function prepareSurfaceArt(){
   surfacePreparation??=Promise.all(Object.entries({...surface.readiness,...encounterArt}).map(([key,file])=>
@@ -688,8 +708,10 @@ function gearSource(art){
   return ASSETS[art]||controls.iconSource(art);
 }
 function selectGear(id){
+  if(id==='umbrella'&&!c2EquipTool('umbrella',true))return;
   if(id!=='hammer')surfaceHammerQueued=false;
-  if(id==='umbrella')preloadAssetGroup('c2umbrella');
+  if(id==='umbrella'){swordVisual=0;hammerVisual=0;}
+  else activeSlot=id==='sword'||id==='hammer'?id:'none';
   gear=id;
   chargePractice=Boolean(tutorialTank&&id==='tank'+tutorialTank);
   gas=currentGear()[4]||'';
@@ -833,7 +855,7 @@ function finishScarabLesson(){
     rpgLine('happy','原來牠們會害怕神獸!!')
   ],[],'scarab-sanctuary',()=>{
     scarabLesson=null;
-    templeState().scarabEscapeB2Seen=true;
+    templeState().scarabEscapeB3Seen=true;
     persistTemple();
     play();
   });
@@ -875,26 +897,32 @@ function resumeScarabWarning(code){
   if(gameState==='playing')keys[code]=true;
 }
 function infectFromScarab(){
-  if(!encounters.infect(dungeonEncounter))return;
+  if(!encounters.infect(dungeonEncounter))return false;
   const save=templeState();
   save.parasite=dungeonEncounter.parasite;
-  const first=!save.scarabInfectionSeen;
+  parasiteInspectFrames=27;
+  persistTemple();
+  return true;
+}
+function showScarabInfectionDetails(){
+  const save=templeState();
+  if(save.scarabInfectionSeen)return false;
   save.scarabInfectionSeen=true;
   persistTemple();
-  if(first){
-    p.vx=0;p.run=false;
-    dialog('小V',[
-      rpgLine('scarab_startled','糟糕！聖甲蟲鑽進我的身體裡了！'),
-      rpgLine('thinking','不知道神獸能不能救救我～')
-    ],[],'scarab-infection');
-  }
+  p.vx=0;p.run=false;
+  dialog('小V',[
+    rpgLine('scarab_startled','糟糕！聖甲蟲鑽進我的身體裡了！'),
+    rpgLine('thinking','不知道神獸能不能救救我～')
+  ],[],'scarab-infection');
+  return mode!=='play';
 }
 function updateSurfaceSwarms(){
   for(const swarm of dungeonEncounter.swarms){
     if(swarm.defeated)continue;
     const west=swarm.id==='west';
     if(west&&scarabLesson==='pending'){
-      if(p.x>swarm.x-155&&p.x<swarm.right&&p.y>=floor-88){
+      const approach=surfaceState.liftActivated?3010:3118;
+      if(p.x>=approach&&p.x<=surface.lift.x&&p.y>=floor-88){
         beginScarabLesson();
         return true;
       }
@@ -909,9 +937,10 @@ function updateSurfaceSwarms(){
       continue;
     }
     const lesson=west&&scarabLesson==='chase';
-    const bounds=west||scarabLesson?swarm:surface.scarabWallBounds(
+    if(west&&!scarabLesson&&encounters.returnWestSwarm(swarm))continue;
+    const bounds=west||scarabLesson?{}:surface.scarabWallBounds(
       scarabMechanisms,swarm.x,swarm.left,swarm.right,encounters.swarmHalfWidth);
-    const sanctuary=encounters.stepSwarm(swarm,p,lesson,bounds);
+    const sanctuary=encounters.stepSwarm(swarm,p,lesson,bounds,!dungeonEncounter.parasite||lesson);
     if(lesson&&sanctuary==='pompom'){
       scarabLesson='at-sanctuary';
       swarm.moving=false;
@@ -932,7 +961,7 @@ function updateSurfaceSwarms(){
           if(!swarm.blockTouch){
             const box=c2BlockBox();
             const out=box.front+box.dir*(width/2-4);
-            encounters.repelSwarm(swarm,box.dir,box.dir>0?Math.max(swarm.x,out):Math.min(swarm.x,out),bounds);
+            encounters.repelSwarm(swarm,box.dir,box.dir>0?Math.max(swarm.x,out):Math.min(swarm.x,out),west?swarm:bounds);
             c2BlockFxStart(swarm,box);
             sfxPlay('c2UmbrellaBlock');
             c2UmbConsume('block');
@@ -943,9 +972,9 @@ function updateSurfaceSwarms(){
       }else swarm.blockTouch=false;
       return overlapsBody;
     });
-    if(contact){
-      infectFromScarab();
-      if(mode!=='play')return true;
+    if(contact&&infectFromScarab()){
+      swarm.face=Math.sign(swarm.x-p.x)||-p.face;
+      swarm.patrolOnly=true;
     }
   }
   return false;
@@ -1712,7 +1741,9 @@ function update(){
   }
   if(pressed.inflate&&keys.inflate&&scene==='under'){beginInflate();if(inflating){pressed={};return}}
   if(pressed.float&&!attached)startFlight();
-  const blocking=umbrellaBlocking(), staggered=parasitePainFrames>0;
+  const checking=parasiteInspectFrames>0&&!!dungeonEncounter.parasite;
+  if(checking&&--parasiteInspectFrames===0&&showScarabInfectionDetails())return;
+  const blocking=umbrellaBlocking(), staggered=parasitePainFrames>0||checking;
   p.vx=blocking||staggered?0:horizontalInput()*3.8;
   if(currentGear()[0]==='umbrella'&&p.ground&&p.vx)c2Umb.runStep++;
   else c2Umb.runStep=0;
@@ -1720,7 +1751,8 @@ function update(){
   p.run=!!p.vx;
   if(p.vx)p.face=Math.sign(p.vx);
   const oldY=p.y, oldX=p.x;
-  if(!blocking&&!staggered&&(pressed.Space||pressed.ArrowUp)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
+  const escapeLeap=scene==='hall'&&scarabLesson==='chase'&&encounters.escapeJump(p,HALL_EXIT,p.vx<0);
+  if(!blocking&&!staggered&&(pressed.Space||pressed.ArrowUp||escapeLeap)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
   wear=attached&&keys.float&&airLeft>0;
   if(attached&&!wear)releaseFlight();
   if(wear){
@@ -1775,6 +1807,13 @@ function update(){
   }
   if(scene==='hall'){
     const atWell=p.x>=HALL_TRAP-10&&p.x<=HALL_EXIT;
+    if(scarabLesson==='chase'&&atWell&&p.y>floor+1&&p.vy>0){
+      p.x=HALL_EXIT+14;p.y=floor;p.vy=0;p.ground=true;
+      const swarm=dungeonEncounter.swarms[0];
+      swarm.x=Math.max(swarm.x,p.x+105);
+      pressed={};
+      return;
+    }
     if(!templeState().wellOpened&&atWell&&oldY<=floor+1&&p.y>floor+1&&p.vy>0){
       templeState().wellOpened=true;
       persistTemple();
@@ -2414,11 +2453,9 @@ function drawSurfaceSwarms(){
 }
 function drawScarabLedges(){
   if(scarabLesson)return;
-  const platform=img.sandstone_platform;
   for(const {x,y,w} of surface.scarabLedges){
     if(x+w<cam||x>cam+W)continue;
-    if(assetReady(platform))g.drawImage(platform,x,y,w,w*platform.naturalHeight/platform.naturalWidth);
-    else stone(x,y,w,21,true);
+    surface.drawScarabDeck(g,img,x,y-145*surface.scarabDeckScale,w);
   }
   for(const control of surface.scarabControls){
     if(control.x+56<cam||control.x-56>cam+W)continue;
@@ -2437,26 +2474,19 @@ function drawScarabLedges(){
 function drawScarabStone(){
   if(scarabLesson)return;
   const {crusher,scarabWalls,wallHalf}=surface;
-  const slab=img.sandstone_platform;
   if(crusher.right>=cam&&crusher.left<=cam+W){
     const {bottom}=scarabMechanisms.press;
-    const top=bottom-crusher.height;
-    const width=crusher.right-crusher.left;
-    if(assetReady(slab)){
-      const segment=width/4;
-      for(let i=0;i<4;i++)g.drawImage(slab,crusher.left+i*segment,top,segment,crusher.height);
-    }else stone(crusher.left,top,width,crusher.height,true);
+    surface.drawScarabDeck(g,img,crusher.left,bottom-crusher.height,crusher.right-crusher.left);
   }
   const wallArt=img.gatePanelV11;
   for(const {x,id} of scarabWalls){
     const height=scarabMechanisms[id].height;
-    if(!height||x+wallHalf<cam||x-wallHalf>cam+W)continue;
+    if(!height||!assetReady(wallArt)||x+wallHalf<cam||x-wallHalf>cam+W)continue;
     const left=x-wallHalf, feet=floor+12;
     g.save();
     g.beginPath();g.rect(left,feet-height,wallHalf*2,height);g.clip();
-    if(assetReady(wallArt)){
-      g.drawImage(wallArt,218,760,170,700,left,feet-height,wallHalf*2,110);
-    }else stone(left,feet-height,wallHalf*2,height,true);
+    const sourceHeight=110*170/(wallHalf*2);
+    g.drawImage(wallArt,218,760,170,sourceHeight,left,feet-height,wallHalf*2,110);
     g.restore();
   }
 }
@@ -2500,9 +2530,10 @@ function drawAnchoredArt(key,x,y,anchorX,anchorY,scale,face=1){
   return true;
 }
 function drawParasitePose(){
-  const startled=mode==='scarab-intro'||mode==='scarab-infection'||scarabLesson==='guide';
-  if(!startled&&!parasitePainFrames)return false;
-  return drawAnchoredArt(startled?'parasiteStart':'parasitePain',p.x,p.y+standingSoleOffset(),
+  const inspecting=parasiteInspectFrames>0&&!!dungeonEncounter.parasite;
+  const startled=mode==='scarab-intro'||scarabLesson==='guide';
+  if(!inspecting&&!startled&&!parasitePainFrames)return false;
+  return drawAnchoredArt(inspecting||startled?'parasiteStart':'parasitePain',p.x,p.y+standingSoleOffset(),
     128,310,player.w*HERO_DRAW_SCALE/300,p.face);
 }
 // A51's source-scale landmarks. Each leg has its own travel time.
@@ -2751,6 +2782,10 @@ if(qaDebug){
 }}
 if(scene==='under')drawWallMarkers();
 drawShrines();
+if(scene==='hall'){
+  drawTempleDog(p,p.ground);
+  drawSurfaceSwarms();
+}
 if(attached){
   drawBalloonBundle(p.x,p.y,p.face,flightGas,flightCount);
   txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,p.y-12,14,'#fff');
@@ -2777,12 +2812,8 @@ if(accidentShot){
 if(!parasiteRunDrawn)drawParasiteOverlay();
 drawShrineRescue();
 drawScarabGuide();
-const fleeing=scene==='hall'&&(scarabLesson==='chase'||scarabLesson==='guide');
-drawTempleDog(fleeing?{...p,x:Math.max(40,p.x+p.face*84)}:p,p.ground);
-if(scene==='hall'){
-  drawSurfaceSwarms();
-  drawScarabStone();
-}
+if(scene==='hall')drawScarabStone();
+else drawTempleDog(p,p.ground);
 g.filter='none';
 if(scene==='hall')hallArt.foreground(g,img);
 drawAccidentEffects();
@@ -2856,12 +2887,13 @@ function begin(fresh=false){
   collectedCoins.clear();
   const saved=templeState();
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardBlast=null;
-  rescueEffect=null;parasitePainFrames=0;
-  scarabLesson=saved.scarabEscapeB2Seen?null:'pending';
+  rescueEffect=null;parasitePainFrames=0;parasiteInspectFrames=0;
+  scarabLesson=saved.scarabEscapeB3Seen?null:'pending';
   scarabMechanisms=surface.createScarabMechanisms();
   c2BlockFx.stop=0;c2BlockFx.t=0;
   initEquippedUmbrella();
-  if(equippedUmbrella.id)preloadAssetGroup('c2umbrella');
+  c2Umb.runStep=0;
+  player.c2Block=false;
   if(dungeonEncounter.parasite)saved.parasite=dungeonEncounter.parasite;
   prepareSurfaceArt();
   if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
