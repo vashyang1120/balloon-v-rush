@@ -1,18 +1,22 @@
-// Revision 9 dungeon encounter rules. Durations use the temple's 60 Hz simulation.
+// Temple surface swarms and dungeon guards. Durations use the 60 Hz simulation.
 (function(root){
   'use strict';
   const parasiteRules=Object.freeze({tick:240,duration:1440});
-  const swarmRules=Object.freeze({detect:125,warning:42,attack:28,cooldown:145,reach:78});
+  const shrines=Object.freeze([{id:'pompom',x:248},{id:'eric',x:5900}]);
+  const shrineRadius=195, swarmHalfWidth=57;
   const guardRules=Object.freeze({detect:130,warning:42,attack:18,stuck:156,recover:34,reach:73});
   const guardians=[
     {id:'sword',x:437,y:470,left:313,right:540,fire:[546,600]},
     {id:'hammer',x:2150,y:470,left:1995,right:2250,fire:[2230,2270]}
   ];
-  const swarmStarts=[{x:628,y:470},{x:1410,y:470}];
+  const swarmStarts=[
+    {id:'west',x:890,face:-1,left:shrines[0].x+shrineRadius+swarmHalfWidth,right:1115,sanctuary:'pompom'},
+    {id:'east',x:5410,face:1,left:5030,right:shrines[1].x-shrineRadius-swarmHalfWidth,sanctuary:'eric'}
+  ];
 
   function create(saved,parasite){
     return {
-      swarms:swarmStarts.map(home=>({...home,home:home.x,phase:'idle',leftFrames:0,face:1,struck:false})),
+      swarms:swarmStarts.map(home=>({...home,y:470,patrolOnly:false,pursuitAge:0,boundaryHold:0,moving:false})),
       guards:guardians.map(home=>({...home,phase:'idle',leftFrames:0,face:1,gas:saved?.[home.id]?.gas||null,
         defeated:saved?.[home.id]?.defeated===true,struck:false})),
       parasite:parasite?{elapsed:Math.max(0,Math.min(parasiteRules.duration-1,Number(parasite.elapsed)||0))}:null
@@ -29,28 +33,45 @@
     const dx=(p.x-actor.x)*actor.face;
     return dx>=-21&&dx<=distance&&Math.abs(actor.y-p.y)<=49;
   }
-  function stepSwarm(s,p){
-    switch(s.phase){
-      case 'idle':
-        if(near(p,s.x,s.y,swarmRules.detect)){s.face=p.x<s.x?-1:1;setPhase(s,'warning',swarmRules.warning);}
-        break;
-      case 'warning':
-        if(--s.leftFrames<=0)setPhase(s,'attack',swarmRules.attack);
-        break;
-      case 'attack':
-        s.x+=s.face*3.7;
-        if(--s.leftFrames<=0)setPhase(s,'cooldown',swarmRules.cooldown);
-        else if(!s.struck&&hitAhead(s,p,swarmRules.reach)){
-          s.struck=true;
-          return true;
-        }
-        break;
-      case 'cooldown':
-        s.x=approach(s.x,s.home,1.5);
-        if(--s.leftFrames<=0)setPhase(s,'idle',0);
-        break;
+  function protectedBy(x){
+    return shrines.find(shrine=>Math.abs(shrine.x-x)<=shrineRadius)?.id;
+  }
+  function stepSwarm(s,p,lesson=false){
+    s.moving=false;
+    if(s.boundaryHold>0){s.boundaryHold--;return null;}
+    const protectedId=protectedBy(p.x);
+    const pursue=!s.patrolOnly&&(lesson||(Math.abs(p.y-s.y)<90&&Math.abs(p.x-s.x)<205));
+    if(pursue){
+      const delta=p.x-s.x;
+      if(Math.abs(delta)>12)s.face=Math.sign(delta);
+      const age=++s.pursuitAge;
+      const speed=4.45+1.08*Math.sin(age*.109)+.33*Math.sin(age*.241);
+      const target=protectedId===s.sanctuary?(s.id==='west'?s.left:s.right):p.x;
+      const before=s.x;
+      s.x=Math.max(s.left,Math.min(s.right,approach(s.x,target,speed)));
+      s.moving=s.x!==before;
+      if(protectedId===s.sanctuary&&s.x===target){
+        s.boundaryHold=32;
+        s.patrolOnly=true;
+        s.face=s.id==='west'?1:-1;
+        return protectedId;
+      }
+      return null;
     }
-    return false;
+    s.pursuitAge=0;
+    s.moving=true;
+    s.x=Math.max(s.left,Math.min(s.right,s.x+s.face*2.6));
+    if(s.x===s.left||s.x===s.right){
+      s.face=s.x===s.left?1:-1;
+      s.patrolOnly=false;
+    }
+    return null;
+  }
+  function repelSwarm(s,face,x){
+    s.x=Math.max(s.left,Math.min(s.right,x));
+    s.face=face;
+    s.patrolOnly=true;
+    s.boundaryHold=0;
   }
   function infect(state){
     if(state.parasite)return false;
@@ -66,21 +87,12 @@
   function cure(state){
     if(!state.parasite)return false;
     state.parasite=null;
-    for(const swarm of state.swarms){
-      swarm.x=swarm.home;
-      setPhase(swarm,'cooldown',swarmRules.cooldown);
-    }
     return true;
   }
   function visitShrine(progress,id){
     progress.visits??={};
     if(progress.visits[id])return false;
     progress.visits[id]=true;
-    return true;
-  }
-  function activateAltar(progress){
-    if(progress.mark||!progress.visits?.pompom||!progress.visits?.eric)return false;
-    progress.mark=true;
     return true;
   }
   function attach(guard,p,type){
@@ -128,7 +140,7 @@
     }
     return null;
   }
-  const api={create,near,stepSwarm,infect,stepParasite,cure,attach,stepGuard,parasiteRules,visitShrine,activateAltar};
+  const api={create,near,shrines,swarmHalfWidth,protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,stepGuard,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;
 })(globalThis);

@@ -1,18 +1,46 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {create,stepSwarm,attach,stepGuard,infect,stepParasite,cure,parasiteRules} = require('../chapter3-temple-encounters.js');
-const {visitShrine,activateAltar} = require('../chapter3-temple-encounters.js');
+const {
+  create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,
+  attach,stepGuard,infect,stepParasite,cure,parasiteRules,visitShrine
+} = require('../chapter3-temple-encounters.js');
 
-test('the swarm warns first and contacts the player only once per attack', () => {
-  const swarm = create().swarms[0];
-  const player = {x:swarm.x+41,y:swarm.y};
-  assert.equal(stepSwarm(swarm,player),false);
-  assert.equal(swarm.phase,'warning');
-  let hits=0;
-  for(let frame=0;frame<85;frame++){
-    if(stepSwarm(swarm,player))hits++;
+test('the first chase gains and loses distance and stops at Pompom’s boundary', () => {
+  const [swarm] = create().swarms;
+  const player = {x:737,y:470};
+  let lastGap=swarm.x-player.x, gaining=false, fallingBack=false, reached;
+  for(let frame=0;frame<240&&!reached;frame++){
+    player.x=Math.max(248,player.x-3.8);
+    reached=stepSwarm(swarm,player,true);
+    const gap=swarm.x-player.x;
+    if(!protectedBy(player.x)){
+      assert.ok(gap>swarmHalfWidth+24);
+      gaining ||= gap<lastGap;
+      fallingBack ||= gap>lastGap;
+    }
+    lastGap=gap;
   }
-  assert.equal(hits,1);
+  assert.ok(gaining&&fallingBack);
+  assert.equal(reached,'pompom');
+  assert.equal(protectedBy(swarm.x-swarmHalfWidth),'pompom');
+  assert.equal(protectedBy(swarm.x-swarmHalfWidth+1),undefined);
+});
+
+test('Eric’s boundary stops the eastern swarm and a blocked swarm patrols to the far end', () => {
+  const [,swarm] = create().swarms;
+  const player={x:5707,y:470};
+  swarm.x=5560;
+  let reached;
+  for(let frame=0;frame<80&&!reached;frame++)reached=stepSwarm(swarm,player);
+  assert.equal(reached,'eric');
+  assert.equal(protectedBy(swarm.x+swarmHalfWidth-1),undefined);
+  repelSwarm(swarm,-1,swarm.x-10);
+  assert.equal(swarm.boundaryHold,0);
+  for(let frame=0;frame<300&&swarm.face===-1;frame++)stepSwarm(swarm,{x:5460,y:470});
+  assert.equal(swarm.x,swarm.left);
+  assert.equal(swarm.face,1);
+  stepSwarm(swarm,player);
+  assert.ok(swarm.x>swarm.left);
 });
 
 test('parasites inflict periodic damage, end lethally, and can be cleared before expiration', () => {
@@ -53,17 +81,17 @@ for (const [i,type] of ['H','U'].entries()) {
   });
 }
 
-test('either visit order opens the altar and the saved mark cannot be awarded twice', () => {
-  for(const [first,second] of [['pompom','eric'],['eric','pompom']]){
+test('either shrine can clear repeat infections without a prior visit to the other shrine', () => {
+  for(const id of ['pompom','eric']){
+    const state=create();
     const progress={};
-    assert.equal(activateAltar(progress),false);
-    assert.equal(visitShrine(progress,first),true);
-    assert.equal(visitShrine(progress,first),false);
-    assert.equal(activateAltar(progress),false);
-    assert.equal(visitShrine(progress,second),true);
-    assert.equal(activateAltar(progress),true);
-    const restored=JSON.parse(JSON.stringify(progress));
-    assert.equal(restored.mark,true);
-    assert.equal(activateAltar(restored),false);
+    assert.equal(visitShrine(progress,id),true);
+    for(let repeat=0;repeat<2;repeat++){
+      assert.equal(infect(state),true);
+      assert.equal(visitShrine(progress,id),false);
+      assert.equal(cure(state),true);
+      assert.equal(stepParasite(state),null);
+    }
+    assert.deepEqual(Object.keys(progress.visits),[id]);
   }
 });

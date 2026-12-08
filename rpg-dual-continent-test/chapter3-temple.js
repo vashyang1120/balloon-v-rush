@@ -18,7 +18,7 @@ const hallArt=window.c35HallArt;
 const surface=window.c35Surface;
 const encounters=window.c35Encounters;
 let dungeonEncounter, guardBlast;
-let rescueEffect, altarEffect, rescueProtection=0;
+let rescueEffect, scarabLesson, parasitePainFrames=0;
 let surfaceState, surfaceHammerQueued;
 let noteDrag;
 const zoomedNoteScroll=target=>target.closest('#rpg-overlay.advn-reading .advn-zoomed .advn-scroll');
@@ -66,6 +66,7 @@ const templeSfx={
   c35TrapBreak:{path:'chapter3/temple/sfx_well_trap_break.mp3',vol:.82},
   c35HayLanding:{path:'chapter3/temple/sfx_hay_landing.mp3',vol:.82},
   c35Torch:{path:'chapter3/temple/sfx_torch_fire_loop.mp3',vol:.32,loop:true},
+  c35ScarabWalk:{...SFX_DEFS.scorpionWalk,bufferOf:'scorpionWalk',vol:.37},
   c35FallScream:{path:'chapter3/temple/sfx_xiaov_falling_scream.mp3',vol:.8,maxVoices:1}
 };
 Object.assign(SFX_DEFS,templeSfx);
@@ -383,22 +384,19 @@ const encounterArt={
   scarabCrawl:'batch-b/ART-A46-V2-B-crawl-sheet.png',
   parasiteStart:'batch-b/ART-A51-V1-A-startled.png',
   parasitePain:'batch-b/ART-A51-V1-B-pain.png',
+  parasitePortrait:'batch-b/ART-A51-V1-D-rpg-startled.png',
   ...Object.fromEntries(Object.values(guardPoses).flat().map(pose=>[pose,'batch-b/ART-A47-V2.1-'+pose+'.png'])),
   ...Object.fromEntries(['shirt','vest','trousers'].flatMap(part=>[1,2,3].map(i=>
     [part+i,'batch-b/ART-A51-V1-C-'+part+'-0'+i+'.png']))),
-  ...Object.fromEntries(['altar-body','altar-rune-glow','energy-pillar','guardian-halo',
-    'pompom-mark-active','pompom-mark-inactive','eric-mark-active','eric-mark-inactive']
-    .map(name=>[name,'batch-c/ART-A52-V1-'+name+'.png'])),
+  guardianHalo:'batch-c/ART-A52-V1-guardian-halo.png',
   pompomManifest:'batch-c/ART-A53-V1-pompom-guardian-world.png',
-  ericReady:'batch-c/ART-A54-V1-01-eric-ready.png',
-  ericDash:'batch-c/ART-A54-V1-02-eric-dash.png',
-  ericFinish:'batch-c/ART-A54-V1-03-eric-finish.png',
-  ericTrail:'batch-c/ART-A54-V1-04-dash-energy.png'
+  ericReady:'batch-c/ART-A54-V1-01-eric-ready.png'
 };
 // These images are also assigned to DOM <img> elements after decoding.
 const templeDomArt=new Set([
   'mysteryBalloon','hydrogenBalloon','heliumBalloon',
-  'merchantPortrait','concernedPortrait','disguisedPortrait','hurtPortrait','gasNoteArt','transportArt','recoveryArt'
+  'merchantPortrait','concernedPortrait','disguisedPortrait','hurtPortrait','gasNoteArt','transportArt','recoveryArt',
+  'parasitePortrait'
 ]);
 function loadTempleArt(key,file,priority=AdventureAssetLoader.Priority.SCENE){
   const path='rpg-dual-continent-test/chapter3-temple-assets/'+file;
@@ -413,6 +411,7 @@ function loadTempleArt(key,file,priority=AdventureAssetLoader.Priority.SCENE){
     if(key==='concernedPortrait')rpgImgs.c35MerchantConcerned=value;
     if(key==='disguisedPortrait')rpgImgs.c35MerchantDisguised=value;
     if(key==='hurtPortrait')rpgImgs.balloonv_temple_hurt=value;
+    if(key==='parasitePortrait')rpgImgs.balloonv_scarab_startled=value;
     if(key==='hydrogenBalloon')img.ball_H=value;
     if(key==='heliumBalloon')img.ball_He=value;
   }).catch(error=>console.warn('[Temple] 圖片載入失敗',file,error.message));
@@ -462,12 +461,13 @@ async function loadTempleDogArt(key,path){
 window.c35TempleMediaReady=Promise.all([
   ...Object.entries(DOG_ART_ASSETS).map(([key,path])=>loadTempleDogArt(key,path)),
   ...Object.entries(officialArt).map(([key,file])=>loadTempleArt(key,file)),
+  ...['scarabCrawl','parasiteStart','parasitePain','parasitePortrait'].map(key=>loadTempleArt(key,encounterArt[key])),
   ...Object.keys(templeSfx).map(sfxLoad)
 ]).then(prepareMerchantBalloonPortrait);
 let surfacePreparation;
 function prepareSurfaceArt(){
   surfacePreparation??=Promise.all(Object.entries({...surface.readiness,...encounterArt}).map(([key,file])=>
-    loadTempleArt(key,file,AdventureAssetLoader.Priority.BACKGROUND)));
+    img[key]?.naturalWidth?img[key]:loadTempleArt(key,file,AdventureAssetLoader.Priority.BACKGROUND)));
   return surfacePreparation;
 }
 const surfaceHammerIcon=new Image();
@@ -481,9 +481,10 @@ const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
 const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.lift.x-HALL_EXIT},...surface.ledges];
 const START=1050, SHOP=1880, WELL_HAY_TOP=floor-25;
 const EXIT_SHAFT={left:5000,right:5410,ledgeY:245,goalX:5290};
-const shrineSites={
-  hall:[{id:'pompom',x:248},{id:'eric',x:5900},{id:'altar',x:6100}],
-  under:[{id:'pompom',x:223},{id:'eric',x:832},{id:'altar',x:4770}]
+const shrineSites=encounters.shrines;
+const shrineTalk={
+  pompom:['蓬蓬神像','哇!!這個神獸蓬蓬給人好安心的感覺哦!'],
+  eric:['Eric 神像','哇!!這個神獸Eric感覺衝勁十足耶!!']
 };
 let hallShrineFeedback;
 const exitSummary=document.createElement('h2');
@@ -659,7 +660,7 @@ function gaugeMarkup(k){
   const angle=-120+240*ratio;
   return '<span class="gasGauge"><svg class="gasDial" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#f2ead3" stroke="#72869a" stroke-width="2"/><path d="M6 18A9 9 0 1 1 22 18" fill="none" stroke="#48677e" stroke-width="2"/><path d="M6 18L5 13" stroke="#c65142" stroke-width="2"/><path d="M14 14V6" transform="rotate('+angle+' 14 14)" stroke="#253452" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="14" r="2" fill="#253452"/></svg><span>'+percent+'% · 約 '+estimate+' 顆</span></span>';
 }
-let gear='sword', selectedCount={}, flightCount=0, fireSeen, actionFlash=0, vendorConfronted=false, gearHold, actionKey;
+let gear='sword', selectedCount={}, flightCount=0, fireSeen, vendorConfronted=false, gearHold, actionKey;
 const EQUIPMENT=[
   ['sword','氣球劍','basicSword','砍'],['hammer','氣球槌','basicHammer','敲'],['umbrella','氣球雨傘','balloonUmbrella','撐'],
   ['tankH','氫氣瓶','tank_H','充氣','H'],['tankHe','氦氣瓶','tank_He','充氣','He'],
@@ -686,12 +687,13 @@ function gearSource(art){
 }
 function selectGear(id){
   if(id!=='hammer')surfaceHammerQueued=false;
+  if(id==='umbrella')preloadAssetGroup('c2umbrella');
   gear=id;
   chargePractice=Boolean(tutorialTank&&id==='tank'+tutorialTank);
   gas=currentGear()[4]||'';
   if(waitingForTank())controls.lessonEvent('cycle',id);
 }
-function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey}
+function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey}
 function nextGear(){
   if(!canSwitch()&&!waitingForTank())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
@@ -760,34 +762,22 @@ function contextualInteract(){
     (nearWeakGuard()||(Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply()));
 }
 function nearShrine(){
-  if(scene==='under'&&!landed)return null;
-  return shrineSites[scene]?.find(site=>encounters.near(p,site.x,floor,74));
+  if(scene!=='hall')return null;
+  return shrineSites.find(site=>encounters.near(p,site.x,floor,74));
 }
 function useShrine(site){
   const save=templeState();
-  const progress=save.shrines??={};
-  if(site.id==='altar'){
-    if(encounters.activateAltar(progress)){
-      altarEffect={scene,x:site.x,frames:72};
-      persistTemple();
-      sfxPlay('ringGet');
-      notify('祭壇已啟動，取得守護印記');
-    }else notify(progress.mark?'守護印記已點亮':'先與蓬蓬和 Eric 的神像互動');
-    return;
-  }
-  const first=encounters.visitShrine(progress,site.id);
-  if(scene==='hall')hallShrineFeedback={site,at:t};
-  if(site.id==='eric'&&encounters.cure(dungeonEncounter)){
+  const first=encounters.visitShrine(save.surfaceShrines??={},site.id);
+  hallShrineFeedback={site,at:t};
+  const rescued=encounters.cure(dungeonEncounter);
+  if(rescued){
     delete save.parasite;
-    rescueEffect={scene,x:site.x,target:p.x,frames:54};
-    rescueProtection=180;
-    sfxPlay('heal');
-    notify('Eric 驅除了聖甲蟲寄生！');
-    persistTemple();
-  }else{
-    if(first)persistTemple();
-    notify(site.id==='pompom'?'蓬蓬神像回應了你的到訪':'Eric 神像回應了你的到訪');
+    parasitePainFrames=0;
+    rescueEffect={id:site.id,frames:72};
+    sfxPlay('ringGet');
   }
+  if(first||rescued)persistTemple();
+  if(first)dialog('小V',[rpgLine('surprised',shrineTalk[site.id][1])],[],'shrine-'+site.id);
 }
 function nearWeakGuard(){
   return dungeonEncounter.guards.find(guard=>guard.phase==='stuck'&&!guard.defeated&&!guard.gas&&encounters.near(p,guard.x,guard.y,77));
@@ -824,20 +814,86 @@ function encounterHurt(lethal=false){
   showFailedOverlay();
   return true;
 }
-function updateDungeonEncounters(){
-  if(guardBlast&&--guardBlast.frames<=0)guardBlast=null;
+function beginScarabLesson(){
+  p.vx=0;p.run=false;
+  scarabLesson='intro';
+  dialog('小V',[rpgLine('scarab_startled','哇!! 那什麼啊?! 感覺好可怕!! 快跑!!')],[],'scarab-intro',()=>{
+    play();
+    p.face=-1;
+    scarabLesson='guide';
+    lastMobile.left=!!mobileBtn.left;
+  });
+}
+function finishScarabLesson(){
+  scarabLesson=null;
+  templeState().scarabEscapeSeen=true;
+  persistTemple();
+  dialog('小V',[
+    rpgLine('surprised','咦?! 牠們不敢過來了耶!'),
+    rpgLine('happy','原來牠們會害怕神獸!!')
+  ],[],'scarab-sanctuary');
+}
+function infectFromScarab(){
+  if(!encounters.infect(dungeonEncounter))return;
+  const save=templeState();
+  save.parasite=dungeonEncounter.parasite;
+  const first=!save.scarabInfectionSeen;
+  save.scarabInfectionSeen=true;
+  persistTemple();
+  if(first){
+    p.vx=0;p.run=false;
+    dialog('小V',[
+      rpgLine('scarab_startled','糟糕！聖甲蟲鑽進我的身體裡了！'),
+      rpgLine('thinking','不知道神獸能不能救救我～')
+    ],[],'scarab-infection');
+  }
+}
+function updateSurfaceSwarms(){
   for(const swarm of dungeonEncounter.swarms){
-    if(!encounters.stepSwarm(swarm,p))continue;
-    if(currentGear()[0]==='umbrella'&&equippedUmbrella.id&&actionFlash>0&&p.face===-swarm.face){
-      sfxPlay('c2UmbrellaBlock');
-      c2UmbConsume('block');
-      notify('氣球雨傘格擋了聖甲蟲');
-    }else if(!rescueProtection&&encounters.infect(dungeonEncounter)){
-      templeState().parasite=dungeonEncounter.parasite;
-      persistTemple();
-      notify('聖甲蟲寄生！找 Eric 神像尋求救援');
+    const west=swarm.id==='west';
+    if(west&&scarabLesson==='pending'){
+      if(p.x>swarm.x-155&&p.x<swarm.right&&p.y>=floor-88){
+        beginScarabLesson();
+        return true;
+      }
+      continue;
+    }
+    const lesson=west&&scarabLesson==='chase';
+    const sanctuary=encounters.stepSwarm(swarm,p,lesson);
+    if(lesson&&sanctuary==='pompom'){
+      finishScarabLesson();
+      return true;
+    }
+    if(encounters.protectedBy(p.x)){swarm.blockTouch=false;continue;}
+    const width=encounters.swarmHalfWidth*2, height=22;
+    const body={x:swarm.x-width/2,y:swarm.y-height,w:width,h:height};
+    const contact=withNativePose(()=>{
+      const overlapsBody=c2BodyContact(body);
+      if(umbEquipped()&&c2BlockFront(body)&&c2BlockContact(body)){
+        if(player.c2Block){
+          if(!swarm.blockTouch){
+            const box=c2BlockBox();
+            const out=box.front+box.dir*(width/2-4);
+            encounters.repelSwarm(swarm,box.dir,box.dir>0?Math.max(swarm.x,out):Math.min(swarm.x,out));
+            c2BlockFxStart(swarm,box);
+            sfxPlay('c2UmbrellaBlock');
+            c2UmbConsume('block');
+          }
+          swarm.blockTouch=true;
+          return false;
+        }
+      }else swarm.blockTouch=false;
+      return overlapsBody;
+    });
+    if(contact){
+      infectFromScarab();
+      if(mode!=='play')return true;
     }
   }
+  return false;
+}
+function updateDungeonEncounters(){
+  if(guardBlast&&--guardBlast.frames<=0)guardBlast=null;
   for(const guard of dungeonEncounter.guards){
     const result=encounters.stepGuard(guard,p);
     if(result==='hit'&&!flash&&encounterHurt())return;
@@ -876,7 +932,7 @@ function collectTempleNote(note){
   }))open();
 }
 function pressAction(){
-  if(gameState!=='playing'||mode!=='play'||actionKey)return;
+  if(gameState!=='playing'||mode!=='play'||scarabLesson==='guide'||actionKey)return;
   const [id,,,,type]=currentGear();
   gas=type||'';
   if(id.startsWith('tank'))actionKey='inflate';
@@ -889,10 +945,13 @@ function pressAction(){
       if(scene==='hall')surfaceHammerQueued=true;
       sfxOnAttackStart('hammer');
     }
-    if(id==='umbrella'){actionFlash=14;return}
+    if(id==='umbrella'&&equippedUmbrella.id)actionKey='block';
     return;
   }
   pressed[actionKey]=true;keys[actionKey]=true;
+}
+function umbrellaBlocking(){
+  return actionKey==='block'&&p.ground&&currentGear()[0]==='umbrella'&&!!equippedUmbrella.id;
 }
 function releaseAction(){
   if(inflating&&actionKey==='inflate')finishInflate();
@@ -1145,7 +1204,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();actionFlash=0;vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -1528,14 +1587,30 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
+  if(scarabLesson==='guide'){
+    if(!pressed.ArrowLeft&&!pressed.KeyA){pressed={};return;}
+    keys.ArrowRight=keys.KeyD=false;
+    pressed={};
+    scarabLesson='chase';
+  }
+  if(c2BlockFx.stop>0){c2BlockFx.stop--;return;}
+  if(c2BlockFx.t>0)c2BlockFx.t--;
   if(rescueEffect&&--rescueEffect.frames<=0)rescueEffect=null;
-  if(altarEffect&&--altarEffect.frames<=0)altarEffect=null;
-  if(rescueProtection>0)rescueProtection--;
+  if(parasitePainFrames>0)parasitePainFrames--;
+  for(const swarm of dungeonEncounter.swarms)if(swarm._c2FxT>0)swarm._c2FxT--;
   const shrine=pressed.KeyE&&!wellTravel&&nearShrine();
-  if(shrine){useShrine(shrine);pressed.KeyE=false;}
-  const parasite=encounters.stepParasite(dungeonEncounter);
-  if(parasite&&encounterHurt(parasite==='death'))return;
-  if(parasite)persistTemple();
+  if(shrine){
+    useShrine(shrine);pressed.KeyE=false;
+    if(mode!=='play')return;
+  }
+  if(!wellTravel){
+    const parasite=encounters.stepParasite(dungeonEncounter);
+    if(parasite){
+      if(encounterHurt(parasite==='death'))return;
+      parasitePainFrames=16;
+      persistTemple();
+    }
+  }
   if(wellTravel){
     wellTravel.position+=wellTravel.direction*WELL_TRANSIT_SPEED;
     if(wellTravel.position>=WELL_DEPTH||wellTravel.position<=0)finishWellTravel(wellTravel.direction);
@@ -1548,7 +1623,6 @@ function update(){
     collectInflatedBalloon(true);
   }
   if(inflating){updateInflate();pressed={};return}
-  if(actionFlash>0)actionFlash--;
   if(swordVisual>0)swordVisual--;
   if(hammerVisual>0)hammerVisual--;
   let platforms=underground, previousPlatformY, previousButtonY;
@@ -1568,12 +1642,15 @@ function update(){
   }
   if(pressed.inflate&&keys.inflate&&scene==='under'){beginInflate();if(inflating){pressed={};return}}
   if(pressed.float&&!attached)startFlight();
-  p.vx=horizontalInput()*3.8;
+  const blocking=umbrellaBlocking(), staggered=parasitePainFrames>0;
+  p.vx=blocking||staggered?0:horizontalInput()*3.8;
+  if(currentGear()[0]==='umbrella'&&p.ground&&p.vx)c2Umb.runStep++;
+  else c2Umb.runStep=0;
   if(wellFlying&&p.vx&&p.y>=380)wellFlying=false;
   p.run=!!p.vx;
   if(p.vx)p.face=Math.sign(p.vx);
   const oldY=p.y, oldX=p.x;
-  if((pressed.Space||pressed.ArrowUp)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
+  if(!blocking&&!staggered&&(pressed.Space||pressed.ArrowUp)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
   wear=attached&&keys.float&&airLeft>0;
   if(attached&&!wear)releaseFlight();
   if(wear){
@@ -1582,7 +1659,13 @@ function update(){
     const lift=wellFlying?flight.wellSpeed(points):flightGas==='He'?2.9:4.3;
     p.vy=Math.max(-lift,p.vy-.78);
     p.ground=false;
-  }else p.vy=Math.min(12,p.vy+.55);
+  }else{
+    p.vy=Math.min(12,p.vy+.55);
+    if(currentGear()[0]==='umbrella'&&p.vy>0)p.vy=withNativePose(()=>{
+      c2UmbrellaFallCap();
+      return player.vy;
+    });
+  }
   p.x=Math.max(wellFlying?START-86:24,Math.min(wellFlying?START+86:scene==='hall'?HALL_END-30:5400,p.x+p.vx));
   const inExit=scene==='under'&&p.x>=EXIT_SHAFT.left;
   const top=scene==='hall'?69:wellFlying?65:inExit?105:
@@ -1631,6 +1714,7 @@ function update(){
       return;
     }
     if(p.y>565){moveToSafe(surface.lift.x-145);return;}
+    if(updateSurfaceSwarms())return;
     const note=hallNotes.filter(availableTempleTreasure)
       .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
     checkTempleTreasure(note);
@@ -2227,20 +2311,27 @@ drawCeiling(FIRE_START,FIRE_END-FIRE_START,ceiling(FIRE_START));
 drawCeiling(3910,780,ceiling(3910));
 drawPracticeSigns();
 }
-function drawDungeonEncounters(){
+function drawSurfaceSwarms(){
   const crawl=img.scarabCrawl;
+  if(!assetReady(crawl))return;
   for(const swarm of dungeonEncounter.swarms){
-    if(swarm.phase==='warning')txt('！',swarm.x,swarm.y-35,22,'#ffe58b');
-    for(let i=0;i<7;i++){
-      const x=swarm.x+(i-3)*9;
-      const y=swarm.y-(i%3)*4;
-      if(!assetReady(crawl)){sprite('scarab',x,y,13,swarm.face);continue;}
-      const frame=(Math.floor(t*1000/4800)+i)%6;
+    if(swarm.x+62<cam||swarm.x-62>cam+W)continue;
+    const recoil=swarm._c2FxT>0?swarm.face*C2_BLOCK_FX.enemyPx*Math.abs(c2BlockFxWave(swarm._c2FxT)):0;
+    for(let i=0;i<21;i++){
+      const row=Math.floor(i/7);
+      const sway=swarm.moving?Math.sin(t*.18+i*2.3)*3:0;
+      const offset=(i%7-3)*13+(row-1)*3+sway;
+      const x=swarm.x+Math.max(-47,Math.min(47,offset+recoil));
+      const y=swarm.y-row*5-(i%2)*2;
+      const frame=(Math.floor(t*(swarm.moving ? .29 : .12))+i*5)%6;
+      const w=18+(i*13%5), scale=w/512;
       g.save();g.translate(x,y);g.scale(swarm.face,1);
-      g.drawImage(crawl,frame%3*512,Math.floor(frame/3)*384,512,384,-8,-350/32,16,12);
+      g.drawImage(crawl,frame%3*512,Math.floor(frame/3)*384,512,384,-w/2,-350*scale,w,384*scale);
       g.restore();
     }
   }
+}
+function drawDungeonEncounters(){
   for(const guard of dungeonEncounter.guards){
     const [edge,far]=guard.fire;
     wallTorch((edge+far)/2,guard.y-82,1,0);
@@ -2280,69 +2371,74 @@ function drawAnchoredArt(key,x,y,anchorX,anchorY,scale,face=1){
   return true;
 }
 function drawParasitePose(){
-  const parasite=dungeonEncounter.parasite;
-  if(!parasite||!p.ground||p.run)return false;
-  const elapsed=parasite.elapsed;
-  const hurt=elapsed>0&&elapsed%encounters.parasiteRules.tick<12;
-  if(elapsed>=15&&!hurt)return false;
-  return drawAnchoredArt(hurt?'parasitePain':'parasiteStart',p.x,p.y+standingSoleOffset(),
+  const startled=mode==='scarab-intro'||mode==='scarab-infection'||scarabLesson==='guide';
+  if(!startled&&!parasitePainFrames)return false;
+  return drawAnchoredArt(startled?'parasiteStart':'parasitePain',p.x,p.y+standingSoleOffset(),
     128,310,player.w*HERO_DRAW_SCALE/300,p.face);
 }
+// A51's source-scale landmarks. Each leg has its own travel time.
+const parasitePath=[
+  ['shirt',126,141,8],['vest',110,165,12],['vest',131,190,7],
+  ['trousers',109,239,10],['trousers',123,224,6],['vest',114,176,11],
+  ['shirt',132,151,7],['vest',125,172,9]
+];
+const parasitePathLength=parasitePath.reduce((frames,point)=>frames+point[3],0);
 function drawParasiteOverlay(){
-  if(!dungeonEncounter.parasite||mode!=='play')return;
-  const time=(t*1000/60)%320;
-  const frame=time<100?1:time<220?2:3;
+  const parasite=dungeonEncounter.parasite;
+  if(!parasite||(mode!=='play'&&mode!=='scarab-infection'))return;
+  let time=parasite.elapsed%parasitePathLength;
+  const index=parasitePath.findIndex(([, , ,duration])=>{
+    if(time<duration)return true;
+    time-=duration;
+    return false;
+  });
+  const [part,x,y,duration]=parasitePath[index];
+  const [nextPart,nextX,nextY]=parasitePath[(index+1)%parasitePath.length];
+  const partWay=time/duration;
+  const frame=partWay<.19?1:partWay<.77?2:3;
   const k=player.w*HERO_DRAW_SCALE/300;
   const foot=p.y+standingSoleOffset();
-  for(const [part,x,y] of [['shirt',127,141],['vest',117,165],['trousers',106,239]]){
-    drawAnchoredArt(part+frame,p.x+(x-128)*k*p.face,foot+(y-310)*k,64,64,30*k/128,p.face);
-  }
+  const dx=x+(nextX-x)*partWay+Math.sin(parasite.elapsed*1.9)*2;
+  const dy=y+(nextY-y)*partWay+Math.sin(parasite.elapsed*1.37)*2;
+  const appearance=partWay<.55?part:nextPart;
+  drawAnchoredArt(appearance+frame,p.x+(dx-128)*k*p.face,foot+(dy-310)*k,64,64,53*k/128,p.face);
 }
 function drawShrines(){
-  for(const site of shrineSites[scene]||[]){
+  if(scene!=='hall')return;
+  for(const site of shrineSites){
     if(Math.abs(p.x-site.x)>660)continue;
     const {id,x}=site;
-    if(id==='altar'){
-      const lit=templeState().shrines?.mark;
-      const scale=player.w*HERO_DRAW_SCALE*.62/640;
-      if(!drawAnchoredArt('altar-body',x,floor,384,713,scale))stone(x-39,floor-43,78,43,true);
-      if(lit)drawAnchoredArt('altar-rune-glow',x,floor,384,713,scale);
-      const markY=floor-(713+139)*scale;
-      for(const [id,side] of [['pompom',-1],['eric',1]]){
-        drawAnchoredArt(id+'-mark-'+(lit?'active':'inactive'),x+18*side,markY,256,256,32/512);
-      }
-    }else if(scene==='under'){
-      sprite(id,x,floor,130);
-    }
-    if(scene==='hall'&&hallShrineFeedback?.site===site&&t-hallShrineFeedback.at<90){
+    if(hallShrineFeedback?.site===site&&t-hallShrineFeedback.at<90){
       rect(x-44,floor-166,88,26,'#172136ec');
       txt('✓ 已互動',x,floor-147,16,'#fff2bd');
     }else if(nearShrine()===site){
-      const name={pompom:'蓬蓬神像',eric:'Eric 神像',altar:'守護祭壇'}[id];
-      txt((isTouchPlayDevice()||lastInputTouch?'互動 · ':'E · ')+name,x,floor-(id==='altar'?85:145),16);
+      txt((isTouchPlayDevice()||lastInputTouch?'互動 · ':'E · ')+shrineTalk[id][0],x,floor-145,16);
     }
   }
-  if(altarEffect?.scene===scene){
-    const {x,frames}=altarEffect;
-    g.save();
-    g.globalAlpha=Math.min(1,frames/18,(73-frames)/12);
-    drawAnchoredArt('energy-pillar',x,floor-32,256,768,.22);
-    drawAnchoredArt('guardian-halo',x-49,floor-74,384,384,.19);
-    drawAnchoredArt('pompomManifest',x-49,floor,160,240,.52);
-    g.restore();
-  }
-  if(rescueEffect?.scene===scene){
-    const {x,target,frames}=rescueEffect;
-    const elapsed=54-frames, face=Math.sign(target-x)||1;
-    const shownX=x+(target-x)*Math.max(0,Math.min(1,(elapsed-12)/14));
-    const dashing=elapsed>=12&&elapsed<26;
-    g.save();g.globalAlpha=Math.min(1,frames/16,(elapsed+1)/6);
-    drawAnchoredArt('guardian-halo',shownX,floor-65,384,384,.21);
-    if(dashing)drawAnchoredArt('ericTrail',shownX,floor-54,256,96,.40,face);
-    drawAnchoredArt(elapsed<12?'ericReady':dashing?'ericDash':'ericFinish',
-      shownX,floor-(dashing?6:0),256,290,.40,face);
-    g.restore();
-  }
+}
+function drawShrineRescue(){
+  if(scene!=='hall'||!rescueEffect)return;
+  const {id,frames}=rescueEffect;
+  const elapsed=72-frames, scale=.78+elapsed/144;
+  g.save();
+  g.globalAlpha=Math.min(1,(elapsed+1)/9,frames/27);
+  const foot=p.y+standingSoleOffset();
+  drawAnchoredArt('guardianHalo',p.x,foot-56,384,384,.25*scale);
+  if(id==='pompom')drawAnchoredArt('pompomManifest',p.x,foot,640,960,.19*scale,p.face);
+  else drawAnchoredArt('ericReady',p.x,foot,1024,1160,.16*scale,p.face);
+  g.restore();
+}
+function drawScarabGuide(){
+  if(scarabLesson!=='guide')return;
+  const x=p.x-86-Math.sin(t*.17)*9, y=p.y-95;
+  g.save();
+  g.beginPath();
+  g.moveTo(x-28,y);g.lineTo(x-2,y-19);g.lineTo(x-2,y-8);
+  g.lineTo(x+29,y-8);g.lineTo(x+29,y+8);g.lineTo(x-2,y+8);
+  g.lineTo(x-2,y+19);g.closePath();
+  g.fillStyle='#ffe78a';g.strokeStyle='#533b25';g.lineWidth=3;
+  g.stroke();g.fill();
+  g.restore();
 }
 function draw(){g.clearRect(0,0,W,H);if(wellTravel){drawWellTravel();return;}
 if(scene==='hall'){
@@ -2358,6 +2454,7 @@ if(scene==='hall'){
     if(!surface.drawFloor(g,img,ledge.x,ledge.y,ledge.w,ledge.x))drawTerrainStrip(ledge.x,ledge.y,ledge.w);
   }
   surface.draw(g,img,surfaceState,cam,W);
+  drawSurfaceSwarms();
   for(const control of surface.controls){
     const y=control.y??surfaceState.platform.y;
     if(Math.abs(control.x-p.x)<120&&Math.abs(y-p.y)<30){
@@ -2458,8 +2555,13 @@ if(accidentShot){
   if(!drawHeroPose('hero_hurt',p.x,p.y,p.face))withNativePose(()=>drawPlayer(0));
 }else if(currentGear()[0].startsWith('tank')&&p.ground&&!p.run){
   withNativePose(()=>{const slot=activeSlot;activeSlot='none';try{drawPlayer(0)}finally{activeSlot=slot}});
-}else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
+}else withNativePose(()=>{
+  if(activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0))drawC2BlockFxRing(0);
+  else drawPlayer(0);
+});
 drawParasiteOverlay();
+drawShrineRescue();
+drawScarabGuide();
 drawTempleDog(p,p.ground);
 g.filter='none';
 if(scene==='hall')hallArt.foreground(g,img);
@@ -2486,7 +2588,8 @@ document.getElementById('btn-attack').textContent=action;
 const context=mode==='play'&&!wellTravel&&contextualInteract();
 const touch=isTouchPlayDevice()||lastInputTouch;
 $('interact').hidden=!context||!touch;
-const message=t<toastEnd?toast:attached?
+const message=scarabLesson==='guide'?(touch?'按左方向鍵往左跑':'按 ← 或 A 往左跑'):
+  t<toastEnd?toast:attached?
   (touch?'按住「浮」，同時按左／右移動':'按住 Z 浮空，同時按左／右移動'):
   context&&!touch?'互動（E）':'';
 const hint=$('hint');
@@ -2531,7 +2634,11 @@ function begin(fresh=false){
   collectedCoins.clear();
   const saved=templeState();
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardBlast=null;
-  rescueEffect=null;altarEffect=null;rescueProtection=0;
+  rescueEffect=null;parasitePainFrames=0;
+  scarabLesson=saved.scarabEscapeSeen?null:'pending';
+  c2BlockFx.stop=0;c2BlockFx.t=0;
+  initEquippedUmbrella();
+  if(equippedUmbrella.id)preloadAssetGroup('c2umbrella');
   if(dungeonEncounter.parasite)saved.parasite=dungeonEncounter.parasite;
   prepareSurfaceArt();
   if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
@@ -2592,6 +2699,7 @@ function leave(){
   syncTempleMusic();
   hideResultButtons();
   sfxLoop('run',false);
+  sfxLoop('c35ScarabWalk',false);
   sfxLoop('c35Torch',false);
   stopFallScream();
   releaseEquip(false);releaseAction();
@@ -2663,7 +2771,7 @@ native('getChapterDisplayTitle',base=>function(){
 function withNativePose(render,character=p){
   const pose={x:character.x-player.w/2,y:character.y-player.h,onGround:character.ground,facingRight:character.face>0,
     vx:character.vx,vy:character.vy,invincible:character.invincible??flash,swordAnimTimer:swordVisual,swordAnimTotal:30,
-    hammerAnimTimer:hammerVisual,popScare:0};
+    hammerAnimTimer:hammerVisual,popScare:0,c2Block:character===p&&umbrellaBlocking()};
   const prior=Object.fromEntries(Object.keys(pose).map(k=>[k,player[k]]));
   const priorSlot=activeSlot;
   const selected=currentGear()[0];
@@ -2690,6 +2798,11 @@ native('sfxSyncFrame',base=>function(){
   syncTempleMusic();
   syncFallScream(playing);
   syncTorchAudio(playing);
+  const scarabsAudible=playing&&scene==='hall'&&!wellTravel&&scarabLesson!=='guide'&&
+    dungeonEncounter.swarms.some(swarm=>swarm.moving&&Math.abs(p.x-swarm.x)<440);
+  sfxLoop('c35ScarabWalk',scarabsAudible);
+  const scarabVoice=SFX.loops.c35ScarabWalk;
+  if(scarabVoice)scarabVoice.src.playbackRate.value=1.5;
   sfxLoop('run',running);
   sfxLoop(inflationSound,gameState==='playing'&&inflating&&!!keys.inflate&&!document.hidden);
 });
@@ -2697,12 +2810,12 @@ native('draw',base=>function(){
   if(!active)return base.apply(this,arguments);
   draw();
   withNativePose(()=>drawHUD(resourceView()));
-  if(dungeonEncounter.parasite&&mode==='play'){
+  if(dungeonEncounter.parasite&&(mode==='play'||mode==='scarab-infection')){
     const icon=img.parasiteIcon;
     const seconds=Math.ceil((encounters.parasiteRules.duration-dungeonEncounter.parasite.elapsed)/60);
     ctx.save();
     if(assetReady(icon))ctx.drawImage(icon,18,79,27,27);
-    txt('寄生 '+seconds+' 秒',50,99,15,'#ffdc97','left');
+    txt('聖甲蟲入侵 '+seconds+' 秒',50,99,15,'#ffdc97','left');
     ctx.restore();
   }
   drawVersionInfo();
@@ -2717,6 +2830,7 @@ native('pauseGame',base=>function(){
     cancelInflation();
     closeEquipment();
     stopFallScream();
+    sfxLoop('c35ScarabWalk',false);
     sfxLoop('c35Torch',false);
     releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
   }
