@@ -51,3 +51,53 @@ test('the lowered and raised gate block and release both travel directions', () 
   assert.equal(surface.crossGate(state, x - 200, x, y, 90, 21), x);
   assert.equal(surface.crossGate(state, x + 200, x, y, 90, 21), x);
 });
+
+test('formal A43 draws the moving button below the rim and moves the standing surface by 46 source pixels', () => {
+  const room=surface.create();
+  const control=surface.controls[0];
+  const idleY=surface.buttonY(control,room);
+  const names=['strikeBase','strikeSocket','strikeButton','strikeButtonActive','strikeSocketFront'];
+  const drawings=[];
+  const art=Object.fromEntries(names.map(name=>[name,{name,naturalWidth:1200,naturalHeight:1200}]));
+  const ctx={
+    save(){}, restore(){}, beginPath(){}, rect(){}, clip(){},
+    drawImage(image,x,y){drawings.push({name:image.name,x,y});}
+  };
+  surface.draw(ctx,art,room,2980,250);
+  const idle=drawings.find(({name})=>name==='strikeButton');
+  assert.ok(idle);
+  drawings.length=0;
+  const contact=arrive(room,control);
+  surface.draw(ctx,art,room,2980,250);
+  const pressed=drawings.find(({name})=>name==='strikeButtonActive');
+  const front=drawings.findIndex(({name})=>name==='strikeSocketFront');
+  assert.ok(drawings.indexOf(pressed)<front);
+  assert.ok(Math.abs(contact.y-idleY-46*.093)<1e-6);
+  assert.ok(Math.abs(pressed.y-idle.y-46*.093)<1e-6);
+});
+
+test('formal A45 masks the lifted panel and draws the front column in a separate pass', () => {
+  const names=['gateRearV11','gatePanelV11','gateMaskV11','gateLintelV11','gateFrontV11'];
+  const art=Object.fromEntries(names.map(name=>[name,{name,naturalWidth:1000,naturalHeight:1570}]));
+  const maskCalls=[], sceneCalls=[];
+  const panel={
+    clearRect(){},
+    globalCompositeOperation:'source-over',
+    drawImage(image,x,y){maskCalls.push([image.name,x,y,this.globalCompositeOperation]);}
+  };
+  const layer={name:'masked panel',getContext:()=>panel};
+  const ctx={
+    canvas:{ownerDocument:{createElement:()=>layer}},
+    drawImage(image){sceneCalls.push(image.name);}
+  };
+  const room=surface.create();
+  room.gateTravel=729;
+  surface.draw(ctx,art,room,4650,520);
+  assert.deepEqual(maskCalls,[
+    ['gatePanelV11',0,-740,'source-over'],
+    ['gateMaskV11',0,0,'destination-in']
+  ]);
+  assert.deepEqual(sceneCalls,['gateRearV11','masked panel','gateLintelV11']);
+  surface.drawGateForeground(ctx,art,4650,520);
+  assert.equal(sceneCalls.at(-1),'gateFrontV11');
+});

@@ -18,7 +18,7 @@ const hallArt=window.c35HallArt;
 const surface=window.c35Surface;
 const encounters=window.c35Encounters;
 let dungeonEncounter, guardBlast;
-let rescueEffect, rescueProtection=0;
+let rescueEffect, altarEffect, rescueProtection=0;
 let surfaceState, surfaceHammerQueued;
 let noteDrag;
 const zoomedNoteScroll=target=>target.closest('#rpg-overlay.advn-reading .advn-zoomed .advn-scroll');
@@ -374,6 +374,27 @@ const officialArt={
   noticeBoard:'temple_notice_board.webp',
   directionSign:'temple_direction_sign.webp'
 };
+const guardPoses={
+  sword:['C-01-sword-idle','C-02-sword-charge','C-03-sword-slash','C-04-sword-ground-hit','C-05-sword-stuck-pull'],
+  hammer:['D-01-hammer-idle','D-02-hammer-charge','D-03-hammer-ground-hit','D-04-hammer-stuck','D-05-hammer-pull']
+};
+const guardianPoseAnchor={x:1137,y:2366,bodyHeight:1516,chestX:123,chestY:1151};
+const encounterArt={
+  scarabCrawl:'batch-b/ART-A46-V2-B-crawl-sheet.png',
+  parasiteStart:'batch-b/ART-A51-V1-A-startled.png',
+  parasitePain:'batch-b/ART-A51-V1-B-pain.png',
+  ...Object.fromEntries(Object.values(guardPoses).flat().map(pose=>[pose,'batch-b/ART-A47-V2.1-'+pose+'.png'])),
+  ...Object.fromEntries(['shirt','vest','trousers'].flatMap(part=>[1,2,3].map(i=>
+    [part+i,'batch-b/ART-A51-V1-C-'+part+'-0'+i+'.png']))),
+  ...Object.fromEntries(['altar-body','altar-rune-glow','energy-pillar','guardian-halo',
+    'pompom-mark-active','pompom-mark-inactive','eric-mark-active','eric-mark-inactive']
+    .map(name=>[name,'batch-c/ART-A52-V1-'+name+'.png'])),
+  pompomManifest:'batch-c/ART-A53-V1-pompom-guardian-world.png',
+  ericReady:'batch-c/ART-A54-V1-01-eric-ready.png',
+  ericDash:'batch-c/ART-A54-V1-02-eric-dash.png',
+  ericFinish:'batch-c/ART-A54-V1-03-eric-finish.png',
+  ericTrail:'batch-c/ART-A54-V1-04-dash-energy.png'
+};
 // These images are also assigned to DOM <img> elements after decoding.
 const templeDomArt=new Set([
   'mysteryBalloon','hydrogenBalloon','heliumBalloon',
@@ -445,7 +466,7 @@ window.c35TempleMediaReady=Promise.all([
 ]).then(prepareMerchantBalloonPortrait);
 let surfacePreparation;
 function prepareSurfaceArt(){
-  surfacePreparation??=Promise.all(Object.entries(surface.readiness).map(([key,file])=>
+  surfacePreparation??=Promise.all(Object.entries({...surface.readiness,...encounterArt}).map(([key,file])=>
     loadTempleArt(key,file,AdventureAssetLoader.Priority.BACKGROUND)));
   return surfacePreparation;
 }
@@ -498,11 +519,11 @@ const underground=[
   ...[[3910,454],[4140,397],[4390,341],[4620,410]].map(([x,y])=>({x,y,w:66}))
 ];
 const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:420,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
-// Both route locations share one collection ID. Keep the future note tied to the
-// same interface so a second route cannot award a second copy.
+// A note is discoverable only after its catalog entry is registered.
+// Both routes use one collection ID so they cannot award duplicate copies.
 const templeNotePlaces=Object.freeze({
-  gas:{id:'c35-gas-note',under:{x:1630,y:420},hall:surface.gasNote},
-  bossWeakness:{id:null,under:{x:5230,y:EXIT_SHAFT.ledgeY-38},hall:surface.bossNote}
+  gas:{id:'c35-gas-note',name:'氣體知識筆記',under:{x:1630,y:420},hall:surface.gasNote},
+  bossWeakness:{id:'c35-boss-weakness-note',name:'Boss 弱點知識筆記',under:{x:5230,y:EXIT_SHAFT.ledgeY-38},hall:surface.bossNote}
 });
 const gasNotePlaces=templeNotePlaces.gas;
 const gasNoteId=gasNotePlaces.id;
@@ -746,6 +767,7 @@ function useShrine(site){
   const progress=save.shrines??={};
   if(site.id==='altar'){
     if(encounters.activateAltar(progress)){
+      altarEffect={scene,x:site.x,frames:72};
       persistTemple();
       sfxPlay('ringGet');
       notify('祭壇已啟動，取得守護印記');
@@ -755,7 +777,7 @@ function useShrine(site){
   const first=encounters.visitShrine(progress,site.id);
   if(site.id==='eric'&&encounters.cure(dungeonEncounter)){
     delete save.parasite;
-    rescueEffect={x:site.x,frames:54};
+    rescueEffect={scene,x:site.x,target:p.x,frames:54};
     rescueProtection=180;
     sfxPlay('heal');
     notify('Eric 驅除了聖甲蟲寄生！');
@@ -836,8 +858,8 @@ function openFlightGuide(){
   mode='flight-guide';
   guide.open();
 }
-function collectGasNote(){
-  if(!window.AdvNotes?.collect(gasNoteId,'dog-treasure')){
+function collectTempleNote(note){
+  if(!window.AdvNotes?.collect(note.id,'dog-treasure')){
     notify('冒險筆記暫時無法儲存，重新進入關卡可再尋找。');
     return;
   }
@@ -845,9 +867,9 @@ function collectGasNote(){
   keys={};pressed={};
   advClearHeldInput();
   const scene=rpgBuildScene('rpg020_find:bossNote');
-  const open=()=>window.AdvNotes.readWhenReady(gasNoteId,{ui:false});
-  if(!rpgOpen({...scene,id:'rpg020_find:'+gasNoteId,title:'發現氣體知識筆記',
-    pages:scene.pages.map(page=>({...page,text:'咦！發現了{g:氣體知識筆記}！'})),
+  const open=()=>window.AdvNotes.readWhenReady(note.id,{ui:false});
+  if(!rpgOpen({...scene,id:'rpg020_find:'+note.id,title:'發現'+note.name,
+    pages:scene.pages.map(page=>({...page,text:'咦！發現了{g:'+note.name+'}！'})),
     onEnd(how){if(how==='finished'||how==='skipped')open();}
   }))open();
 }
@@ -1383,15 +1405,16 @@ function merchant(){
   ]:[vendor('歡迎回來！這次需要什麼呢？')];
   dialog('神祕攤販',greeting,[],first?'vendor-first':'vendor-return',openShop);
 }
-const gasNoteAppearance={type:'knowledgeNote',emoji:'📜',
-  name:'氣體知識筆記',onDiscover:collectGasNote};
-const gasNoteTreasure={...gasNoteAppearance,...gasNotePlaces.under};
-const hallGasNoteTreasure={...gasNoteAppearance,...gasNotePlaces.hall};
-items.push(gasNoteTreasure);
+function templeNoteTreasure(note,area){
+  return {...note[area],type:'knowledgeNote',emoji:'📜',name:note.name,
+    noteId:note.id,onDiscover:()=>collectTempleNote(note)};
+}
+const hallNotes=Object.values(templeNotePlaces).map(note=>templeNoteTreasure(note,'hall'));
+items.push(...Object.values(templeNotePlaces).map(note=>templeNoteTreasure(note,'under')));
 function availableTempleTreasure(item){
   if(!item.onDiscover||item.found)return false;
-  if(item.type===gasNoteAppearance.type){
-    return Boolean(window.AdvNotes?.byId(gasNoteId))&&!window.AdvNotes.has(gasNoteId);
+  if(item.noteId){
+    return Boolean(window.AdvNotes?.byId(item.noteId))&&!window.AdvNotes.has(item.noteId);
   }
   return !unlocked[item.type];
 }
@@ -1504,6 +1527,7 @@ function update(){
   t++;
   if(mode!=='play')return;
   if(rescueEffect&&--rescueEffect.frames<=0)rescueEffect=null;
+  if(altarEffect&&--altarEffect.frames<=0)altarEffect=null;
   if(rescueProtection>0)rescueProtection--;
   const shrine=pressed.KeyE&&!wellTravel&&nearShrine();
   if(shrine){useShrine(shrine);pressed.KeyE=false;}
@@ -1605,7 +1629,9 @@ function update(){
       return;
     }
     if(p.y>565){moveToSafe(surface.lift.x-145);return;}
-    checkTempleTreasure(availableTempleTreasure(hallGasNoteTreasure)?hallGasNoteTreasure:null);
+    const note=hallNotes.filter(availableTempleTreasure)
+      .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
+    checkTempleTreasure(note);
     if(mode!=='play'||gameState!=='playing'||rpgActive)return;
     if(p.x>=surface.gate.x)prepareSurfaceArt();
     if(p.ground&&p.x>=surface.goal)win();
@@ -1638,7 +1664,7 @@ function update(){
       const treasure=items.filter(availableTempleTreasure)
         .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
       checkTempleTreasure(treasure);
-      if(treasure&&treasure!==gasNoteTreasure&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
+      if(treasure&&!treasure.noteId&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
       for(const a of items){
         if(a.type!=='coin'||seen.has(a)||Math.abs(a.x-p.x)>=32||Math.abs(a.y-p.y+30)>=56)continue;
         seen.add(a);
@@ -2200,29 +2226,40 @@ drawCeiling(3910,780,ceiling(3910));
 drawPracticeSigns();
 }
 function drawDungeonEncounters(){
+  const crawl=img.scarabCrawl;
   for(const swarm of dungeonEncounter.swarms){
     if(swarm.phase==='warning')txt('！',swarm.x,swarm.y-35,22,'#ffe58b');
     for(let i=0;i<7;i++){
       const x=swarm.x+(i-3)*9;
-      const y=swarm.y-(i%3)*4-Math.abs(Math.sin(t*.22+i))*5;
-      sprite('scarab',x,y,13,swarm.face);
+      const y=swarm.y-(i%3)*4;
+      if(!assetReady(crawl)){sprite('scarab',x,y,13,swarm.face);continue;}
+      const frame=(Math.floor(t*1000/4800)+i)%6;
+      g.save();g.translate(x,y);g.scale(swarm.face,1);
+      g.drawImage(crawl,frame%3*512,Math.floor(frame/3)*384,512,384,-8,-350/32,16,12);
+      g.restore();
     }
   }
   for(const guard of dungeonEncounter.guards){
     const [edge,far]=guard.fire;
     wallTorch((edge+far)/2,guard.y-82,1,0);
     if(guard.defeated)continue;
-    const weapon=guard.id==='hammer'?'guardianHammer':'guardianSword';
-    const lowered=guard.phase==='stuck'||guard.phase==='attack';
-    sprite('guardianIdle',guard.x,guard.y,105,guard.face);
-    g.save();
-    g.translate(guard.x+guard.face*29,guard.y-(lowered?0:37));
-    g.rotate((lowered?.19:-.67)*guard.face);
-    sprite(weapon,0,0,62,guard.face);
-    g.restore();
+    const poseIndex=guard.phase==='warning'?1:guard.phase==='attack'?
+      (guard.id==='sword'&&guard.leftFrames<=5?3:2):
+      guard.phase==='stuck'?3:guard.phase==='recover'?4:0;
+    const anchor=guardianPoseAnchor;
+    const scale=player.w*HERO_DRAW_SCALE*1.4/anchor.bodyHeight;
+    if(!drawAnchoredArt(guardPoses[guard.id][poseIndex],guard.x,guard.y,anchor.x/4,anchor.y/4,scale*4,guard.face)){
+      const lowered=guard.phase==='stuck'||guard.phase==='attack';
+      sprite('guardianIdle',guard.x,guard.y,105,guard.face);
+      g.save();
+      g.translate(guard.x+guard.face*29,guard.y-(lowered?0:37));
+      g.rotate((lowered?.19:-.67)*guard.face);
+      sprite(guard.id==='hammer'?'guardianHammer':'guardianSword',0,0,62,guard.face);
+      g.restore();
+    }
     if(guard.phase==='warning')txt('！',guard.x,guard.y-113,25,'#ffe58b');
     if(nearWeakGuard()===guard)txt('可燃空飄氣球 · 互動安裝',guard.x,guard.y-114,15);
-    if(guard.gas)drawInflationBalloon(guard.x,guard.y-115,guard.gas,.9);
+    if(guard.gas)drawInflationBalloon(guard.x+anchor.chestX*scale*guard.face,guard.y-anchor.chestY*scale,guard.gas,.9);
   }
   if(guardBlast){
     const {x,y,frames}=guardBlast;
@@ -2232,15 +2269,46 @@ function drawDungeonEncounters(){
     ellipse(x,y,radius,radius,light);
   }
 }
+function drawAnchoredArt(key,x,y,anchorX,anchorY,scale,face=1){
+  const art=img[key];
+  if(!assetReady(art))return false;
+  g.save();g.translate(x,y);g.scale(face,1);
+  g.drawImage(art,-anchorX*scale,-anchorY*scale,art.naturalWidth*scale,art.naturalHeight*scale);
+  g.restore();
+  return true;
+}
+function drawParasitePose(){
+  const parasite=dungeonEncounter.parasite;
+  if(!parasite||!p.ground||p.run)return false;
+  const elapsed=parasite.elapsed;
+  const hurt=elapsed>0&&elapsed%encounters.parasiteRules.tick<12;
+  if(elapsed>=15&&!hurt)return false;
+  return drawAnchoredArt(hurt?'parasitePain':'parasiteStart',p.x,p.y+standingSoleOffset(),
+    128,310,player.w*HERO_DRAW_SCALE/300,p.face);
+}
+function drawParasiteOverlay(){
+  if(!dungeonEncounter.parasite||mode!=='play')return;
+  const time=(t*1000/60)%320;
+  const frame=time<100?1:time<220?2:3;
+  const k=player.w*HERO_DRAW_SCALE/300;
+  const foot=p.y+standingSoleOffset();
+  for(const [part,x,y] of [['shirt',127,141],['vest',117,165],['trousers',106,239]]){
+    drawAnchoredArt(part+frame,p.x+(x-128)*k*p.face,foot+(y-310)*k,64,64,30*k/128,p.face);
+  }
+}
 function drawShrines(){
   for(const site of shrineSites[scene]||[]){
     if(Math.abs(p.x-site.x)>660)continue;
     const {id,x}=site;
     if(id==='altar'){
-      stone(x-39,floor-43,78,43,true);
       const lit=templeState().shrines?.mark;
-      ellipse(x,floor-49,30,9,lit?'#f9d97b':'#6f5d56');
-      if(lit)txt('✦',x,floor-58,23,'#ffe9aa');
+      const scale=player.w*HERO_DRAW_SCALE*.62/640;
+      if(!drawAnchoredArt('altar-body',x,floor,384,713,scale))stone(x-39,floor-43,78,43,true);
+      if(lit)drawAnchoredArt('altar-rune-glow',x,floor,384,713,scale);
+      const markY=floor-(713+139)*scale;
+      for(const [id,side] of [['pompom',-1],['eric',1]]){
+        drawAnchoredArt(id+'-mark-'+(lit?'active':'inactive'),x+18*side,markY,256,256,32/512);
+      }
     }else if(scene==='under'){
       sprite(id,x,floor,130);
     }
@@ -2249,17 +2317,25 @@ function drawShrines(){
       txt((isTouchPlayDevice()||lastInputTouch?'互動 · ':'E · ')+name,x,floor-(id==='altar'?85:145),16);
     }
   }
-  if(rescueEffect){
-    const {x,frames}=rescueEffect;
-    const growth=54-frames;
+  if(altarEffect?.scene===scene){
+    const {x,frames}=altarEffect;
     g.save();
-    g.globalAlpha=frames/54;
-    g.strokeStyle='#fff4a9';g.lineWidth=3;
-    g.beginPath();g.arc(x,floor-65,25+growth*2.4,0,Math.PI*2);g.stroke();
-    for(let i=0;i<8;i++){
-      const angle=i*Math.PI/4+t*.035,r=20+growth*1.5;
-      txt('✦',x+Math.cos(angle)*r,floor-66+Math.sin(angle)*r,16,'#ffed93');
-    }
+    g.globalAlpha=Math.min(1,frames/18,(73-frames)/12);
+    drawAnchoredArt('energy-pillar',x,floor-32,256,768,.22);
+    drawAnchoredArt('guardian-halo',x-49,floor-74,384,384,.19);
+    drawAnchoredArt('pompomManifest',x-49,floor,160,240,.52);
+    g.restore();
+  }
+  if(rescueEffect?.scene===scene){
+    const {x,target,frames}=rescueEffect;
+    const elapsed=54-frames, face=Math.sign(target-x)||1;
+    const shownX=x+(target-x)*Math.max(0,Math.min(1,(elapsed-12)/14));
+    const dashing=elapsed>=12&&elapsed<26;
+    g.save();g.globalAlpha=Math.min(1,frames/16,(elapsed+1)/6);
+    drawAnchoredArt('guardian-halo',shownX,floor-65,384,384,.21);
+    if(dashing)drawAnchoredArt('ericTrail',shownX,floor-54,256,96,.40,face);
+    drawAnchoredArt(elapsed<12?'ericReady':dashing?'ericDash':'ericFinish',
+      shownX,floor-(dashing?6:0),256,290,.40,face);
     g.restore();
   }
 }
@@ -2285,8 +2361,7 @@ if(scene==='hall'){
       txt(equippedHammer.id?'跳踩或槌擊':'跳踩按鈕',control.x,surface.strikeFoot(control,surfaceState)-112,14);
     }
   }
-  if(availableTempleTreasure(hallGasNoteTreasure)){
-    const note=hallGasNoteTreasure;
+  for(const note of hallNotes.filter(availableTempleTreasure)){
     withNativePose(()=>drawHiddenTreasure(note.x-16,{...note,y:note.y-16}));
   }
   const flag=ADVENTURE_ITEM_ICON;
@@ -2314,7 +2389,7 @@ else{
   drawUndergroundProps();stall(SHOP,floor);drawDungeonEncounters();
 for(const a of items){
   if(seen.has(a)||a.found||(a.onDiscover&&!availableTempleTreasure(a)))continue;
-  if(a===gasNoteTreasure){
+  if(a.noteId){
     withNativePose(()=>drawHiddenTreasure(a.x-16,{...a,y:a.y-16}));
     continue;
   }
@@ -2372,17 +2447,14 @@ if(accidentShot){
   if(!drawHeroPose('inflatePose',p.x,p.y,p.face))withNativePose(()=>drawPlayer(0));
 }else if(attached){
   drawFloatPose(p.x,p.y,p.face);
+}else if(drawParasitePose()){
+  // A51 art aligns with the same standing sole as the normal poses.
 }else if(flash>26){
   if(!drawHeroPose('hero_hurt',p.x,p.y,p.face))withNativePose(()=>drawPlayer(0));
 }else if(currentGear()[0].startsWith('tank')&&p.ground&&!p.run){
   withNativePose(()=>{const slot=activeSlot;activeSlot='none';try{drawPlayer(0)}finally{activeSlot=slot}});
 }else withNativePose(()=>activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0)||drawPlayer(0));
-if(dungeonEncounter.parasite&&mode==='play'){
-  for(let i=0;i<3;i++){
-    const x=p.x+Math.sin(t*.05+i*2.1)*12;
-    ellipse(x,p.y-48-i*7,4.8,2.6,'#523d5945');
-  }
-}
+drawParasiteOverlay();
 drawTempleDog(p,p.ground);
 g.filter='none';
 if(scene==='hall')hallArt.foreground(g,img);
@@ -2395,7 +2467,7 @@ if(finishedBalloon){
   drawInflationBalloon(x,y-age*4.6,type,size);
   g.restore();
 }
-if(scene==='hall')surface.drawGateForeground(g,img,cam,W);
+if(scene==='hall')surface.drawGateForeground(g,img,cam,W,surfaceState);
 if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
 const [id,label,,action,k]=currentGear();
 const status=$('gearStatus');
@@ -2453,7 +2525,7 @@ function begin(fresh=false){
   collectedCoins.clear();
   const saved=templeState();
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardBlast=null;
-  rescueEffect=null;rescueProtection=0;
+  rescueEffect=null;altarEffect=null;rescueProtection=0;
   if(dungeonEncounter.parasite)saved.parasite=dungeonEncounter.parasite;
   prepareSurfaceArt();
   if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
@@ -2464,7 +2536,7 @@ function begin(fresh=false){
     saveInventory();
   }
   for(const item of items)item.found=false;
-  hallGasNoteTreasure.found=false;
+  for(const note of hallNotes)note.found=false;
   unlocked={...unlocked,...saved.unlocked};
   tankGas={...tankGas,...saved.tankGas};
   // Earlier saves can record gas without a separate acquisition flag.

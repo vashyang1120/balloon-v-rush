@@ -5,6 +5,9 @@
   const lift={x:3200,w:300,low:floor,high:265};
   const gate={x:4910,y:floor,scale:.32};
   const gateFrame={width:1133,height:1388,anchorX:566,anchorY:1369,openingRight:873,openingTop:655};
+  // ART-A45 V1.1 layers share the 1000 × 1570 reference canvas.
+  // Match the existing slab width in world space, with the front column on the paving.
+  const gateArt={width:1000,height:1570,axisX:499,frontFootY:1521,scale:716*gate.scale/578,travel:740};
   const end=6520;
   const goal=6370;
   const gasNote={x:2520,y:420};
@@ -29,10 +32,16 @@
     strikeBase:file('strike_base'),strikeIdle:file('strike_disc_idle'),
     strikePressed:file('strike_disc_pressed'),strikeActive:file('strike_disc_active'),
     strikeGlow:file('strike_activation_glow'),strikeImpact:file('strike_impact_fx'),
+    strikeSocket:file('strike_top_socket','1_1'),strikeButton:file('strike_top_button','1_1'),
+    strikeButtonActive:file('strike_top_button_active','1_1'),
+    strikeSocketFront:file('strike_top_socket_front','1_1'),
     liftPlatform:file('lift_platform'),liftGlow:file('lift_activation_glow'),
     liftTop:file('lift_rail_top','1_1'),liftMid:file('lift_rail_middle','1_1'),
     liftBottom:file('lift_rail_bottom','1_1'),liftCarriage:file('lift_rail_carriage','1_1'),
     gateFrame:file('gate_frame'),gatePanel:file('gate_panel'),gateGlow:file('gate_activation_glow'),
+    gateRearV11:file('gate_rear_column','1_1'),gateLintelV11:file('gate_lintel','1_1'),
+    gatePanelV11:file('gate_panel','1_1'),gateMaskV11:file('gate_aperture_mask','1_1'),
+    gateFrontV11:file('gate_front_column','1_1'),gateGlowV11:file('gate_activation_glow','1_1'),
     groundLeft:'temple_ground_left_end_v2_2.png',groundRight:'temple_ground_right_end_v2_2.png'
   };
   const readiness={
@@ -110,7 +119,8 @@
   function switchY(control,state){
     return control.id==='ride'?state.platform.y:control.y;
   }
-  const strikeArt={x:600,y:1100,scale:.093};
+  // ART-A43 V1.1 uses a common 1200 × 1200 canvas for all four top layers.
+  const strikeArt={x:600,y:1100,scale:.093,standingY:63,pressTravel:46};
   function strikeFoot(control,state){
     // A43's anchor is the pedestal's front bottom edge. Seat it on
     // the middle of the static paving, or between A44's standing
@@ -126,9 +136,11 @@
     return control ? activate(state,control) : false;
   }
   const buttonHalfWidth=19;
+  function buttonOffset(control,state){
+    return state.impact?.id===control.id&&state.impact.frames>12?strikeArt.pressTravel:0;
+  }
   function buttonY(control,state){
-    const pressed=state.impact?.id===control.id&&state.impact.frames>12;
-    return strikeFoot(control,state)-(strikeArt.y-63)*strikeArt.scale+(pressed?46*strikeArt.scale:0);
+    return strikeFoot(control,state)-(strikeArt.y-strikeArt.standingY-buttonOffset(control,state))*strikeArt.scale;
   }
   function buttonContact(state,hero,oldY,previousButtonY){
     if(hero.vy<0)return null;
@@ -165,6 +177,34 @@
     if(oldX>=right)return Math.max(x,right);
     return oldX;
   }
+  let maskedPanel, lastMask, lastPanel, lastOffset;
+  function gateLayersReady(art){
+    return [art.gateRearV11,art.gateLintelV11,art.gatePanelV11,art.gateMaskV11,art.gateFrontV11]
+      .every(img=>img?.naturalWidth>0);
+  }
+  function drawLayeredGate(ctx,art,state,cam,width){
+    const {scale,axisX,frontFootY,travel}=gateArt;
+    const x=gate.x-axisX*scale,y=gate.y-frontFootY*scale,w=gateArt.width*scale,h=gateArt.height*scale;
+    if(x>cam+width||x+w<cam)return;
+    const offset=Math.round(state.gateTravel*travel/729);
+    if(!maskedPanel){
+      maskedPanel=ctx.canvas.ownerDocument.createElement('canvas');
+      maskedPanel.width=gateArt.width;
+      maskedPanel.height=gateArt.height;
+    }
+    if(offset!==lastOffset||art.gateMaskV11!==lastMask||art.gatePanelV11!==lastPanel){
+      const panel=maskedPanel.getContext('2d');
+      panel.clearRect(0,0,gateArt.width,gateArt.height);
+      panel.drawImage(art.gatePanelV11,0,-offset);
+      panel.globalCompositeOperation='destination-in';
+      panel.drawImage(art.gateMaskV11,0,0);
+      panel.globalCompositeOperation='source-over';
+      lastOffset=offset;lastMask=art.gateMaskV11;lastPanel=art.gatePanelV11;
+    }
+    ctx.drawImage(art.gateRearV11,x,y,w,h);
+    ctx.drawImage(maskedPanel,x,y,w,h);
+    ctx.drawImage(art.gateLintelV11,x,y,w,h);
+  }
   function draw(ctx,art,state,cam,width){
     function image(key,x,y,scale){
       const i=art[key];
@@ -185,23 +225,22 @@
     if(state.liftActivated)image('liftGlow',lift.x,deckY,platformScale);
     for(const control of controls){
       const {scale}=strikeArt;
-      const x=control.x-strikeArt.x*scale,top=strikeFoot(control,state)-strikeArt.y*scale;
+      const top=strikeFoot(control,state)-strikeArt.y*scale;
       const lit=control.kind==='gate'?state.gateOpening:state.liftActivated;
       const impact=state.impact?.id===control.id&&state.impact.frames;
       const shake=impact>14?Math.sin(impact*2)*(impact-14)/3:0;
-      image('strikeBase',x+shake,top,scale);
-      image(impact>14?'strikePressed':lit?'strikeActive':'strikeIdle',x+shake,top,scale);
-      if(lit)image('strikeGlow',x+shake,top,scale);
-      if(impact)image('strikeImpact',x+shake,top,scale);
-      const y=buttonY(control,state);
-      ctx.save();
-      ctx.translate(control.x,y);
-      ctx.fillStyle='#544136';
-      ctx.fillRect(-buttonHalfWidth,0,buttonHalfWidth*2,10);
-      ctx.beginPath();ctx.ellipse(0,2,buttonHalfWidth,5,0,0,Math.PI*2);
-      ctx.fillStyle=lit?'#a6c89c':'#ae9268';ctx.fill();
-      ctx.strokeStyle='#65503c';ctx.stroke();
-      ctx.restore();
+      const x=control.x-strikeArt.x*scale+shake;
+      image('strikeBase',x,top,scale);
+      image(impact>14?'strikePressed':lit?'strikeActive':'strikeIdle',x,top,scale);
+      if(lit)image('strikeGlow',x,top,scale);
+      image('strikeSocket',x,top,scale);
+      image(lit?'strikeButtonActive':'strikeButton',x,top+buttonOffset(control,state)*scale,scale);
+      image('strikeSocketFront',x,top,scale);
+      if(impact)image('strikeImpact',x,top,scale);
+    }
+    if(gateLayersReady(art)){
+      drawLayeredGate(ctx,art,state,cam,width);
+      return;
     }
     const s=gate.scale,gx=gate.x-gateFrame.anchorX*s,gy=gate.y-gateFrame.anchorY*s;
     ctx.save();
@@ -219,7 +258,17 @@
     ctx.restore();
     if(state.gateOpening)image('gateGlow',gx,gy,s);
   }
-  function drawGateForeground(ctx,art,cam,width){
+  function drawGateForeground(ctx,art,cam,width,state){
+    if(gateLayersReady(art)){
+      const {scale,axisX,frontFootY}=gateArt;
+      const x=gate.x-axisX*scale,y=gate.y-frontFootY*scale;
+      const w=gateArt.width*scale,h=gateArt.height*scale;
+      if(x<=cam+width&&x+w>=cam){
+        ctx.drawImage(art.gateFrontV11,x,y,w,h);
+        if(state?.gateOpening&&art.gateGlowV11?.naturalWidth)ctx.drawImage(art.gateGlowV11,x,y,w,h);
+      }
+      return;
+    }
     const frame=art.gateFrame, s=gate.scale;
     const gx=gate.x-gateFrame.anchorX*s,gy=gate.y-gateFrame.anchorY*s;
     const {openingRight:x,openingTop:y}=gateFrame;
