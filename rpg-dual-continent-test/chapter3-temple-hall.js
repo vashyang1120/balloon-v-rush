@@ -30,7 +30,11 @@
   for(let i=1;i<=5;i++){
     files['legacyStatue'+i]='hall/temple_companion_statue_legacy_0'+i+'.webp';
   }
-  const guardians = [{x:248, statue:'pompom'}, {x:5900, statue:'eric'}];
+  // Pupil centers and ellipse radii on the original guardian composites.
+  const guardians = [
+    {x:248, statue:'pompom', eyes:[[595,101,10,5,-.25],[674,129,7,6,.45]]},
+    {x:5900, statue:'eric', eyes:[[617,122,5,7,-.25],[676,114,7,5,-.25]]}
+  ];
   const corridors = [514, 2250, 2625, 5670, 6280];
   const reliefs = [897, 1268, 1680, 2500, 5020, 6210];
   const pillars = [456, 602, 775, 1038, 1178, 1390, 1581, 1812, 2100, 2370, 2680, 2965, 5100, 5380, 5710, 6125, 6385];
@@ -54,9 +58,9 @@
       width:statueImage.naturalWidth*scale,height:statueImage.naturalHeight*scale};
   }
 
-  function row(ctx,image,offset,y,width,height,scale=.5){
+  function row(ctx,image,offset,y,width,height){
     if(!image?.naturalWidth)return;
-    const tileWidth=image.naturalWidth*scale;
+    const tileWidth=image.naturalWidth*.5;
     const first=Math.floor(offset/tileWidth);
     for(let i=first;i*tileWidth-offset<width;i++){
       const x=i*tileWidth-offset;
@@ -69,13 +73,53 @@
   }
 
   function backdrop(ctx,art,cam,width){
-    // Keep an uninterrupted rear wall behind the high bay down to the
-    // bottom of the frame. Preserve the sandstone module's aspect ratio.
     const wall=art.sandstone;
-    if(wall?.naturalHeight)row(ctx,wall,cam*.72,0,width,540,540/wall.naturalHeight);
+    if(!wall?.naturalWidth)return;
+    row(ctx,wall,cam*.72,0,width,paving);
+    // Continue the same masonry below the rear wall's floor line.
+    ctx.save();
+    ctx.translate(0,paving*2);
+    ctx.scale(1,-1);
+    row(ctx,wall,cam*.72,0,width,paving);
+    ctx.restore();
+
+    // Recessed wall-to-paving joint under the stone bases.
+    const joint=ctx.createLinearGradient(0,artFloor,0,paving);
+    joint.addColorStop(0,'rgba(64,34,12,0)');
+    joint.addColorStop(.7,'rgba(64,34,12,.34)');
+    joint.addColorStop(1,'rgba(64,34,12,.58)');
+    ctx.save();
+    ctx.fillStyle=joint;
+    ctx.fillRect(0,artFloor,width,paving-artFloor);
+    ctx.restore();
   }
 
-  function architecture(ctx,art,cam,width){
+  function glowEyes(ctx,eyes,left,top,scale,age){
+    const duration=32;
+    if(!(age>=0&&age<duration))return;
+    ctx.save();
+    ctx.globalAlpha*=Math.min(1,(age+1)/5,(duration-age)/10);
+    ctx.translate(left,top);
+    ctx.scale(scale,scale);
+    for(const [x,y,rx,ry,angle] of eyes){
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(angle);
+      ctx.scale(rx,ry);
+      const light=ctx.createRadialGradient(0,0,0,0,0,1);
+      light.addColorStop(0,'#fff6be');
+      light.addColorStop(.56,'#ffcb4a');
+      light.addColorStop(1,'rgba(242,161,24,0)');
+      ctx.fillStyle=light;
+      ctx.beginPath();
+      ctx.ellipse(0,0,1,1,0,0,Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function architecture(ctx,art,cam,width,shrineId,shrineAge){
     function place(key,x,feet,scale=.5){
       const image=art[key];
       if(!image?.naturalWidth)return;
@@ -83,7 +127,6 @@
       if(x+w/2<cam||x-w/2>cam+width)return;
       ctx.drawImage(image,x-w/2,feet-h,w,h);
     }
-    for(const x of corridors)place('corridor',x,paving);
     for(const x of reliefs)place('relief',x,artFloor,.38);
     for(const {x} of guardians)place('guardianNiche',x,artFloor);
     for(const person of people){
@@ -94,14 +137,25 @@
       const {left,top,width:w,height}=statuePlacement(person,niche,statue);
       if(left+w>=cam&&left<=cam+width)ctx.drawImage(statue,left,top,w,height);
     }
-    for(const x of pillars)place('pillar',x,paving);
+    // The deep opening's built-in stone jambs finish the relief and niche
+    // edges at shared bays. Align all of their bases to the same rear sill.
+    for(const x of pillars)place('pillar',x,artFloor);
+    for(const x of corridors)place('corridor',x,artFloor);
     ctx.save();
     ctx.translate(cam,0);
     row(ctx,art.beam,cam,0,width,105);
     ctx.restore();
     for(const x of windows)place('clerestory',x,131);
     for(const x of [420,943,1438,2140,2655,3280,3830,4460,4900,5360,5880,6315])place('light',x+30,431);
-    for(const {x,statue} of guardians)place(statue,x,base,274/art[statue]?.naturalWidth);
+    for(const {x,statue,eyes} of guardians){
+      const image=art[statue];
+      if(!image?.naturalWidth||x+137<cam||x-137>cam+width)continue;
+      const scale=274/image.naturalWidth;
+      const height=image.naturalHeight*scale;
+      const left=x-137, top=base-height;
+      ctx.drawImage(image,left,top,274,height);
+      if(statue===shrineId)glowEyes(ctx,eyes,left,top,scale,shrineAge);
+    }
   }
 
   function foreground(ctx,art){

@@ -756,8 +756,8 @@ function drawTempleHint(message){
 }
 function nearGroundObject(x,distance=66){return Math.abs(p.x-x)<distance&&p.y>375;}
 function contextualInteract(){
-  return nearShrine()||(scene==='hall'?templeState().wellOpened&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105:
-    landed&&(nearWeakGuard()||(Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply()));
+  return nearShrine()||(scene==='under'&&landed&&
+    (nearWeakGuard()||(Math.abs(p.x-SHOP)<110&&p.y>350)||nearGroundObject(WELL_BOARD_X)||needsResupply()));
 }
 function nearShrine(){
   if(scene==='under'&&!landed)return null;
@@ -776,7 +776,7 @@ function useShrine(site){
     return;
   }
   const first=encounters.visitShrine(progress,site.id);
-  if(scene==='hall')hallShrineFeedback={site,until:t+90};
+  if(scene==='hall')hallShrineFeedback={site,at:t};
   if(site.id==='eric'&&encounters.cure(dungeonEncounter)){
     delete save.parasite;
     rescueEffect={scene,x:site.x,target:p.x,frames:54};
@@ -1626,7 +1626,7 @@ function update(){
       });
       return;
     }
-    if(templeState().wellOpened&&((atWell&&p.y>floor+12)||(pressed.KeyE&&p.x>=HALL_EXIT&&p.x<=HALL_RETURN+105))){
+    if(templeState().wellOpened&&atWell&&p.y>floor+12){
       enterWell();
       return;
     }
@@ -2314,7 +2314,7 @@ function drawShrines(){
     }else if(scene==='under'){
       sprite(id,x,floor,130);
     }
-    if(scene==='hall'&&hallShrineFeedback?.site===site&&t<hallShrineFeedback.until){
+    if(scene==='hall'&&hallShrineFeedback?.site===site&&t-hallShrineFeedback.at<90){
       rect(x-44,floor-166,88,26,'#172136ec');
       txt('✓ 已互動',x,floor-147,16,'#fff2bd');
     }else if(nearShrine()===site){
@@ -2351,7 +2351,7 @@ if(scene==='hall'){
 }else dungeon();
 g.save();g.translate(-cam,0);
 if(scene==='hall'){
-  hallArt.architecture(g,img,cam,W);
+  hallArt.architecture(g,img,cam,W,hallShrineFeedback?.site.id,t-hallShrineFeedback?.at);
   drawHallGround(WELL_MOUTH,floor,0,surface.lift.x,!templeState().wellOpened,true);
   for(const ledge of surface.ledges){
     if(ledge.x+ledge.w<cam||ledge.x>cam+W)continue;
