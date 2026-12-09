@@ -130,6 +130,20 @@
     guard.defeated=true;
     return contact;
   }
+  function guardGait(distance){
+    const stride=13, cycle=2*stride;
+    const legs=[0,stride].map(offset=>{
+      const phase=(distance+offset)%cycle;
+      // During stance, offset cancels travel. The loaded foot stays on
+      // the same world tile until its weight transfers to the other foot.
+      if(phase<stride)return {offset:stride/2-phase,lift:0};
+      const swing=(phase-stride)/stride;
+      const ease=swing*swing*(3-2*swing);
+      return {offset:stride*(ease-.5),lift:7*Math.sin(Math.PI*swing)};
+    });
+    const sway=1.6*Math.sin(Math.PI*(distance%stride)/stride)**2;
+    return {legs,sway};
+  }
   function stepGuard(guard,p){
     if(guard.defeated)return null;
     guard.moving=false;
@@ -168,7 +182,7 @@
     return null;
   }
   const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,returnWestSwarm,
-    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,igniteGuard,stepGuard,guardRules,parasiteRules,visitShrine};
+    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,igniteGuard,stepGuard,guardGait,guardRules,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;
 })(globalThis);

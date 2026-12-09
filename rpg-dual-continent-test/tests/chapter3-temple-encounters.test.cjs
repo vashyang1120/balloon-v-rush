@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,escapeJump,returnWestSwarm,
-  attach,igniteGuard,stepGuard,guardRules,infect,stepParasite,cure,parasiteRules,visitShrine,shrines
+  attach,igniteGuard,stepGuard,guardGait,guardRules,infect,stepParasite,cure,parasiteRules,visitShrine,shrines
 } = require('../chapter3-temple-encounters.js');
 const surface = require('../chapter3-temple-surface.js');
 
@@ -82,6 +82,35 @@ test('both guards patrol independently between the M01 scarab range and Eric', (
   for(const {left,right,torch,y} of guards){
     assert.ok(torch.x>left&&torch.x<right);
     assert.equal(y,470);
+  }
+});
+
+test('guard steps alternate with a fixed world anchor for each planted foot', () => {
+  for(const face of [-1,1]){
+    for(let stride=0;stride<4;stride++){
+      const leg=stride%2;
+      const offset=guardGait(stride*13).legs[leg].offset;
+      const planted=face*(stride*13+offset);
+      for(let distance=stride*13;distance<(stride+1)*13;distance+=.25){
+        const [stance,swing]=[guardGait(distance).legs[leg],guardGait(distance).legs[1-leg]];
+        assert.equal(stance.lift,0);
+        assert.equal(face*(distance+stance.offset),planted);
+        if(distance>stride*13)assert.ok(swing.lift>0);
+      }
+    }
+  }
+});
+
+test('the hall hydrogen supply sits after the final deck, before guard detection', () => {
+  const {hydrogenSupply,decks}=surface;
+  const {guards,swarms}=create();
+  assert.ok(hydrogenSupply.x>decks.at(-1).x+decks.at(-1).w);
+  assert.ok(hydrogenSupply.x>swarms[1].right+swarmHalfWidth);
+  assert.ok(hydrogenSupply.x<guards[0].left-guardRules.detect);
+  assert.equal(new Set(hydrogenSupply.rounds).size,4);
+  for(const x of hydrogenSupply.rounds){
+    assert.ok(x>swarms[1].right+swarmHalfWidth);
+    assert.ok(x-16<guards[0].left-guardRules.detect);
   }
 });
 

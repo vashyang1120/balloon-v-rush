@@ -393,8 +393,10 @@ const encounterArt={
   parasiteStart:'batch-b/ART-A51-V1-A-startled.png',
   parasitePain:'batch-b/ART-A51-V1-B-pain.png',
   parasitePortrait:'batch-b/ART-A51-V1-D-rpg-startled.png',
-  guardLeftShin:'batch-b/ART-A47-V2.1-B-left_shin_foot.png',
-  guardRightShin:'batch-b/ART-A47-V2.1-B-right_shin_foot.png',
+  guardLegL:'batch-b/ART-A47-M02.1-leg-L.png',
+  guardLegR:'batch-b/ART-A47-M02.1-leg-R.png',
+  swordPatrolTorso:'batch-b/ART-A47-M02.1-sword-patrol-torso.png',
+  hammerPatrolTorso:'batch-b/ART-A47-M02.1-hammer-patrol-torso.png',
   ...Object.fromEntries(Object.values(guardPoses).flat().map(pose=>[pose,'batch-b/ART-A47-V2.1-'+pose+'.png'])),
   ...Object.fromEntries(['shirt','vest','trousers'].flatMap(part=>[1,2,3].map(i=>
     [part+i,'batch-b/ART-A51-V1-C-'+part+'-0'+i+'.png']))),
@@ -471,7 +473,8 @@ async function loadTempleDogArt(key,path){
 window.c35TempleMediaReady=Promise.all([
   ...Object.entries(DOG_ART_ASSETS).map(([key,path])=>loadTempleDogArt(key,path)),
   ...Object.entries(officialArt).map(([key,file])=>loadTempleArt(key,file)),
-  ...['scarabCrawl','scarabCrowd','parasiteStart','parasitePain','parasitePortrait'].map(key=>loadTempleArt(key,encounterArt[key])),
+  ...['scarabCrawl','scarabCrowd','parasiteStart','parasitePain','parasitePortrait',
+    'guardLegL','guardLegR','swordPatrolTorso','hammerPatrolTorso'].map(key=>loadTempleArt(key,encounterArt[key])),
   loadImageRecord(getAssetRecord({path:RPG_ASSETS.balloonv_panic,type:'image',label:'小V慌張立繪'})),
   prepareTempleUmbrella(),
   sfxLoad('bossWallImpact'),
@@ -568,7 +571,9 @@ const templeNotePlaces=Object.freeze({
 const gasNotePlaces=templeNotePlaces.gas;
 const gasNoteId=gasNotePlaces.id;
 const WELL_BOARD_X=913;
-for(const item of items.filter(item=>item.type!=='coin')){
+const hallCylinder={x:surface.hydrogenSupply.x,y:surface.hydrogenSupply.y,type:'H'};
+const hallRounds=surface.hydrogenSupply.rounds.map(x=>({x,y:floor-22}));
+for(const item of [hallCylinder,...items.filter(item=>item.type!=='coin')]){
   item.name=item.type==='H'?'氫氣瓶':'氦氣瓶';
   item.onDiscover=()=>cylinder(item.type);
 }
@@ -1614,6 +1619,7 @@ function templeNoteTreasure(note,area){
     noteId:note.id,onDiscover:()=>collectTempleNote(note)};
 }
 const hallNotes=Object.values(templeNotePlaces).map(note=>templeNoteTreasure(note,'hall'));
+const hallTreasures=[...hallNotes,hallCylinder];
 items.push(...Object.values(templeNotePlaces).map(note=>templeNoteTreasure(note,'under')));
 function availableTempleTreasure(item){
   if(!item.onDiscover||item.found)return false;
@@ -1633,6 +1639,27 @@ function checkTempleTreasure(treasure){
       if(!rpgActive)checkHiddenTreasure();
     });
   }finally{currentHiddenTreasure=prior;}
+}
+function collectHallRounds(){
+  const collected=(templeState().hallRoundPickups??={});
+  let changed=false;
+  for(const round of hallRounds){
+    if(collected[round.x]||
+      !rectsOverlap(p.x-player.w/2,p.y-player.h,player.w,player.h,round.x-16,round.y-16,32,32))continue;
+    collected[round.x]=true;
+    playerInventory.roundBalloon=(Number(playerInventory.roundBalloon)||0)+1;
+    sfxPlay('balloonPickup');
+    changed=true;
+  }
+  if(changed)persistTemple();
+}
+function collectHallCylinder(){
+  if(!availableTempleTreasure(hallCylinder))return;
+  if(!encounters.near(p,hallCylinder.x,hallCylinder.y,28))return;
+  hallCylinder.found=true;
+  sfxPlay('secretDiscovered');
+  spawnTreasurePickupEffect('找到'+hallCylinder.name+'！','');
+  hallCylinder.onDiscover();
 }
 function cylinder(type){
   const first=!unlocked.H&&!unlocked.He;
@@ -1791,7 +1818,7 @@ function update(){
       sfxPlay('hammerHit');
     }
   }
-  if(pressed.inflate&&keys.inflate&&scene==='under'){beginInflate();if(inflating){pressed={};return}}
+  if(pressed.inflate&&keys.inflate){beginInflate();if(inflating){pressed={};return}}
   if(pressed.float&&!attached)startFlight();
   const checking=parasiteInspectFrames>0&&!!dungeonEncounter.parasite;
   if(checking&&--parasiteInspectFrames===0&&showScarabInfectionDetails())return;
@@ -1882,9 +1909,17 @@ function update(){
     const weak=pressed.KeyE&&nearWeakGuard();
     if(weak){installGuardBalloon(weak);pressed.KeyE=false;}
     if(updateSurfaceGuards())return;
-    const note=hallNotes.filter(availableTempleTreasure)
+    if(tutorialTank&&!tutorialShown){
+      tutorialShown=true;
+      teachInflation();
+      return;
+    }
+    collectHallRounds();
+    const treasures=bringBalloonDog?hallTreasures:hallNotes;
+    const treasure=treasures.filter(availableTempleTreasure)
       .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
-    checkTempleTreasure(note);
+    checkTempleTreasure(treasure);
+    if(!bringBalloonDog&&!rpgActive)collectHallCylinder();
     if(mode!=='play'||gameState!=='playing'||rpgActive)return;
     if(p.x>=surface.gate.x)prepareSurfaceArt();
     if(p.ground&&p.x>=surface.goal)win();
@@ -2512,26 +2547,37 @@ function guardFrame(guard){
     (guard.id==='sword'&&guard.leftFrames<=5?3:2):
     guard.phase==='stuck'?3:guard.phase==='recover'?4:0;
   const {root,sole,bodyTop,chests}=guardPoseArt;
+  const torso=img[guard.id+'PatrolTorso'];
+  const gait=guard.moving&&assetReady(torso)&&assetReady(img.guardLegL)&&assetReady(img.guardLegR)
+    ?encounters.guardGait(guard.distance):null;
   return {key:guardPoses[guard.id][pose],feet:guard.y+standingSoleOffset(),
-    scale:player.w*HERO_DRAW_SCALE*1.4/(sole-bodyTop),root,sole,chest:chests[guard.id][pose]};
+    scale:player.w*HERO_DRAW_SCALE*1.4/(sole-bodyTop),root,sole,chest:chests[guard.id][pose],torso,gait};
 }
+// Visible source bounds on the supplied 514 × 884 files, before trimming:
+// L [117,156,480,814], R [51,51,378,820]. The registered anchors below
+// refer to half-resolution, alpha-trimmed art and the original idle pose.
+const patrolLegArt=[
+  {key:'guardLegL',hip:[52.5,17],sole:[91.5,328.5],joint:[264,419],foot:252},
+  {key:'guardLegR',hip:[93,40],sole:[94,384],joint:[310,424],foot:335}
+];
 function drawPatrolGuard(guard,frame){
-  const pose=img[frame.key];
-  const legs=[[img.guardLeftShin,173,378],[img.guardRightShin,95.5,379]];
-  if(!guard.moving||!assetReady(pose)||!legs.every(([leg])=>assetReady(leg)))return false;
-  // V2.1 pieces start at (640,850) in the full pose before its 4× downsample.
-  const offsetX=160-frame.root,cut=489-frame.sole;
-  g.save();g.translate(guard.x,frame.feet);g.scale(guard.face*frame.scale,frame.scale);
-  g.save();g.beginPath();g.rect(-300,cut-1,600,160);g.clip();
-  legs.forEach(([leg,pivotX,pivotY],i)=>{
-    const phase=guard.distance/6+i*Math.PI;
-    const stride=20*Math.cos(phase), lift=Math.max(0,Math.sin(phase))*15;
-    g.save();g.translate(offsetX+pivotX+stride,-lift);g.rotate(stride*.006);
-    g.drawImage(leg,-pivotX,-pivotY);g.restore();
+  const {gait,torso,scale,root,sole,feet}=frame;
+  if(!gait)return false;
+  g.save();g.translate(guard.x,feet);g.scale(guard.face*scale,scale);
+  // Far leg behind near leg, with both sockets behind the belt and hands.
+  // Mirroring the whole coordinate system preserves those occlusions.
+  patrolLegArt.forEach(({key,hip,sole:shoe,joint,foot},i)=>{
+    const {offset,lift}=gait.legs[i];
+    const hipX=joint[0]-root, hipY=joint[1]-sole+gait.sway/scale;
+    const targetX=foot-root+offset/scale, targetY=-lift/scale;
+    const sourceX=shoe[0]-hip[0], sourceY=shoe[1]-hip[1];
+    const dx=targetX-hipX, dy=targetY-hipY;
+    const angle=Math.atan2(dy,dx)-Math.atan2(sourceY,sourceX);
+    const fit=Math.hypot(dx,dy)/Math.hypot(sourceX,sourceY);
+    g.save();g.translate(targetX,targetY);g.rotate(angle);g.scale(fit,fit);
+    g.drawImage(img[key],-shoe[0],-shoe[1]);g.restore();
   });
-  g.restore();
-  g.beginPath();g.rect(-300,-frame.sole,600,489);g.clip();
-  g.drawImage(pose,-frame.root,-frame.sole);
+  g.drawImage(torso,-root,-sole+gait.sway/scale);
   g.restore();
   return true;
 }
@@ -2540,10 +2586,10 @@ function guardBalloon(guard){
   if(guard.defeated||!['H','U'].includes(guard.gas))return null;
   const image=img['ball_'+guard.gas];
   if(!assetReady(image))return null;
-  const foil=guard.gas==='U', {root,sole,chest,feet,scale}=guardFrame(guard);
+  const foil=guard.gas==='U', {root,sole,chest,feet,scale,gait}=guardFrame(guard);
   const w=image.naturalWidth,h=image.naturalHeight,k=45/h;
   const left=guard.x+guard.face*(chest[0]-root)*scale-(foil?116:77)*k;
-  const top=feet+(chest[1]-sole)*scale-(foil?231:144)*k;
+  const top=feet+(chest[1]-sole)*scale+(gait?.sway??0)-(foil?231:144)*k;
   return {image,left,top,w,h,k,contact(flame){
     const startX=Math.max(0,Math.floor((flame.left-left)/k));
     const endX=Math.min(w,Math.ceil((flame.right-left)/k));
@@ -2837,6 +2883,12 @@ if(scene==='hall'){
   for(const note of hallNotes.filter(availableTempleTreasure)){
     withNativePose(()=>drawHiddenTreasure(note.x-16,{...note,y:note.y-16}));
   }
+  if(availableTempleTreasure(hallCylinder)&&(!bringBalloonDog||dogNoseLevel>0)&&Math.abs(hallCylinder.x-p.x)<400){
+    sprite('tank_H',hallCylinder.x,hallCylinder.y+15+Math.sin(frameCount*.05)*4,36);
+  }
+  for(const round of hallRounds){
+    if(!templeState().hallRoundPickups?.[round.x])drawRoundBalloon(round.x,round.y);
+  }
   const flag=ADVENTURE_ITEM_ICON;
   drawAdventureItemIcon('goalFlag',surface.goal+65+flag.goalFlagOffsetX,floor+flag.goalFlagOffsetY,flag.goalFlagScale,flag.goalFlagAlpha);
   if(qaDebug)txt('古老神殿',360,440,18,'#815a32');
@@ -3038,6 +3090,7 @@ function begin(fresh=false){
   }
   for(const item of items)item.found=false;
   for(const note of hallNotes)note.found=false;
+  hallCylinder.found=false;
   unlocked={...unlocked,...saved.unlocked};
   tankGas={...tankGas,...saved.tankGas};
   // Earlier saves can record gas without a separate acquisition flag.

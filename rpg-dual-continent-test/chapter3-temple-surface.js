@@ -16,6 +16,9 @@
   const end=6520+eastExtension;
   const goal=6370+eastExtension;
   const gasNote={x:2520,y:420};
+  // The last A44 deck ends at 5897. Supplies sit beyond the east swarm,
+  // before the sword guard can reach the player on its closest patrol pass.
+  const hydrogenSupply={x:5964,y:420,rounds:[5936,5958,5980,6000]};
   const bossNote={x:5935+guardExtension,y:420};
   const crusher={left:1763,right:2222,rest:370,down:483};
   const platformScale=lift.w/2172;
@@ -338,7 +341,7 @@
       if(x<=cam+width&&x+w>=cam)ctx.drawImage(art.gateFrontV11,x,y,w,h);
     }
   }
-  const api={files,readiness,lift,gate,gates,end,goal,eastExtension,guardExtension,eastScarabSafeEdge,gasNote,bossNote,ledges,decks,controls,locations,ground,crusher,
+  const api={files,readiness,lift,gate,gates,end,goal,eastExtension,guardExtension,eastScarabSafeEdge,gasNote,hydrogenSupply,bossNote,ledges,decks,controls,locations,ground,crusher,
     drawFloor,drawPlatformDeck,create,step,strike,switchY,strikeFoot,buttonY,buttonContact,crossGate,
     eastSwarmPatrol,crushScarab,draw,drawGateForeground};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
