@@ -2,6 +2,7 @@
 (function(root){
   'use strict';
   const floor=470;
+  const well={left:1227,right:1343};
   const lift={x:3200,w:300,low:floor,high:265};
   const gate={id:'westGate',x:4910,y:floor,scale:.32};
   const gates=[gate,{...gate,id:'eastGate',x:5575}];
@@ -241,9 +242,7 @@
     const {scale,scaleY,axisX,rearFootY,width,height}=gateArt;
     return [door.x-axisX*scale,door.y-rearFootY*scaleY,width*scale,height*scaleY];
   }
-  function drawLayeredGate(ctx,art,door,motion,cam,width){
-    const [x,y,w,h]=gateRect(door);
-    if(x>cam+width||x+w<cam)return;
+  function maskedGatePanel(ctx,art,door,motion){
     const offset=Math.round(motion.travel*gateArt.travel/gateTravel);
     let mask=gateMasks.get(door);
     if(!mask||mask.canvas.ownerDocument!==ctx.canvas.ownerDocument){
@@ -262,9 +261,7 @@
       panel.globalCompositeOperation='source-over';
       Object.assign(mask,{offset,source:art.gateMaskV11,panel:art.gatePanelV11});
     }
-    ctx.drawImage(art.gateRearV11,x,y,w,h);
-    ctx.drawImage(mask.canvas,x,y,w,h);
-    ctx.drawImage(art.gateLintelV11,x,y,w,h);
+    return mask.canvas;
   }
   function drawPlatformDeck(ctx,art,x,top,width){
     const image=art.liftPlatform;
@@ -336,16 +333,23 @@
       if(impact)image('strikeImpact',x,top,scale);
     }
     if(!gateLayersReady(art))return;
-    for(const door of gates)drawLayeredGate(ctx,art,door,state.gates[door.id],cam,width);
+    for(const door of gates){
+      const [x,y,w,h]=gateRect(door);
+      if(x>cam+width||x+w<cam)continue;
+      ctx.drawImage(art.gateRearV11,x,y,w,h);
+      ctx.drawImage(art.gateLintelV11,x,y,w,h);
+    }
   }
-  function drawGateForeground(ctx,art,cam,width){
+  function drawGateForeground(ctx,art,state,cam,width){
     if(!gateLayersReady(art))return;
     for(const door of gates){
       const [x,y,w,h]=gateRect(door);
-      if(x<=cam+width&&x+w>=cam)ctx.drawImage(art.gateFrontV11,x,y,w,h);
+      if(x>cam+width||x+w<cam)continue;
+      ctx.drawImage(maskedGatePanel(ctx,art,door,state.gates[door.id]),x,y,w,h);
+      ctx.drawImage(art.gateFrontV11,x,y,w,h);
     }
   }
-  const api={files,readiness,lift,gate,gates,end,goal,eastExtension,guardExtension,eastScarabSafeEdge,gasNote,hydrogenSupply,bossNote,ledges,decks,controls,locations,ground,crusher,
+  const api={files,readiness,well,lift,gate,gates,end,goal,eastExtension,guardExtension,eastScarabSafeEdge,gasNote,hydrogenSupply,bossNote,ledges,decks,controls,locations,ground,crusher,
     drawFloor,drawPlatformDeck,crusherDeck,create,step,strike,switchY,strikeFoot,buttonY,buttonContact,crossGate,
     eastSwarmPatrol,crushScarab,draw,drawGateForeground};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;

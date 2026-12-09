@@ -23,11 +23,12 @@
     {id:'hammer',x:6780,y:470,left:6680,right:7080,torch:{x:6970,y:282,phase:3}}
   ];
   const eastBounds=surface.eastSwarmPatrol(swarmHalfWidth,surface.eastScarabSafeEdge);
+  const westEscapeStop=shrines[0].x+shrineRadius+swarmHalfWidth;
+  const westPatrolEnd=3172;
   const swarmStarts=[
-    {id:'west',x:3172,face:-1,left:1585,right:3172,sanctuary:'pompom'},
+    {id:'west',x:westPatrolEnd,face:-1,left:westEscapeStop,right:westPatrolEnd,sanctuary:'pompom'},
     {id:'east',x:(surface.gates[0].x+surface.gates[1].x)/2,face:1,...eastBounds,sanctuary:'eric'}
   ];
-  const westEscapeStop=shrines[0].x+shrineRadius+swarmHalfWidth;
   function escapeJump(hero,wellLip,holdingLeft){
     return holdingLeft&&hero.ground&&hero.x>=wellLip+9&&hero.x<=wellLip+17;
   }
@@ -37,7 +38,8 @@
       swarms:swarmStarts.map(home=>({...home,y:470,patrolOnly:false,pursuitAge:0,boundaryHold:0,turnTravel:0,moving:false})),
       guards:guardians.map(home=>({...home,x:saved?.[home.id]?.defeated&&Number.isFinite(saved[home.id].x)?saved[home.id].x:home.x,
         phase:'idle',leftFrames:0,face:1,gas:saved?.[home.id]?.gas||null,
-        defeated:saved?.[home.id]?.defeated===true,struck:false,moving:false,distance:0})),
+        defeated:saved?.[home.id]?.defeated===true,blastInjury:saved?.[home.id]?.blastInjury===true,
+        struck:false,moving:false,distance:0})),
       parasite:parasite?{elapsed:Math.max(0,Math.floor(Number(parasite.elapsed)||0))%parasiteRules.tick}:null
     };
   }
@@ -71,8 +73,8 @@
       const wave=chaseWave(s);
       const speed=p.vx<0?3.8+wave+Math.max(-.95,Math.min(.95,(gap-117)*.022)):4.65+wave;
       const protectedId=protectedBy(p.x);
-      const target=protectedId===s.sanctuary?westEscapeStop:p.x;
-      s.x=Math.max(westEscapeStop,Math.min(s.right,approach(s.x,target,speed)));
+      const target=protectedId===s.sanctuary?s.left:Math.max(s.left,p.x);
+      s.x=Math.max(s.left,Math.min(s.right,approach(s.x,target,speed)));
       s.moving=s.x!==before;
       if(protectedId===s.sanctuary&&s.x===target){
         s.boundaryHold=32;
@@ -103,14 +105,17 @@
     }
     return null;
   }
-  function returnWestSwarm(s){
-    s.moving=s.x<s.left;
-    if(!s.moving)return false;
-    s.x=approach(s.x,s.left,3.1);
-    s.face=1;
-    s.boundaryHold=0;
-    s.patrolOnly=false;
-    return true;
+  function setWestSwarmTerrain(s,wellOpened){
+    const westEdge=surface.well.left-swarmHalfWidth, eastEdge=surface.well.right+swarmHalfWidth;
+    const westBank=wellOpened&&s.x<(westEdge+eastEdge)/2;
+    s.left=wellOpened&&!westBank?eastEdge:westEscapeStop;
+    s.right=westBank?westEdge:westPatrolEnd;
+    // If the hay collapses beneath the swarm, settle it on the nearest solid bank.
+    const bank=Math.max(s.left,Math.min(s.right,s.x));
+    if(bank===s.x)return;
+    s.face=bank===s.left?1:-1;
+    s.x=bank;
+    s.turnTravel=swarmTurnDistance;
   }
   function repelSwarm(s,face,x){
     s.x=Math.max(s.left,Math.min(s.right,x));
@@ -209,7 +214,7 @@
     }
     return null;
   }
-  const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,returnWestSwarm,
+  const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,setWestSwarmTerrain,
     protectedBy,stepSwarm,repelSwarm,infect,stepParasite,parasiteTimeLeft,cure,attach,igniteGuard,stepGuard,guardWeaponHits,
     guardGait,guardRules,guardGases,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;

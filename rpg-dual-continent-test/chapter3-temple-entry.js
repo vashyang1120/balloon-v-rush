@@ -262,12 +262,12 @@
   function departTemple() {
     if (h2Busy(900, 'c35go')) return;
     loadTemple().then(() => {
-      if(retryTemple()){
+      if(recovery()?.atHome)window.resumeTempleAtEntrance();
+      else if(retryTemple()){
         bringBalloonDog=nextBringDog===true;
         nextBringDog=false;
         window.startTempleIntegration();
-      }else if(recovery()?.atHome)window.resumeTempleAtEntrance();
-      else if (c2Is34Clear()) window.startTempleIntegration();
+      }else if (c2Is34Clear()) window.startTempleIntegration();
     }).catch(() => h2Toast('神殿素材載入失敗，請再按一次出發。'));
   }
   window.h2Go = function () {
@@ -276,7 +276,7 @@
   };
   const homeGoNext = window.homeGoNextLevel;
   window.homeGoNextLevel = function () {
-    if (retryTemple()) return departTemple();
+    if (retryTemple() || recovery()?.atHome) return departTemple();
     return homeGoNext.apply(this, arguments);
   };
   const renderCenter = window.h2RenderCenter;

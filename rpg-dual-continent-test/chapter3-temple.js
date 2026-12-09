@@ -278,7 +278,7 @@ function proceedAfterRecovery(toHome, preview=false){
       delete data.recovery;
       saveInventory();
     };
-    const kind=recovery.retryKind===undefined?
+    const kind=recovery.source==='guard-blast'?null:recovery.retryKind===undefined?
       (recovery.showRpg?(recovery.mixed?'mixed':recovery.reason):null):recovery.retryKind;
     if(kind)retryDialogue(kind,complete,preview);
     else complete();
@@ -526,7 +526,8 @@ surfaceHammerIcon.src=controls.iconSource('basicHammer');
 img.surfaceHammerIcon=surfaceHammerIcon;
 const g=ctx,$=id=>document.getElementById('c35-'+id);let keys={},pressed={},t=0,scene='hall',cam=0,mode='title';let p,dog,balloons,gas,seen,done,checkpoint,flash,particles,toast,toastEnd,trapTime,fireHit,merchantVisited,exitReady,wear,score;const W=960,H=540, floor=470;
 // Keep a full-width walking trap and a generous jump window within the normal jump arc.
-const HALL_TRAP=1227, HALL_EXIT=1343, HALL_RETURN=1445, HALL_END=surface.end;
+const {left:HALL_TRAP,right:HALL_EXIT}=surface.well;
+const HALL_RETURN=1445, HALL_END=surface.end;
 const ORIGINAL_WELL_OPENING=170;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
 const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.lift.x-HALL_EXIT},...surface.ledges,...surface.decks];
@@ -615,7 +616,23 @@ let chargeTicks, standardHold, fireCheckpoint;
 let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, returned;
 let vendorIncident=false;
 function vendorDisguised(accidents){return Boolean(accidents?.U);}
-function exploredBeforeRecovery(accidents){return Boolean(accidents?.H||accidents?.U);}
+function restoreWellProgress(saved){
+  if(saved.wellOpened)return false;
+  // The merchant, helium cylinder and stage coin ledger were exclusive to the underground route.
+  const explored=saved.vendorMet||saved.unlocked?.He||saved.tankGas?.He>0||
+    Object.keys(saved.pendingStageCoins??{}).length||Object.keys(saved.spentStageCoins??{}).length;
+  if(!explored)return false;
+  saved.wellOpened=true;
+  saved.wellOpenedBy='legacy-underground';
+  saved.firstLandingSeen=true;
+  return true;
+}
+function openWellFor(reason){
+  const saved=templeState();
+  saved.wellOpened=true;
+  saved.wellOpenedBy??=reason;
+  encounters.setWestSwarmTerrain(dungeonEncounter.swarms[0],true);
+}
 function pendingCoins(){
   let total=0;
   for(const value of collectedCoins.values())total+=value;
@@ -861,7 +878,7 @@ function installGuardBalloon(guard){
 }
 function saveGuardState(guard){
   (templeState().guards??={})[guard.id]={gas:guard.gas,defeated:guard.defeated,
-    ...(guard.defeated?{x:guard.x}:{})};
+    ...(guard.defeated?{x:guard.x,blastInjury:guard.blastInjury===true}:{})};
   persistTemple();
 }
 function encounterHurt(lethal=false,damage=1){
@@ -969,7 +986,7 @@ function updateSurfaceSwarms(){
     }
     if(swarm.defeated)continue;
     const lesson=west&&scarabLesson==='chase';
-    if(west&&!scarabLesson&&encounters.returnWestSwarm(swarm))continue;
+    if(west)encounters.setWestSwarmTerrain(swarm,templeState().wellOpened===true);
     const cross=west?null:(from,to)=>surface.crossGate(surfaceState,from,to,swarm.y,scarabHitHeight,encounters.swarmHalfWidth);
     const sanctuary=encounters.stepSwarm(swarm,p,lesson,cross);
     if(lesson&&sanctuary==='pompom'){
@@ -1015,7 +1032,7 @@ const guardWeaponDialogue={
 function recordGuardWeapon(weapon){
   if(dungeonEncounter.guards.some(guard=>guard.defeated))return;
   const progress=(templeState().guardExploration??={});
-  if(progress.victory||progress.firstWeapon===weapon||progress.bothWeapons)return;
+  if(progress.firstDefeat||progress.victory||progress.firstWeapon===weapon||progress.bothWeapons)return;
   const first=!progress.firstWeapon;
   if(first)progress.firstWeapon=weapon;
   else progress.bothWeapons=true;
@@ -1038,13 +1055,32 @@ function hitGuardArmor(weapon,{x,y,w,h}){
 }
 function showGuardVictory(){
   const progress=templeState().guardExploration;
-  if(progress?.victory!=='pending'||player.hp<=0||mode!=='play'||gameState!=='playing'||rpgActive)return false;
-  const playing=dungeonEncounter.guards.some(({blast,debrisAt})=>
+  if(!progress||player.hp<=0||mode!=='play'||gameState!=='playing'||rpgActive)return false;
+  const guards=dungeonEncounter.guards;
+  const playing=guards.some(({blast,debrisAt})=>
     (blast&&(t-blast.at)*1000/60<guardBlastDurationMs)||(debrisAt!==undefined&&t-debrisAt<39));
   if(playing)return false;
-  progress.victory='shown';
+  const visibleRemains=guard=>guard.defeated&&guard.x>cam+28&&guard.x<cam+W-28&&
+    encounters.near(p,guard.x,guard.y,180);
+  if(progress.safeVictory==='pending'){
+    const safeGuard=guards.find(guard=>guard.id===progress.safeGuard);
+    if(safeGuard&&(safeGuard.blast||visibleRemains(safeGuard))){
+      progress.safeVictory='shown';
+      delete progress.safeGuard;
+      persistTemple();
+      dialog('小V',[rpgLine('happy','太棒了! {g:找到方法}{b:擊敗}他們了!!!')],[],'guard-victory',play,true);
+      return mode!=='play';
+    }
+  }
+  if(progress.observedBlastInjury||!assetReady(img['E-head'])||!assetReady(img['E-torso']))return false;
+  const nearbyRemains=guards.some(guard=>guard.blastInjury&&guard.debrisAt===undefined&&visibleRemains(guard));
+  if(!nearbyRemains)return false;
+  progress.observedBlastInjury=true;
   persistTemple();
-  dialog('小V',[rpgLine('happy','太棒了! {g:找到方法}{b:擊敗}他們了!!!')],[],'guard-victory',play,true);
+  dialog('小V',[
+    rpgLine('shocked','咦?! {g:守衛}也被{r:爆炸炸壞}了!'),
+    rpgLine('happy',' 所以我只要{b:小心}{r:不要被炸到}就可以了!')
+  ],[],'guard-blast-remains',play,true);
   return mode!=='play';
 }
 function updateSurfaceGuards(){
@@ -1079,12 +1115,8 @@ function updateSurfaceGuards(){
     const flame=encounters.igniteGuard(guard,balloon,torchFlameBounds(guard.torch));
     if(!flame)continue;
     const {contact,gas}=flame;
-    if(gas!=='He'&&!dungeonEncounter.guards.some(other=>other!==guard&&other.defeated)){
-      const progress=(templeState().guardExploration??={});
-      progress.victory??='pending';
-    }
-    saveGuardState(guard);
     if(gas==='He'){
+      saveGuardState(guard);
       burstX=contact.x;burstY=contact.y;burstType='He';burst=15;
       sound('pop');
       continue;
@@ -1094,10 +1126,18 @@ function updateSurfaceGuards(){
       top:frame.feet-(guardPoseArt.sole-guardPoseArt.bodyTop)*frame.scale,bottom:frame.feet};
     guard.impact={x:guard.x,y:frame.feet-25,at:t};
     guard.debrisAt=t;
-    if(encounters.near(p,guard.x,guard.y,105)){
+    const progress=(templeState().guardExploration??={});
+    progress.firstDefeat=true;
+    guard.blastInjury=encounters.near(p,guard.x,guard.y,105);
+    if(!guard.blastInjury&&!progress.safeVictory){
+      progress.safeVictory='pending';
+      progress.safeGuard=guard.id;
+    }
+    saveGuardState(guard);
+    if(guard.blastInjury){
       releaseFlight();
       flightCount=0;
-      injury(gas,contact,false,bounds);
+      injury(gas,contact,false,bounds,'guard-blast');
       return true;
     }
     guard.blast={contact,at:t,size:accidentModel.blastSize(contact,bounds)};
@@ -1238,12 +1278,13 @@ function startWellTravel(direction){
 function wellReturn(){
   const bundle=attached?{gas:flightGas,count:flightCount}:null;
   releaseFlight();
-  templeState().wellOpened=true;
+  openWellFor('underground');
+  persistTemple();
   startWellTravel(-1);
   wellTravel.bundle=bundle;
 }
 function enterWell(){
-  templeState().wellOpened=true;
+  openWellFor('underground');
   persistTemple();
   startWellTravel(1);
 }
@@ -1293,7 +1334,7 @@ function drawWellTravel(){
   }
   drawTempleDog({x:center,y:feet+9*(1-ending),face:1,ground:false,vx:0,vy:wellTravel.direction*4},false);
 }
-function injury(k,contact={x:p.x,y:p.y-105},preview=false,extraBounds){
+function injury(k,contact={x:p.x,y:p.y-105},preview=false,extraBounds,source='balloon-fire'){
   const state=templeState();
   if(state.recovery&&!state.recovery.atHome)return;
   const shot=preview?undefined:{
@@ -1314,10 +1355,13 @@ function injury(k,contact={x:p.x,y:p.y-105},preview=false,extraBounds){
     else sound('pop');
   }
   const accidents=state.accidents??={};
-  const retryKind=accidentModel.retryKind(accidents,k);
-  accidents[k]=(accidents[k]||0)+1;
-  vendorIncident=vendorDisguised(accidents);
-  state.recovery={reason:k,mixed:Boolean(accidents.H&&accidents.U),showRpg:Boolean(retryKind),retryKind,until:Date.now()+RECOVERY_MS};
+  const guardBlast=source==='guard-blast';
+  const retryKind=guardBlast?null:accidentModel.retryKind(accidents,k);
+  const ledger=guardBlast?(accidents.guardBlast??={}):accidents;
+  ledger[k]=(ledger[k]||0)+1;
+  if(!guardBlast)vendorIncident=vendorDisguised(accidents);
+  state.recovery={source,reason:k,mixed:!guardBlast&&Boolean(accidents.H&&accidents.U),
+    showRpg:Boolean(retryKind),retryKind,until:Date.now()+RECOVERY_MS};
   persistTemple();
   showRecovery(shot);
 }
@@ -1978,7 +2022,7 @@ function update(){
       return;
     }
     if(!templeState().wellOpened&&atWell&&oldY<=floor+1&&p.y>floor+1&&p.vy>0){
-      templeState().wellOpened=true;
+      openWellFor('trap');
       persistTemple();
       sfxPlay('c35TrapBreak');
       dialog('小V',[rpgLine('shocked','哇啊啊啊！腳下竟然有個陷阱！')],[],'trap',()=>{
@@ -3131,7 +3175,7 @@ if(finishedBalloon){
   drawInflationBalloon(x,y-age*4.6,type,size);
   g.restore();
 }
-if(scene==='hall')surface.drawGateForeground(g,img,cam,W);
+if(scene==='hall')surface.drawGateForeground(g,img,surfaceState,cam,W);
 if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
 const [id,label,,action,k]=currentGear();
 const status=$('gearStatus');
@@ -3167,7 +3211,7 @@ rpgImgs.balloonv_temple_hurt=img.hero_hurt;
 const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devPrototype:true};
 const native=(name,make)=>{window[name]=make(window[name])};
 
-function begin(fresh=false){
+function begin(fresh=false,resetBattle=false){
   clearScarabWarningControls();
   screenFreezeForTest=false;
   hallShrineFeedback=null;
@@ -3193,6 +3237,18 @@ function begin(fresh=false){
   finishedBalloon=null;
   collectedCoins.clear();
   const saved=templeState();
+  if(resetBattle&&saved.guards){
+    if(Object.values(saved.guards).some(guard=>guard.defeated)){
+      (saved.guardExploration??={}).firstDefeat=true;
+    }
+    if(saved.guardExploration?.safeVictory==='pending'){
+      delete saved.guardExploration.safeVictory;
+      delete saved.guardExploration.safeGuard;
+    }
+    delete saved.guards;
+    saveInventory();
+  }
+  if(restoreWellProgress(saved))saveInventory();
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardShakeUntil=0;
   rescueEffect=null;parasitePainFrames=0;parasiteInspectFrames=0;
   scarabLesson=saved.scarabEscapeB3Seen?null:'pending';
@@ -3203,12 +3259,6 @@ function begin(fresh=false){
   if(dungeonEncounter.parasite)saved.parasite=dungeonEncounter.parasite;
   prepareSurfaceArt();
   if(saved.gasNoteRead)window.AdvNotes?.collect(gasNoteId,'legacy-read');
-  // An existing accident records that a pre-Revision 2 player already explored underground.
-  if(exploredBeforeRecovery(saved.accidents)&&!saved.firstLandingSeen){
-    saved.firstLandingSeen=true;
-    saved.wellOpened=true;
-    saveInventory();
-  }
   for(const item of items)item.found=false;
   for(const note of hallNotes)note.found=false;
   hallCylinder.found=false;
@@ -3302,7 +3352,7 @@ function returnTempleHome(){
   return true;
 }
 
-for(const [button,action] of [['btn-go-home',()=>openHomeScreen('normal')],['btn-play-again',()=>begin(true)]]){
+for(const [button,action] of [['btn-go-home',()=>openHomeScreen('normal')],['btn-play-again',()=>begin(true,true)]]){
   for(const event of ['click','touchstart'])document.getElementById(button)?.addEventListener(event,e=>{
     if(!active||mode!=='clear')return;
     e.preventDefault();e.stopImmediatePropagation();action();
@@ -3475,7 +3525,7 @@ native('pauseGame',base=>function(){
 });
 native('restart',base=>function(){
   if(!active)return base.apply(this,arguments);
-  if(mode!=='recovery')begin(true);
+  if(mode!=='recovery')begin(true,mode!=='failed');
 });
 native('loadLevel',base=>function(index){
   if(active&&LEVELS[index]!==stage)leave();

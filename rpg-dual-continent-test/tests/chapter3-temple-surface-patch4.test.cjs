@@ -106,13 +106,14 @@ test('formal A45 masks the lifted panel and draws the front column in a separate
   const room=surface.create();
   room.gates[surface.gate.id].travel=729;
   surface.draw(ctx,art,room,4650,520);
+  assert.deepEqual(sceneCalls,['gateRearV11','gateLintelV11']);
+  sceneCalls.push('actors');
+  surface.drawGateForeground(ctx,art,room,4650,520);
   assert.deepEqual(maskCalls,[
     ['gatePanelV11',0,-740,'source-over'],
     ['gateMaskV11',0,0,'destination-in']
   ]);
-  assert.deepEqual(sceneCalls,['gateRearV11','masked panel','gateLintelV11']);
-  surface.drawGateForeground(ctx,art,4650,520);
-  assert.equal(sceneCalls.at(-1),'gateFrontV11');
+  assert.deepEqual(sceneCalls,['gateRearV11','gateLintelV11','actors','masked panel','gateFrontV11']);
   const rear=columnBounds.get('gateRearV11'), front=columnBounds.get('gateFrontV11');
   assert.deepEqual(rear,front);
   assert.ok(Math.abs(rear.y+1461*rear.h/1570-surface.gate.y)<1e-6);
@@ -133,7 +134,7 @@ test('both full A45 masks render in the same frame at independent heights', () =
   const state=surface.create();
   state.gates[surface.gates[1].id].travel=729;
   surface.draw(ctx,art,state,4690,1100);
-  surface.drawGateForeground(ctx,art,4690,1100);
+  surface.drawGateForeground(ctx,art,state,4690,1100);
   assert.deepEqual(masks,[-0,-740]);
   const rear=draw.filter(x=>x.name==='gateRearV11');
   const front=draw.filter(x=>x.name==='gateFrontV11');

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
-  create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,escapeJump,returnWestSwarm,
+  create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,escapeJump,setWestSwarmTerrain,
   attach,igniteGuard,stepGuard,guardWeaponHits,guardGait,guardRules,infect,stepParasite,parasiteTimeLeft,cure,parasiteRules,visitShrine,shrines
 } = require('../chapter3-temple-encounters.js');
 const surface = require('../chapter3-temple-surface.js');
@@ -10,7 +10,7 @@ test('the first chase gains and loses distance and stops at Pompom’s boundary'
   const [swarm] = create().swarms;
   const player = {x:swarm.x-153,y:470,vx:-3.8};
   let lastGap=swarm.x-player.x, gaining=false, fallingBack=false, reached;
-  assert.ok(swarm.left>1343);
+  assert.ok(swarm.left<surface.well.left);
   for(let frame=0;frame<900&&!reached;frame++){
     player.x=Math.max(248,player.x-3.8);
     reached=stepSwarm(swarm,player,true);
@@ -26,8 +26,59 @@ test('the first chase gains and loses distance and stops at Pompom’s boundary'
   assert.equal(reached,'pompom');
   assert.equal(protectedBy(swarm.x-swarmHalfWidth),'pompom');
   assert.equal(protectedBy(swarm.x-swarmHalfWidth+1),undefined);
-  while(returnWestSwarm(swarm))assert.ok(swarm.face>0);
-  assert.equal(swarm.x,swarm.left);
+  const sanctuary=swarm.x;
+  for(let frame=0;frame<40;frame++)stepSwarm(swarm,player);
+  assert.ok(swarm.x>sanctuary);
+});
+
+test('the west swarm crosses intact hay and stops on the sanctuary side', () => {
+  const [swarm]=create().swarms;
+  swarm.x=surface.well.right+100;
+  const player={x:248,y:470};
+  const seen=[];
+  for(let frame=0;frame<400;frame++){
+    setWestSwarmTerrain(swarm,false);
+    stepSwarm(swarm,player);
+    seen.push(swarm.x);
+  }
+  assert.ok(seen.some(x=>x>surface.well.left&&x<surface.well.right));
+  assert.equal(Math.min(...seen),swarm.left);
+  assert.equal(protectedBy(swarm.left-swarmHalfWidth),'pompom');
+});
+
+test('an open well keeps the west swarm on whichever bank it occupies', () => {
+  const player={x:surface.well.left-50,y:470};
+  for(const startingSide of ['east','west']){
+    const [swarm]=create().swarms;
+    if(startingSide==='west'){swarm.x=surface.well.left-70;swarm.face=1;}
+    else swarm.x=surface.well.right+70;
+    let reversed=false;
+    for(let frame=0;frame<140;frame++){
+      setWestSwarmTerrain(swarm,true);
+      stepSwarm(swarm,player);
+      if(startingSide==='west'){
+        assert.ok(swarm.x+swarmHalfWidth<=surface.well.left);
+        reversed||=swarm.face===-1;
+      }else{
+        assert.ok(swarm.x-swarmHalfWidth>=surface.well.right);
+        reversed||=swarm.face===1;
+      }
+    }
+    assert.ok(reversed);
+  }
+});
+
+test('open-well escape lesson finishes at the shrine without walking across the hole', () => {
+  const [swarm]=create().swarms;
+  const player={x:3000,y:470,vx:-3.8};
+  let reached;
+  for(let frame=0;frame<1000&&!reached;frame++){
+    player.x=Math.max(248,player.x-3.8);
+    setWestSwarmTerrain(swarm,true);
+    reached=stepSwarm(swarm,player,true);
+    assert.ok(swarm.x-swarmHalfWidth>=surface.well.right);
+  }
+  assert.equal(reached,'pompom');
 });
 
 test('holding left during the lesson provides enough jump range to cross the open well', () => {
