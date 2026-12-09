@@ -150,6 +150,7 @@
     constructor(host, opts = {}) {
       this.host = host;
       this.baseUrl = opts.baseUrl || '';
+      this.loadImage = opts.loadImage || (src => loadImage(src));
       this.mode = opts.mode === 'edit' ? 'edit' : 'play';   // edit＝編輯預覽（對話不阻塞）；play＝正式播放
       this.speed = 1;
       this.t = 0;
@@ -228,8 +229,8 @@
         const st = this.assetState[id];
         if (st && st.src === src && (st.ok || st.loading)) return st.loading || Promise.resolve();
         const s = this.assetState[id] = { src, ok: false, failed: false, w: a.width || 0, h: a.height || 0 };
-        s.loading = loadImage(src).then(img => {
-          s.img = img; s.ok = true; s.w = img.naturalWidth || s.w; s.h = img.naturalHeight || s.h;
+        s.loading = this.loadImage(src, st?.failed === true).then(img => {
+          s.img = img; s.renderSrc = img.src; s.ok = true; s.w = img.naturalWidth || s.w; s.h = img.naturalHeight || s.h;
         }).catch(() => { s.failed = true; }).then(() => { s.loading = null; });
         return s.loading;
       });
@@ -354,7 +355,7 @@
           if (!el) return;
           const set = (img, id) => {
             const st = this.assetState[id];
-            const want = st && st.ok ? st.src : '';
+            const want = st && st.ok ? st.renderSrc || st.src : '';
             if (want && img.getAttribute('src') !== want) img.src = want;
             if (!want && img.getAttribute('src')) img.removeAttribute('src');
           };

@@ -64,3 +64,16 @@ test('429 honors Retry-After for that origin and leaves other origins usable', a
   assert.deepEqual(arrivals.map(([host]) => host), ['example.test', 'example.org', 'example.test']);
   assert.ok(arrivals[2][1] - arrivals[0][1] >= 950);
 });
+
+test('the transfer ceiling also stops a response that sends bytes indefinitely', async () => {
+  const loader = create({ idleMs: 250, maxTransferMs: 90, fetchAsset: async (url, { signal }) => {
+    return new Response(new ReadableStream({ start(stream) {
+      const tick = setInterval(() => stream.enqueue(new Uint8Array([1])), 15);
+      signal.addEventListener('abort', () => {
+        clearInterval(tick);
+        stream.error(signal.reason);
+      }, { once: true });
+    } }));
+  } });
+  await assert.rejects(loader.download('https://example.test/feed'), /timeout/);
+});

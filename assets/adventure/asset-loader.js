@@ -8,11 +8,12 @@
     preview: false
   });
 
-  function create({ limit = 4, fetchAsset = root.fetch?.bind(root), idleMs = 12000 } = {}) {
+  function create({ limit = 4, fetchAsset = root.fetch?.bind(root), idleMs = 12000, maxTransferMs = 120000 } = {}) {
     const queue = [];
     const cooldown = new Map();
     let active = 0;
     let background = 0;
+    let required = 0;
     let visual = 0;
     let scheduled = false;
     let wake;
@@ -29,7 +30,8 @@
           if (cooldown.has(job.origin)) return false;
           const priority = job.priority();
           if (priority === Priority.INTERFACE) return visual === 0;
-          return priority < Priority.BACKGROUND || background === 0;
+          return priority < Priority.BACKGROUND ||
+            (background === 0 && required === 0 && !queue.some(pending => pending.priority() === Priority.REQUIRED));
         });
         if (index < 0) break;
         const [job] = queue.splice(index, 1);
@@ -40,10 +42,12 @@
         peak = Math.max(peak, active);
         if (isBackground) background++;
         if (isVisual) visual++;
+        if (priority === Priority.REQUIRED) required++;
         transfer(job.url, job.idleMs).then(job.resolve, job.reject).finally(() => {
           active--;
           if (isBackground) background--;
           if (isVisual) visual--;
+          if (priority === Priority.REQUIRED) required--;
           schedule();
         });
       }
@@ -61,9 +65,11 @@
       const abort = new AbortController();
       let timer;
       let timedOut = false;
+      const failTimeout = () => { timedOut = true; abort.abort(); };
+      const transferLimit = setTimeout(failTimeout, maxTransferMs);
       const refresh = () => {
         clearTimeout(timer);
-        timer = setTimeout(() => { timedOut = true; abort.abort(); }, deadline);
+        timer = setTimeout(failTimeout, deadline);
       };
       refresh();
       try {
@@ -98,6 +104,7 @@
         throw error;
       } finally {
         clearTimeout(timer);
+        clearTimeout(transferLimit);
       }
     }
 
@@ -117,20 +124,31 @@
   const transport = create();
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+  function bounded(promise, ms, label) {
+    let timer;
+    const timeout = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(label)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  }
+
   async function imageFromBlob(blob, keepUrl) {
     const image = new Image();
     const url = URL.createObjectURL(blob);
     let succeeded = false;
     try {
-      await new Promise((resolve, reject) => {
+      await bounded(new Promise((resolve, reject) => {
         image.onload = resolve;
         image.onerror = () => reject(new Error('decode'));
         image.src = url;
-      });
+      }), 12000, 'image decode timeout');
+      if (image.decode) await bounded(image.decode(), 12000, 'image decode timeout');
       if (!image.naturalWidth) throw new Error('decode');
       succeeded = true;
       return image;
     } finally {
+      image.onload = image.onerror = null;
+      if (!succeeded) image.removeAttribute('src');
       if (!keepUrl || !succeeded) URL.revokeObjectURL(url);
     }
   }
@@ -139,7 +157,7 @@
   function versionedCache(url) {
     if (!root.caches || url.origin !== root.location?.origin || !url.searchParams.has('v')) return null;
     // Retry URLs bypass cached failures; only decoded, successful bytes are written.
-    cachePromise ||= root.caches.open('balloon-v-adventure-assets-v1').catch(() => null);
+    cachePromise ||= bounded(root.caches.open('balloon-v-adventure-assets-v1'), 1500, 'cache open').catch(() => null);
     return cachePromise;
   }
 
@@ -153,13 +171,15 @@
         if (options.retry) url.searchParams.set('retry', options.retry);
         if (attempt) url.searchParams.set('asset-attempt', attempt);
         try {
-          const saved = !attempt && !options.retry && await cache?.match(cacheKey).catch(() => null);
+          const saved = cache && !attempt && !options.retry && await bounded(
+            cache.match(cacheKey).then(response => response?.blob()), 3000, 'cache read'
+          ).catch(() => null);
           if (saved) transport.noteCacheHit();
-          const blob = saved ? await saved.blob() : await transport.download(url.href, options);
+          const blob = saved || await transport.download(url.href, options);
           const value = await consume(blob);
           if (!saved && cache && blob.size) {
             const response = new Response(blob, { headers: { 'content-type': blob.type } });
-            await cache.put(cacheKey, response).catch(() => {});
+            cache.put(cacheKey, response).catch(() => {});
           }
           tried.push({ url: url.href, result: 'ok', ...(saved ? { cache: true } : {}) });
           return { value, url: url.href, source: source.src };
@@ -188,7 +208,9 @@
       await load(sources, { priority: Priority.SCENE }, blob => new Promise((resolve, reject) => {
         if (element.src.startsWith('blob:')) URL.revokeObjectURL(element.src);
         const url = URL.createObjectURL(blob);
+        const timer = setTimeout(() => finish(false), 12000);
         const finish = (ready) => {
+          clearTimeout(timer);
           element.removeEventListener('canplay', onReady);
           element.removeEventListener('error', onError);
           if (ready) resolve();

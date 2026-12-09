@@ -9,6 +9,7 @@ on:
       - 'assets/adventure/asset-loader.js'
       - 'tests/asset-stability*'
       - 'tools/asset-stability/**'
+      - 'motion-comic/player/**'
       - 'tests/entry-reliability*'
       - 'tests/continent1-rc.browser.cjs'
       - 'tests/preview-entry.cjs'
@@ -39,6 +40,10 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/entry/node_modules/playwright
         run: node --test tests/entry-reliability.browser.cjs tests/continent1-rc.browser.cjs tests/asset-stability.browser.cjs
+      - name: Test Release 2 recovery and cache isolation
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/entry/node_modules/playwright
+        run: node --test tests/asset-stability-release-2.browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

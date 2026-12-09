@@ -43,8 +43,8 @@ window.addEventListener('unhandledrejection', function(e) {
 // =============================================
 
 // ── 版本資訊 ──────────────────────────────────
-const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-1';
-const GAME_BUILD_REVISION = 'Asset Loading Stability Release 1｜第二大陸開發基準';
+const GAME_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-2-test-1';
+const GAME_BUILD_REVISION = 'Asset Loading Stability Release 2 Test 1｜第二大陸開發基準';
 const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 // 更新版本時同步修改 index.html 的 <script src="main.js?v=...">
 
@@ -18677,7 +18677,7 @@ const ASSET_LOADING_TIPS = [
 function assetCap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 // 建立 manifest：每筆 { path, type, critical, apply(img), fail(), altPaths, label }
 function buildAssetManifest() {
-  const M = { common: [], chapter1: [], chapter2: [], orangeKingBoss: [], dog: [], rpgBoot: [], rpg: [] };
+  const M = { common: [], entryCommon: [], heroFallback: [], chapter1: [], chapter2: [], orangeKingBoss: [], dog: [], rpgBoot: [], rpg: [] };
   // v0.3.59：RPG 對話立繪（optional：載入失敗不擋進關；對話框會顯示可辨識的錯誤訊息與路徑）
   Object.keys(RPG_ASSETS)
     .sort((a, b) => (RPG_ASSET_LOAD_ORDER.indexOf(a) + 1 || 99) - (RPG_ASSET_LOAD_ORDER.indexOf(b) + 1 || 99))
@@ -18690,8 +18690,9 @@ function buildAssetManifest() {
   // ── common：主角（不含王權劍）
   Object.entries(ADVENTURE_HERO_ASSETS).forEach(([key, path]) => {
     if (ROYAL_SWORD_HERO_KEYS.includes(key)) return;
-    img('common', path, true, 'hero:' + key, im => { adventureImages[key] = im; adventureHeroLoaded = true; });
+    img(/^(run|swordAttack)/.test(key) ? 'heroFallback' : 'common', path, true, 'hero:' + key, im => { adventureImages[key] = im; adventureHeroLoaded = true; });
   });
+  registerReleaseHeroArt(M.common);
   HAMMER_ATTACK_ASSETS.forEach((path, i) => img('common', path, true, 'hammer:' + (i + 1), im => { hammerAttackImgs[i] = im; hammerAttackReady = true; }));
   // 共用道具 + 通用過關旗
   Object.entries(ADVENTURE_ITEM_ICON_PATHS).forEach(([key, path]) => img('common', path, true, 'item:' + key,
@@ -18766,6 +18767,9 @@ function buildAssetManifest() {
   M.chapter1Terrain = M.chapter1.filter(e => e.label === 'ch1:spike');
   M.chapter3Music = [{ path: CHAPTER3_BGM_PATH, type: 'audio', critical: false, label: 'bgm:chapter3',
     start: () => initChapter3Bgm(), status: () => chapter3BgmStatus }];
+  // A fresh 1-1 starts with the sword and uses only the normal scorpion.
+  M.entryCommon = M.common.filter(({ label }) => !/^(hammer:|scorpion_heavy:)/.test(label));
+  M.rpgFirstChapter = M.rpg.filter(e => ['rpg:balloonv_surprised', 'rpg:balloonv_thinking'].includes(e.label));
   return M;
 }
 let ASSET_MANIFEST = null;
@@ -18800,7 +18804,8 @@ function applyAssetRecord(r) {
 // 載好的圖片：gate 進行中 / 尚未開始遊玩 → 立即套用；遊玩中才到 → 暫存，下次關卡開始才套用（避免中途跳圖）
 function onAssetImageReady(r) {
   // v0.3.59：RPG 立繪只用在對話框（DOM），不是遊戲畫面上的圖 → 載好就可以用，不必等下一關
-  if (assetGateActive || !assetBootReady || String(r.label || '').startsWith('rpg:')) applyAssetRecord(r);
+  if (assetGateActive || !assetBootReady || adventureAssetView?.groups.some(g => r.groups.includes(g)) ||
+      String(r.label || '').startsWith('rpg:')) applyAssetRecord(r);
   else if (!ASSET_PENDING_APPLIES.includes(r)) ASSET_PENDING_APPLIES.push(r);
 }
 function flushPendingAssetApplies() {
@@ -18850,6 +18855,7 @@ function preloadAssetGroup(groupName, options = {}) {
   const st = ASSET_GROUP_STATE[groupName] ||= { promise: null, settled: false, summary: null };
   const entries = getAssetManifest()[groupName] || [];
   const { REQUIRED, SCENE, BACKGROUND } = AdventureAssetLoader.Priority;
+  const required = entry => entry.critical || entry.completeRequired;
   const jobs = entries.map(entry => {
     const r = getAssetRecord(entry);
     if (!r.groups.includes(groupName)) r.groups.push(groupName);
@@ -18858,11 +18864,22 @@ function preloadAssetGroup(groupName, options = {}) {
       loadAudioRecord(r, entry);
       return null;
     }
-    const priority = options.foreground ? (entry.critical || entry.completeRequired ? REQUIRED : SCENE) : BACKGROUND;
+    const priority = options.foreground && required(entry) ? REQUIRED :
+      options.foreground && !options.blockingOnly ? SCENE : BACKGROUND;
     r.priority = Math.min(r.priority ?? BACKGROUND, priority);
-    return loadImageRecord(r).then(() => options.onProgress?.(groupName));
+    const job = loadImageRecord(r).then(() => {
+      options.onProgress?.(groupName);
+      publishAdventureAssetStatus();
+    });
+    return options.blockingOnly && !required(entry) ? null : job;
   });
   AdventureAssetLoader.transport.reprioritize();
+  if (options.blockingOnly) {
+    return Promise.all(jobs).then(() => {
+      st.settled = true;
+      return summarizeAssetGroup(groupName);
+    });
+  }
   if (st.promise && !options.force) return st.promise;
   st.settled = false;
   st.promise = Promise.all(jobs).then(() => {
@@ -18916,11 +18933,15 @@ function getAssetGroupsForLevel(levelIndex) {
 function getAssetGroupsForLevelBase(levelIndex) {
   const lv = LEVELS[levelIndex];
   // v0.3.59：RPG 立繪（optional）— 開機後已在背景載入；之後進關時若還沒載完就一起等（載入失敗不擋）
-  if (!lv) return ['common', 'chapter1', 'rpgBoot', 'rpg'];
-  if (lv.isBossStage) return ['common', 'chapter2', 'orangeKingBoss', 'rpgBoot', 'rpg'];
-  if (lv.chapterId === 2) return ['common', 'chapter1', 'chapter2', 'rpgBoot', 'rpg'];
+  if (!lv) return ['common', 'chapter1', 'rpgBoot'];
+  if (lv.stageId === '1-1') {
+    const common = Number(playerInventory.craftedItems?.basicHammer) > 0 ? 'common' : 'entryCommon';
+    return [common, 'chapter1', 'rpgBoot', 'rpgFirstChapter'];
+  }
+  if (lv.isBossStage) return ['common', 'chapter2', 'orangeKingBoss', 'rpgBoot'];
+  if (lv.chapterId === 2) return ['common', 'chapter1', 'chapter2', 'rpgBoot'];
   if (lv.chapterId === 3) return ['common', 'chapter1Terrain', 'rpgBoot', 'chapter3Music'];   // v0.3.80：背景／地面／平台為 canvas 測試畫法；v0.3.81：尖刺坑沿用第一章正式尖刺圖（chapter1_spike.png 在 chapter1 群組）
-  return ['common', 'chapter1', 'rpgBoot', 'rpg'];
+  return ['common', 'chapter1', 'rpgBoot', 'rpgFirstChapter'];
 }
 function getAssetGateTitleForLevel(levelIndex) {
   const lv = LEVELS[levelIndex] || {};
@@ -18933,8 +18954,8 @@ function ensureAssetsForStage(stageIdOrIndex, onProgress) {
   const idx = typeof stageIdOrIndex === 'number' ? stageIdOrIndex : LEVELS.findIndex(l => l.stageId === stageIdOrIndex);
   return ensureAssetGroups(getAssetGroupsForLevel(idx), onProgress);
 }
-function ensureAssetGroups(groups, onProgress, force) {
-  return Promise.all(groups.map(g => preloadAssetGroup(g, { onProgress, force, foreground: true }))).then(() => {
+function ensureAssetGroups(groups, onProgress, force, blockingOnly = false) {
+  return Promise.all(groups.map(g => preloadAssetGroup(g, { onProgress, force, blockingOnly, foreground: true }))).then(() => {
     flushPendingAssetApplies();
     const summaries = groups.map(summarizeAssetGroup);
     const unique = field => [...new Set(summaries.flatMap(summary => summary[field]))];
@@ -18980,6 +19001,7 @@ function getAssetGateProgress() {
   const audio = [];
   groups.forEach(g => {
     (getAssetManifest()[g] || []).forEach(e => {
+      if (!e.critical && !e.completeRequired) return;
       total++;
       const r = ASSET_REGISTRY[e.path];
       const st = r ? r.status : 'idle';
@@ -19161,19 +19183,6 @@ function advLoadMeasureAlpha(im) {
 }
 function advLoadEnsureSceneArt(scene, lowPriority) { (LOAD_ART_FILES[scene] || []).forEach(f => advLoadArt(f, lowPriority)); }
 function advLoadArtImg(file) { const r = ADV_LOAD_ART[file]; return r && r.status === 'ok' ? r.img : null; }
-// 開機完成後：在背景依序預載其他讀取動畫（一次一張、低優先，不和遊戲素材搶頻寬；不算進任何進度）
-let advLoadPrefetchStarted = false;
-function advLoadPrefetchRest() {
-  if (advLoadPrefetchStarted) return; advLoadPrefetchStarted = true;
-  const files = [].concat(LOAD_ART_FILES.CHAPTER_1, LOAD_ART_FILES.CHAPTER_2, LOAD_ART_FILES.ORANGE_KING);
-  const next = () => {
-    const f = files.shift(); if (!f) return;
-    const r = advLoadArt(f, true);
-    const wait = () => { if (r.status === 'loading') setTimeout(wait, 250); else setTimeout(next, 60); };
-    wait();
-  };
-  next();
-}
 
 // ── 像素圖縮放快取：先多段高品質縮小到實際要顯示的像素大小，畫上畫面時關閉插值、對齊整數像素（顆粒清楚、不糊、移動時不閃）──
 function advLoadScaled(img, kd) {
@@ -19399,6 +19408,7 @@ function advLoadComputeReal() {
   const p = getAssetGateProgress();
   let ok = 0, total = 0;
   (p.groups || []).forEach(g => (getAssetManifest()[g] || []).forEach(e => {
+    if (!e.critical && !e.completeRequired) return;
     total++;
     const r = ASSET_REGISTRY[e.path], st = r ? r.status : 'idle';
     if (st === 'loaded') ok++;
@@ -19466,7 +19476,7 @@ function showAssetLoadingOverlay(title, groups) {
   const fresh = groups.filter(g => !isAssetGroupReady(g));
   assetGateProgress.title = title; assetGateProgress.groups = fresh.length ? fresh : groups;
   const scene = advLoadSceneFor(groups);   // 依玩家要前往的地方（完整群組）判斷，不看剩下哪些群組
-  advLoadEnsureSceneArt(scene, false);      // 讀取動畫圖：裝飾用，不算進度、不擋進關
+  advLoadEnsureSceneArt(scene, true);       // 裝飾圖低優先，不擋進關
   const dev = advLoadDevOn();
   ADV_LOAD.st = { scene, title, groups: groups.slice(), trivia: advLoadPickTrivia(scene), realP: 0, dispP: 0, attemptMax: 0, t0: performance.now(), dev, devLine: '', error: false, preview: false };
   if (dev) console.info('[Loading] 讀取畫面：' + scene + '（' + title + '）　要載入的群組：' + assetGateProgress.groups.join(' + '));
@@ -19485,7 +19495,6 @@ function showAssetLoadingOverlay(title, groups) {
 function hideAssetLoadingOverlay() {
   clearInterval(assetLoadingTimer);
   advLoadStopLoop();
-  if (ADV_LOAD.st && ADV_LOAD.st.scene === 'BOOT') { try { setTimeout(advLoadPrefetchRest, 3000); } catch (e) {} }
   ADV_LOAD.st = null;
   if (assetLoadingEl) { assetLoadingEl.style.display = 'none'; assetLoadingEl.onclick = null; }
 }
@@ -19548,6 +19557,7 @@ if (typeof window !== 'undefined') Object.assign(window, { LOADING_TRIVIA, LOAD_
 // 進關閘門：該關 critical 素材 ready 才執行 fn；沒 ready → loading 畫面 → 載完才開始（不會先 fallback 再跳圖）
 let assetGateBusy = false;
 function runWithAssetGate(groups, title, fn, retryOnly = false) {
+  if (globalThis.ADVENTURE_BOOT_BLOCKED) return;
   if (globalThis.__ASSET_GATE_BYPASS) { fn(); return; }
   if (assetGateBusy || whFrame?.el) return;
   const finish = simplified => {
@@ -19566,13 +19576,22 @@ function runWithAssetGate(groups, title, fn, retryOnly = false) {
   assetGateBusy = true;
   assetGateActive = true;
   showAssetLoadingOverlay(title, groups);
-  const attempt = force => ensureAssetGroups(groups, null, force).then(result => {
+  const attempt = force => ensureAssetGroups(groups, null, force, true).then(result => {
     if (result.ok) { finish(false); return; }
     showAssetLoadingError(result, () => {
       clearInterval(assetLoadingTimer);
       assetLoadingTimer = setInterval(updateAssetLoadingOverlay, 120);
       attempt(true);
-    }, () => finish(true));
+    }, () => {
+      if (groups.includes('common') || groups.includes('entryCommon')) {
+        preloadAssetGroup('heroFallback', { force: true });
+      }
+      finish(true);
+    });
+  }).catch(error => {
+    console.error('[AssetPreload] 讀取中斷', error);
+    showAssetLoadingError({ criticalFailedPaths: [] }, () => attempt(true), () => finish(true),
+      { message: '讀取程序中斷，請重試素材' });
   });
   attempt(retryOnly || hasFailures);
 }
@@ -20198,7 +20217,7 @@ function rpgAssetState(key) {
   return 'pending';
 }
 function rpgSceneAssetKeys(scene) {
-  const ks = new Set(); if (scene.left) ks.add(scene.left); if (scene.right) ks.add(scene.right);
+  const ks = new Set(); if (scene.showcase) ks.add(scene.showcase); if (scene.left) ks.add(scene.left); if (scene.right) ks.add(scene.right);
   scene.pages.forEach(p => { ks.add(p.face); if (p.left) ks.add(p.left); if (p.right) ks.add(p.right); });
   return [...ks].filter(Boolean);
 }
@@ -20426,8 +20445,8 @@ function rpgSetSide(sideEl, key, active) {
   if (st !== 'loaded') { // 同角色也沒有可用的圖：保留可辨識的錯誤訊息（不換成 emoji / 其他角色）
     imgs.forEach(im => { im.classList.remove('rpg-pimg--on'); });
     err.style.display = 'flex';
-    err.textContent = '⚠ 立繪載入失敗\n' + RPG_ASSETS[key];
-    console.warn('[RPG] 立繪載入失敗：' + RPG_ASSETS[key], rpgAssetFailInfo(key));
+    err.textContent = st === 'pending' ? '立繪載入中…' : '⚠ 立繪載入失敗\n' + RPG_ASSETS[key];
+    if (st === 'failed') console.warn('[RPG] 立繪載入失敗：' + RPG_ASSETS[key], rpgAssetFailInfo(key));
     return;
   }
   err.style.display = 'none';
@@ -20447,6 +20466,22 @@ function rpgOpen(scene, opts) {
   const ui = !!(opts && opts.ui);
   if (rpgActive) return false;
   if (!ui && gameState !== 'playing') return false;
+  if (!rpgSceneAssetsSettled(scene)) {
+    const requests = rpgSceneAssetKeys(scene).map(key => ASSET_REGISTRY[RPG_ASSETS[key]]?.promise).filter(Boolean);
+    Promise.all(requests).then(() => {
+      if (rpgActive !== scene) return;
+      if (scene.showcase) { rpgShowShowcase(scene); return; }
+      const page = scene.pages[rpgPageIdx], side = RPG_SPEAKERS[page.sp]?.side;
+      const overlay = document.getElementById('rpg-overlay');
+      for (const [name, key] of [['left', rpgCurLeft], ['right', rpgCurRight]]) {
+        const element = overlay?.querySelector('.rpg-side--' + name);
+        if (element && key && rpgAssetState(key) === 'loaded') {
+          element.dataset.key = '';
+          rpgSetSide(element, key, page.bothActive || side === name);
+        }
+      }
+    });
+  }
   rpgActive = scene;
   scene.ui = ui;
   rpgAttempt.shown.add(scene.id);
@@ -21568,7 +21603,8 @@ function sfxLoad(key) {
 let sfxPreloadStarted = false;
 function sfxPreloadAll() {
   if (sfxPreloadStarted) return; sfxPreloadStarted = true;
-  const keys = Object.keys(SFX_DEFS).filter(k => !SFX_DEFS[k].bufferOf);
+  const keys = ['uiClick', 'jump', 'run', 'coinPickup', 'balloonPickup', 'swordSwing', 'swordHit',
+    'playerHurt', 'scorpionHurt', 'dialogOpen', 'dialogNext', 'levelClear'].filter(k => SFX_DEFS[k] && !SFX_DEFS[k].bufferOf);
   let i = 0; const next = () => { if (i >= keys.length) return; const k = keys[i++]; Promise.resolve(sfxLoad(k)).then(next, next); };
   for (let n = 0; n < 4; n++) next(); // 同時最多 4 個下載，不搶走關卡圖片的頻寬
 }
@@ -21802,14 +21838,13 @@ function debugSfx() {
 if (typeof window !== 'undefined') Object.assign(window, { SFX, SFX_DEFS, sfxPlay, sfxLoop, sfxSetVolume, sfxSetMuted, debugSfx, sfxPreloadAll });
 
 const bootChapterAssets = ['start', 'pool'].includes(c34PreviewSection()) ? 'chapter1Terrain' : 'chapter1';
-runWithAssetGate(['common', bootChapterAssets, 'rpgBoot'], '派對島準備中...', () => {
+queueMicrotask(() => runWithAssetGate(['entryCommon', bootChapterAssets, 'rpgBoot', ...(bootChapterAssets === 'chapter1' ? ['rpgFirstChapter'] : [])], '派對島準備中...', () => {
   assetBootReady = true;
-  try { sfxEnsureCtx(); setTimeout(() => { try { sfxPreloadAll(); } catch (e) {} }, 800); } catch (e) {} // v0.3.64：音效在背景下載 / 解碼（不擋開機）
-  try { preloadAssetGroup('rpg'); } catch (e) {} // v0.3.59：其他 RPG 立繪開機後立刻在背景載入（不擋開機）
-  try { renderStartGate(); } catch (e) {} // v0.3.57：手機 → 顯示「橫向 / 全螢幕 / 開始冒險」準備畫面（遊戲邏輯還沒開始）
-  // v0.3.55：開機完成後在背景預載小狗動作圖（不擋開機；晚到的圖照規則等下一次進關才套用）
-  try { setTimeout(() => { try { preloadAssetGroup('dog'); } catch (e) {} }, 1500); } catch (e) {}
-});
+  renderStartGate();
+  const map = h2MapContinent();
+  h2Load(map.image);
+  h2Load(map.home);
+}));
 loadLevel(0);        // 載入第 1 關
 initEquippedSword(); // 初始化裝備（只執行一次）
 initEquippedHammer();
@@ -22020,26 +22055,29 @@ function h2Signed(n) { const v = Math.round(n * 100) / 100; return (v > 0 ? '+' 
 // ── 素材載入（同一路徑只載一次；依 GitHub Pages → 相對路徑 → raw 順序）──
 function h2Cands(path) { return getAssetSourceCandidates(path).map(c => c.url); }
 function h2Url(path) { const s = H2.img[path]; return (s && s.url) || h2Cands(path)[0] || ''; }
-function h2Load(path, opts) {
-  const o = opts || {};
-  let s = H2.img[path];
-  if (s && s.promise) return s.promise;
-  s = H2.img[path] = { status: 'loading', url: '', promise: null, img: null };
-  const cands = h2Cands(path);
-  s.promise = new Promise(resolve => {
-    let i = 0;
-    const img = new Image();
-    if (o.cors) img.crossOrigin = 'anonymous';
-    img.decoding = 'async';
-    img.onload = () => { s.status = 'ok'; s.url = img.src; s.img = img; resolve(s); };
-    img.onerror = () => {
-      if (i < cands.length) { img.src = cands[i++]; return; }
-      s.status = 'failed'; if (!H2.failed.includes(path)) H2.failed.push(path);
-      console.warn('[Home2] 圖片載入失敗', path); resolve(s);
-    };
-    img.src = cands[i++];
+function h2Load(path, { priority = AdventureAssetLoader.Priority.BACKGROUND } = {}) {
+  const saved = H2.img[path];
+  if (saved?.status === 'ok') return saved.promise;
+  if (saved?.status === 'loading') {
+    saved.priority = Math.min(saved.priority, priority);
+    AdventureAssetLoader.transport.reprioritize();
+    return saved.promise;
+  }
+  const record = H2.img[path] = { status: 'loading', url: '', img: null, priority,
+    retries: saved ? saved.retries + 1 : 0, tried: [] };
+  record.promise = AdventureAssetLoader.load(getAssetSourceCandidates(path), {
+    priority: () => record.priority, retry: record.retries
+  }, blob => AdventureAssetLoader.imageFromBlob(blob, true), record.tried).then(({ value }) => {
+    Object.assign(record, { status: 'ok', img: value, url: value.src });
+    H2.failed = H2.failed.filter(failed => failed !== path);
+    return record;
+  }, error => {
+    record.status = 'failed';
+    if (!H2.failed.includes(path)) H2.failed.push(path);
+    console.warn('[Home2] 圖片載入失敗', path, error.message);
+    return record;
   });
-  return s.promise;
+  return record.promise;
 }
 // DOM 圖片：<img> 載入失敗時依序換下一個來源；全部失敗才換成文字（並記錄在 debugHome2().failed）
 function h2ImgErr(el) {
@@ -22115,7 +22153,7 @@ function h2ProcessFrame(img) {
 }
 function h2LoadFrame() {
   if (H2.frameTried) return; H2.frameTried = true;
-  h2Load(H2_UI.frame, { cors: true }).then(s => {
+  h2Load(H2_UI.frame).then(s => {
     if (s.status !== 'ok') return;
     try {
       const r = h2ProcessFrame(s.img);
@@ -23134,30 +23172,44 @@ const HERO_SWORD_V2 = { label: '揮劍 v2', stepsPerFrame: 5, frameMs: 5 * 1000 
 var heroRunMode = 'B', heroSwordMode = 'B';
 const heroAnimSets = {};   // { v2: { imgs:{run01..}, failed:[], loading }, v3: …, swordV2: { imgs:[…], used:[], failed:[] } }
 // v0.3.75：動畫已定案 → 一律使用跑步 v3、揮劍 v2（不再讀取開發測試期間存下的 A/B 選擇，也不讀 ?run= / ?sword=）
-function heroAnimLoadImg(path, alt, onOk, onFail, tag) {
-  const cands = getAssetSourceCandidates(path, alt).map(c => c.url); let i = 0;
-  const img = new Image();
-  img.onload = () => onOk(img, img.src);
-  img.onerror = () => { if (i < cands.length) img.src = cands[i++]; else { onFail(path); console.warn('[AnimAB] ' + tag + ' 載入失敗', path); } };
-  img.src = cands[i++];
+function heroRunEntries(id) {
+  const set = HERO_RUN_SETS[id];
+  const state = heroAnimSets[id] ||= { imgs: {}, failed: [] };
+  return Object.entries(set.files).map(([key, path]) => ({
+    path, type: 'image', critical: true, label: 'heroRun:' + id + ':' + key,
+    apply: img => {
+      Object.assign(img, { _heroRunB: true, _heroFootY: set.footOffsetY, _heroWidthMul: set.widthMul, _heroSet: id });
+      state.imgs[key] = img;
+    },
+    fail: () => { if (!state.failed.includes(path)) state.failed.push(path); }
+  }));
+}
+function registerReleaseHeroArt(entries) {
+  const state = heroAnimSets.swordV2 ||= { imgs: [], used: [], failed: [] };
+  entries.push(...heroRunEntries('v3'), ...HERO_SWORD_V2.files.map((path, i) => ({
+    path, type: 'image', critical: true, label: 'heroSword:' + (i + 1), altPaths: HERO_SWORD_V2.altPaths[i],
+    apply: img => {
+      Object.assign(img, { _heroWidthMul: HERO_SWORD_V2.widthMul, _heroFootY: HERO_SWORD_V2.footOffsetY, _heroSet: 'swordV2' });
+      state.imgs[i] = img;
+      state.used[i] = decodeURIComponent(new URL(ASSET_REGISTRY[path].url).pathname).replace(/^.*?(assets\/)/, '$1');
+    },
+    fail: () => { if (!state.failed.includes(path)) state.failed.push(path); }
+  })));
 }
 function heroRunLoadSet(id) {
-  const set = HERO_RUN_SETS[id]; if (!set) return;
-  const st = heroAnimSets[id] || (heroAnimSets[id] = { imgs: {}, failed: [], loading: false });
-  if (st.loading) return; st.loading = true;
-  Object.keys(set.files).forEach(k => heroAnimLoadImg(set.files[k], null, img => {
-    img._heroRunB = true; img._heroFootY = set.footOffsetY; img._heroWidthMul = set.widthMul; img._heroSet = id;   // 繪製設定跟著圖片走
-    st.imgs[k] = img;
-  }, p => st.failed.push(p), set.label));
+  if (id === 'v3') return heroLoadAnimationSet(entry => entry.label.startsWith('heroRun:'));
+  const manifest = getAssetManifest();
+  manifest.heroComparison ||= heroRunEntries(id);
+  return preloadAssetGroup('heroComparison', { force: true }).then(flushPendingAssetApplies);
 }
-function heroSwordLoadV2() {
-  const st = heroAnimSets.swordV2 || (heroAnimSets.swordV2 = { imgs: [], used: [], failed: [], loading: false });
-  if (st.loading) return; st.loading = true;
-  HERO_SWORD_V2.files.forEach((p, i) => heroAnimLoadImg(p, HERO_SWORD_V2.altPaths[i], (img, url) => {
-    img._heroWidthMul = HERO_SWORD_V2.widthMul; img._heroFootY = HERO_SWORD_V2.footOffsetY; img._heroSet = 'swordV2';
-    st.imgs[i] = img; st.used[i] = decodeURIComponent(url.split('?')[0]).replace(/^.*?(assets\/)/, '$1');
-    if (st.used[i] !== p) console.warn('[AnimAB] 揮劍 v2 第 ' + (i + 1) + ' 張：' + p + ' 不存在，暫用 ' + st.used[i] + '（請到 GitHub 改名）');
-  }, f => st.failed.push(f), HERO_SWORD_V2.label));
+function heroSwordLoadV2() { return heroLoadAnimationSet(entry => entry.label.startsWith('heroSword:')); }
+function heroLoadAnimationSet(matches) {
+  return Promise.all(getAssetManifest().common.filter(matches).map(entry => {
+    const record = getAssetRecord(entry);
+    resetFailedAsset(record);
+    record.priority = AdventureAssetLoader.Priority.REQUIRED;
+    return loadImageRecord(record);
+  })).then(flushPendingAssetApplies);
 }
 function heroRunSetId() { return heroRunMode === 'B' ? 'v3' : 'v2'; }
 function heroRunSetReady(id) { const st = heroAnimSets[id]; return !!st && ['run01', 'run02', 'run03', 'run04', 'run05'].every(k => st.imgs[k] && st.imgs[k].naturalWidth > 0); }
@@ -23224,11 +23276,10 @@ function setHeroSwordMode(m) {
   heroSwordMode = (String(m).toUpperCase() === 'B') ? 'B' : 'A';
   try { localStorage.setItem('balloonV_dev_swordAB_v372', heroSwordMode); } catch (e) {}
   if (heroSwordMode === 'B') heroSwordLoadV2();
+  else preloadAssetGroup('heroFallback', { force: true }).then(flushPendingAssetApplies);
   const b = h2$('btn-pause-sword-ab'); if (b) b.textContent = HERO_SWORD_LABEL[heroSwordMode] + (heroSwordMode === 'B' && !heroSwordV2Ready() ? '（載入中…）' : '');
   return heroSwordMode;
 }
-heroRunLoadSet(heroRunSetId());           // v0.3.72：正式預設＝v3（開發工具選 A 時才載 v2）
-if (heroSwordMode === 'B') heroSwordLoadV2();
 if (typeof window !== 'undefined') {
   window.debugAnimAB = function () {
     const o = { run: { mode: heroRunMode, set: heroRunSetId(), usingNewArt: heroRunIsB(), stepMs: HERO_RUN_SETS[heroRunSetId()].stepMs, failed: Object.keys(heroAnimSets).reduce((a, k) => a.concat(heroAnimSets[k].failed || []), []) },
@@ -24177,7 +24228,8 @@ function advIntroPlay(done) {
   const limit = setTimeout(fallback, 25000);
   // 飛行音效也先載好（最多等 2.5 秒；載不到就安靜地飛，不影響演出）
   const sfxReady = new Promise(res => { try { Promise.resolve(sfxLoad('flyingHome')).then(res, res); } catch (e) { res(); } setTimeout(res, 2500); });
-  Promise.all([h2Load(c.image), h2Load(c.home), sfxReady]).then(([a, b]) => {
+  const mapPriority = { priority: AdventureAssetLoader.Priority.SCENE };
+  Promise.all([h2Load(c.image, mapPriority), h2Load(c.home, mapPriority), sfxReady]).then(([a, b]) => {
     if (ended || started) return;
     if (!a || a.status !== 'ok' || !b || b.status !== 'ok') { fallback(); return; }
     wrap.classList.remove('is-loading');
@@ -24899,7 +24951,6 @@ function advStoryPlay(id) {
   // ── 畫面：練習模式標示、開發者模式標示 ──
   wrapFn('draw', o => function () { const r = o.apply(this, arguments); try { advDrawPlayModeBadge(); advDrawDevModeBanner(); } catch (e) {} return r; });
   // ── 預先載入：世界地圖兩張圖（開場飛行屋用）、王權劍 HUD 圖示（進 2-4 時）──
-  try { setTimeout(() => { try { const c = h2MapContinent(); h2Load(c.image); h2Load(c.home); } catch (e) {} }, 0); } catch (e) {}
   wrapFn('loadLevel', o => function () { const r = o.apply(this, arguments); try { if (isBossStageLevel(currentLevelIndex)) weaponHudImg('royalSword'); } catch (e) {} return r; });
 })();
 
@@ -30435,8 +30486,7 @@ function v395CapHtml() {
   wrapFn('drawPlayer', o => function (cx) { try { v395DrawStarFx(cx, false); } catch (e) {} const r = o.apply(this, arguments); try { v395DrawStarFx(cx, true); } catch (e) {} return r; });
   wrapFn('drawHUD', o => function () { const r = o.apply(this, arguments); try { v395DrawHud(); } catch (e) {} return r; });
   // 圖示預先載入（只有 7 張小圖）
-  try { Object.keys(V395_ICONS).forEach(k => v395Img(k)); } catch (e) {}
-  // 開發者面板（暫停 → 開發測試工具）：背包等級、翼靴倍率候選
+    // 開發者面板（暫停 → 開發測試工具）：背包等級、翼靴倍率候選
   const addDev = () => {
     const box = document.getElementById('p2-dev-body'); if (!box) return false;
     if (document.getElementById('v395-dev')) return true;
