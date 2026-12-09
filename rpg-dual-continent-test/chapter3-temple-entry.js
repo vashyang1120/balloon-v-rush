@@ -23,7 +23,7 @@
     'vendor-notes','fire-route','exit-shaft',
     'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
     'temple-dual-gates','temple-parasite','temple-rescue','temple-failed',
-    'temple-sword-guard','temple-hammer-guard'
+    'temple-sword-guard','temple-hammer-guard','temple-crusher','temple-ground-hydrogen'
   ].includes(query.get('qago')) ? query.get('qago') : null;
   window.c35HandlesQaAtGate=Boolean(directQa);
   let loading;
@@ -296,7 +296,7 @@
   };
   let entering = false;
   window.startAdventureFromGate = function () {
-    if (!direct && (!recovery() || recovery().atHome)) return start.apply(this, arguments);
+    if (!direct && !retryTemple() && (!recovery() || recovery().atHome)) return start.apply(this, arguments);
     if (!gameStartGateActive || !assetBootReady || entering) return;
     if (isTouchPlayDevice() && isPortraitNow()) { renderStartGate(); return; }
     entering = true;
@@ -315,6 +315,12 @@
       advResumePromptDeferred = null;
       if (directQa) return window.c35LaunchQa(directQa, true);
       if (direct) prepareTempleTest('3-5');
+      if (!direct && retryTemple() && (!recovery() || recovery().atHome)){
+        currentLevelIndex=getLevelIndexByStageId('3-4');
+        gameState='failed';
+        openHomeScreen('normal');
+        return;
+      }
       return window.startTempleIntegration(true);
     }).catch(() => {
       entering = false;

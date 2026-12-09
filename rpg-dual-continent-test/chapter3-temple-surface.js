@@ -16,9 +16,9 @@
   const end=6520+eastExtension;
   const goal=6370+eastExtension;
   const gasNote={x:2520,y:420};
-  // The last A44 deck ends at 5897. Supplies sit beyond the east swarm,
-  // before the sword guard can reach the player on its closest patrol pass.
-  const hydrogenSupply={x:5964,y:420,rounds:[5936,5958,5980,6000]};
+  const hydrogenSupply={x:5964,y:420,balloons:[
+    {x:3650,deckY:265},{x:3890,deckY:265},{x:4110,deckY:329},{x:4350,deckY:392}
+  ]};
   const bossNote={x:5935+guardExtension,y:420};
   const crusher={left:1763,right:2222,rest:370,down:483};
   const platformScale=lift.w/2172;
@@ -28,14 +28,14 @@
     {x:4240,y:392,w:190},{x:4450,y:floor,w:end-4450},
   ];
   const decks=[
-    {x:1535,y:408,w:109},{x:1648,y:351,w:106},{x:1680,y:300,w:111},
+    {x:1535,y:408,w:109},{x:1648,y:351,w:106},
     {x:4580,y:414,w:122},{x:5113,y:415,w:103},{x:5229,y:364,w:99},
     {x:5330,y:414,w:103},{x:5777,y:415,w:120}
   ];
   const controls=[
     {id:'low',x:3100,y:floor,kind:'lift'},
     {id:'ride',x:3360,kind:'lift',mounted:true},
-    {id:'press',x:1736,y:300,kind:'crusher',deck:true},
+    {id:'press',x:1693,y:351,kind:'crusher',deck:true},
     {id:'gate',x:4659,y:414,kind:'gate',target:gate.id,deck:true},
     {id:'gateInner',x:5164,y:415,kind:'gate',target:gate.id,deck:true},
     {id:'rightInner',x:5369,y:414,kind:'gate',target:gates[1].id,deck:true},
@@ -291,6 +291,10 @@
     fill(center+centerpiece*platformScale,x+width-cap*platformScale,1430);
     slice(sourceWidth-cap,cap,x+width-cap*platformScale);
   }
+  function crusherDeck(state){
+    return {x:crusher.left,w:crusher.right-crusher.left,
+      y:state.crusher.bottom-(platformArt.bottom-platformArt.standing)*platformScale};
+  }
   function draw(ctx,art,state,cam,width){
     function image(key,x,y,scale){
       const i=art[key];
@@ -342,7 +346,7 @@
     }
   }
   const api={files,readiness,lift,gate,gates,end,goal,eastExtension,guardExtension,eastScarabSafeEdge,gasNote,hydrogenSupply,bossNote,ledges,decks,controls,locations,ground,crusher,
-    drawFloor,drawPlatformDeck,create,step,strike,switchY,strikeFoot,buttonY,buttonContact,crossGate,
+    drawFloor,drawPlatformDeck,crusherDeck,create,step,strike,switchY,strikeFoot,buttonY,buttonContact,crossGate,
     eastSwarmPatrol,crushScarab,draw,drawGateForeground};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;

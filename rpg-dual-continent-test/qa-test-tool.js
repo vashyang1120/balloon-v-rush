@@ -191,6 +191,7 @@
       ['temple-dual-gates','雙石門與蟲群通行'],['temple-parasite','聖甲蟲寄生狀態'],
       ['temple-rescue','蓬蓬神像驅除寄生'],['temple-failed','3-5 戰敗回家整備'],
       ['temple-sword-guard','石劍守衛'],['temple-hammer-guard','石槌守衛'],
+      ['temple-crusher','下壓平台與開關'],['temple-ground-hydrogen','高架氫氣球'],
       ['fire-pits','地火坑和低天花板'],['terrain-east','東側平台和火把牆'],
       ['inflate-art','正式充氣動作'],['base-lift','三種氣球基礎起飛'],
       ['well-accident','井底氫氣碰火（按住浮空）'],['well-foil-accident','井底金色星形碰火（按住浮空）'],['float-hydrogen','氫氣球束'],

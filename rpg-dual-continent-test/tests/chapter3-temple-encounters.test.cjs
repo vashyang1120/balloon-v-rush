@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,escapeJump,returnWestSwarm,
-  attach,igniteGuard,stepGuard,guardGait,guardRules,infect,stepParasite,cure,parasiteRules,visitShrine,shrines
+  attach,igniteGuard,stepGuard,guardWeaponHits,guardGait,guardRules,infect,stepParasite,parasiteTimeLeft,cure,parasiteRules,visitShrine,shrines
 } = require('../chapter3-temple-encounters.js');
 const surface = require('../chapter3-temple-surface.js');
 
@@ -61,14 +61,19 @@ test('the eastern swarm stays inside the two closed A45 doors and can be repelle
   assert.ok(swarm.x>low);
 });
 
-test('parasites inflict periodic damage, end lethally, and can be cleared before expiration', () => {
+test('parasites remove half a heart every 720 frames until HP runs out', () => {
   const state=create();
   assert.equal(infect(state),true);
   assert.equal(infect(state),false);
-  const events=Array.from({length:parasiteRules.duration},()=>stepParasite(state)).filter(Boolean);
-  assert.deepEqual(events,['tick','tick','tick','tick','tick','death']);
-  assert.equal(stepParasite(state),null);
-  assert.equal(infect(state),true);
+  assert.equal(parasiteRules.tick,720);
+  assert.equal(parasiteRules.damage,.5);
+  let hp=3;
+  for(let frame=0;frame<720*6;frame++){
+    assert.equal(parasiteTimeLeft(state.parasite,hp),4320-frame);
+    if(stepParasite(state))hp-=parasiteRules.damage;
+  }
+  assert.equal(hp,0);
+  assert.ok(state.parasite,'encounter HP, rather than an independent timeout, ends the challenge');
   assert.equal(cure(state),true);
   assert.equal(stepParasite(state),null);
 });
@@ -101,17 +106,41 @@ test('guard steps alternate with a fixed world anchor for each planted foot', ()
   }
 });
 
-test('the hall hydrogen supply sits after the final deck, before guard detection', () => {
-  const {hydrogenSupply,decks}=surface;
+test('the hall hydrogen tank remains safe and four charged pickups sit on traversable decks', () => {
+  const {hydrogenSupply,decks,ledges}=surface;
   const {guards,swarms}=create();
   assert.ok(hydrogenSupply.x>decks.at(-1).x+decks.at(-1).w);
   assert.ok(hydrogenSupply.x>swarms[1].right+swarmHalfWidth);
   assert.ok(hydrogenSupply.x<guards[0].left-guardRules.detect);
-  assert.equal(new Set(hydrogenSupply.rounds).size,4);
-  for(const x of hydrogenSupply.rounds){
-    assert.ok(x>swarms[1].right+swarmHalfWidth);
-    assert.ok(x-16<guards[0].left-guardRules.detect);
+  assert.equal(new Set(hydrogenSupply.balloons.map(pickup=>pickup.x)).size,4);
+  for(const {x,deckY} of hydrogenSupply.balloons){
+    assert.ok(x>=3500&&x<=4430);
+    assert.ok(ledges.some(deck=>deck.y===deckY&&deck.x<=x-25&&deck.x+deck.w>=x+25));
   }
+});
+
+test('the crusher carries a full-width deck and the relocated A43 rests on the requested platform', () => {
+  const state=surface.create();
+  const deck=surface.crusherDeck(state),button=surface.controls.find(x=>x.id==='press');
+  const base=surface.decks.find(x=>x.x===1648);
+  assert.equal(deck.x,1763);
+  assert.equal(deck.x+deck.w,2222);
+  assert.equal(button.y,base.y);
+  assert.ok(button.x>base.x&&button.x<base.x+base.w);
+  assert.ok(!surface.decks.some(x=>x.x===1680));
+  state.crusher.direction=1;
+  surface.step(state);
+  assert.equal(surface.crusherDeck(state).y-deck.y,11);
+  while(state.crusher.direction)surface.step(state);
+  assert.deepEqual(surface.crusherDeck(state),deck);
+});
+
+test('damage follows the separate V3.1 sword blade and hammer head silhouettes', () => {
+  assert.ok(guardWeaponHits('sword',{x:419,y:545,w:5,h:10}));
+  assert.ok(guardWeaponHits('hammer',{x:480,y:548,w:10,h:10}));
+  assert.equal(guardWeaponHits('sword',{x:480,y:548,w:10,h:10}),false);
+  assert.equal(guardWeaponHits('hammer',{x:480,y:390,w:10,h:10}),false);
+  assert.equal(guardWeaponHits('sword',{x:286,y:508,w:28,h:80}),false);
 });
 
 for (const [i,type] of ['H','U'].entries()) {
@@ -128,9 +157,8 @@ for (const [i,type] of ['H','U'].entries()) {
       seen.add(guard.phase);
     }
     assert.deepEqual([...seen],['warning','attack','stuck']);
-    assert.equal(results.filter(result=>result==='hit').length,1);
     assert.equal(results.filter(result=>result==='impact').length,1);
-    assert.equal(attach(guard,player,'He'),false);
+    assert.equal(results.indexOf('impact'),guardRules.warning);
     assert.equal(attach(guard,player,type),true);
     assert.equal(attach(guard,player,type),false);
     const start=guard.x;
@@ -147,11 +175,24 @@ for (const [i,type] of ['H','U'].entries()) {
     while(guard.x<guard.torch.x)stepGuard(guard,away);
     assert.equal(igniteGuard(guard,{contact:()=>null},fire),false);
     const contact={x:guard.torch.x,y:332};
-    assert.deepEqual(igniteGuard(guard,{contact:()=>contact},fire),contact);
+    assert.deepEqual(igniteGuard(guard,{contact:()=>contact},fire),{contact,gas:type});
     assert.equal(igniteGuard(guard,{contact:()=>contact},fire),false);
     assert.equal(stepGuard(guard,player),null);
   });
 }
+
+test('helium pops harmlessly and allows another balloon to be attached', () => {
+  const [guard]=create().guards;
+  guard.phase='stuck';
+  const player={x:guard.x,y:guard.y};
+  const contact={x:guard.x,y:250};
+  assert.equal(attach(guard,player,'He'),true);
+  assert.equal(attach(guard,player,'H'),false);
+  assert.deepEqual(igniteGuard(guard,{contact:()=>contact},{}),{contact,gas:'He'});
+  assert.equal(guard.defeated,false);
+  assert.equal(guard.gas,null);
+  assert.equal(attach(guard,player,'H'),true);
+});
 
 test('either shrine can clear repeat infections without a prior visit to the other shrine', () => {
   for(const id of ['pompom','eric']){

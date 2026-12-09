@@ -2,13 +2,24 @@
 (function(root){
   'use strict';
   const surface=typeof module!=='undefined'&&module.exports?require('./chapter3-temple-surface.js'):root.c35Surface;
-  const parasiteRules=Object.freeze({tick:240,duration:1440});
+  const parasiteRules=Object.freeze({tick:720,damage:.5});
+  const guardGases=Object.freeze(['H','He','U']);
   const shrines=Object.freeze([{id:'pompom',x:248},{id:'eric',x:5900+surface.eastExtension}]);
   const shrineRadius=195, swarmHalfWidth=57;
-  const guardRules=Object.freeze({detect:130,warning:42,attack:18,stuck:156,recover:34,reach:73});
+  const guardRules=Object.freeze({detect:130,warning:42,attack:18,stuck:156,recover:34});
+  // Eight-pixel bands measured on the official V3.1 impact weapon layers,
+  // at the same 1:4 scale used by the runtime pose sprites.
+  const strikeBands={
+    sword:{top:352,bands:[[380,402],[376,407],[375,407],[377,406],[381,405],[387,405],[388,405],[390,406],
+      [392,408],[390,428],[376,434],[373,435],[372,434],[373,426],[389,426],[390,427],[392,431],[391,432],
+      [392,433],[394,433],[395,434],[397,434],[399,435],[401,437],[401,437],[402,438],[405,441],[404,440],[406,437],[415,432]]},
+    hammer:{top:416,bands:[[334,347],[324,355],[322,357],[322,365],[325,374],[332,390],[358,395],[368,404],
+      [375,415],[390,486],[401,495],[414,504],[421,513],[426,514],[434,514],[428,511],
+      [424,507],[424,507],[426,504],[431,499],[441,485],[453,481]]}
+  };
   const guardians=[
-    {id:'sword',x:6225,y:470,left:6115,right:6465,torch:{x:6325,y:362,phase:0}},
-    {id:'hammer',x:6780,y:470,left:6680,right:7080,torch:{x:6970,y:362,phase:3}}
+    {id:'sword',x:6225,y:470,left:6115,right:6465,torch:{x:6325,y:282,phase:0}},
+    {id:'hammer',x:6780,y:470,left:6680,right:7080,torch:{x:6970,y:282,phase:3}}
   ];
   const eastBounds=surface.eastSwarmPatrol(swarmHalfWidth,surface.eastScarabSafeEdge);
   const swarmStarts=[
@@ -23,9 +34,10 @@
   function create(saved,parasite){
     return {
       swarms:swarmStarts.map(home=>({...home,y:470,patrolOnly:false,pursuitAge:0,boundaryHold:0,moving:false})),
-      guards:guardians.map(home=>({...home,phase:'idle',leftFrames:0,face:1,gas:saved?.[home.id]?.gas||null,
+      guards:guardians.map(home=>({...home,x:saved?.[home.id]?.defeated&&Number.isFinite(saved[home.id].x)?saved[home.id].x:home.x,
+        phase:'idle',leftFrames:0,face:1,gas:saved?.[home.id]?.gas||null,
         defeated:saved?.[home.id]?.defeated===true,struck:false,moving:false,distance:0})),
-      parasite:parasite?{elapsed:Math.max(0,Math.min(parasiteRules.duration-1,Number(parasite.elapsed)||0))}:null
+      parasite:parasite?{elapsed:Math.max(0,Math.floor(Number(parasite.elapsed)||0))%parasiteRules.tick}:null
     };
   }
   function near(p,x,y,distance){return Math.abs(p.x-x)<=distance&&Math.abs(p.y-y)<=60;}
@@ -35,9 +47,12 @@
     actor.leftFrames=frames;
     actor.struck=false;
   }
-  function hitAhead(actor,p,distance){
-    const dx=(p.x-actor.x)*actor.face;
-    return dx>=-21&&dx<=distance&&Math.abs(actor.y-p.y)<=49;
+  function guardWeaponHits(kind,box){
+    const {top,bands}=strikeBands[kind];
+    return bands.some(([left,right],i)=>{
+      const y=top+8*i;
+      return box.x<right&&box.x+box.w>left&&box.y<y+8&&box.y+box.h>y;
+    });
   }
   function protectedBy(x){
     return shrines.find(shrine=>Math.abs(shrine.x-x)<=shrineRadius)?.id;
@@ -103,9 +118,12 @@
   }
   function stepParasite(state){
     if(!state.parasite)return null;
-    const elapsed=++state.parasite.elapsed;
-    if(elapsed>=parasiteRules.duration){state.parasite=null;return 'death';}
-    return elapsed%parasiteRules.tick===0?'tick':null;
+    if(++state.parasite.elapsed<parasiteRules.tick)return null;
+    state.parasite.elapsed=0;
+    return 'tick';
+  }
+  function parasiteTimeLeft(parasite,hp){
+    return Math.max(0,Math.ceil(hp/parasiteRules.damage)*parasiteRules.tick-parasite.elapsed);
   }
   function cure(state){
     if(!state.parasite)return false;
@@ -119,16 +137,18 @@
     return true;
   }
   function attach(guard,p,type){
-    if(guard.defeated||guard.phase!=='stuck'||guard.gas||!near(p,guard.x,guard.y,77)||!['H','U'].includes(type))return false;
+    if(guard.defeated||guard.phase!=='stuck'||guard.gas||!near(p,guard.x,guard.y,77)||!guardGases.includes(type))return false;
     guard.gas=type;
     return true;
   }
   function igniteGuard(guard,balloon,flame){
-    if(!['H','U'].includes(guard.gas)||guard.defeated||!balloon)return false;
+    if(!guardGases.includes(guard.gas)||guard.defeated||!balloon)return false;
     const contact=balloon.contact(flame);
     if(!contact)return false;
-    guard.defeated=true;
-    return contact;
+    const gas=guard.gas;
+    guard.gas=null;
+    guard.defeated=gas!=='He';
+    return {contact,gas};
   }
   function guardGait(distance){
     const stride=13, cycle=2*stride;
@@ -162,27 +182,29 @@
         }
         break;
       case 'warning':
-        if(--guard.leftFrames<=0)setPhase(guard,'attack',guardRules.attack);
+        if(--guard.leftFrames<=0){
+          setPhase(guard,'attack',guardRules.attack);
+          return 'impact';
+        }
         break;
       case 'attack':
         if(--guard.leftFrames<=0)setPhase(guard,'stuck',guardRules.stuck);
-        else if(guard.leftFrames<=10&&!guard.struck&&hitAhead(guard,p,guardRules.reach)){
-          guard.struck=true;
-          return guard.leftFrames===5?'impact-hit':'hit';
-        }
-        if(guard.phase==='attack'&&guard.leftFrames===5)return 'impact';
         break;
       case 'stuck':
         if(--guard.leftFrames<=0)setPhase(guard,'recover',guardRules.recover);
         break;
       case 'recover':
-        if(--guard.leftFrames<=0)setPhase(guard,'idle',0);
+        if(--guard.leftFrames<=0){
+          setPhase(guard,'idle',0);
+          return 'released';
+        }
         break;
     }
     return null;
   }
   const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,returnWestSwarm,
-    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,igniteGuard,stepGuard,guardGait,guardRules,parasiteRules,visitShrine};
+    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,parasiteTimeLeft,cure,attach,igniteGuard,stepGuard,guardWeaponHits,
+    guardGait,guardRules,guardGases,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;
 })(globalThis);
