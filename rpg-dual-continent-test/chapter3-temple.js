@@ -48,6 +48,11 @@ const guide=window.createTempleFlightGuide(wrapper,WELL_HEAT,()=>{
 });
 const qaDebug=new URLSearchParams(location.search).get('templedebug')==='1'&&advDevMode();
 const templeState = () => c2Flow().temple ??= {};
+const guardBlastDurationMs=1040;
+const inflationTutorialEvent='c35-charge-tutorial';
+function inflationTutorialComplete(saved=templeState()){
+  return saved.inflationTutorialComplete===true||c2EventSeen(inflationTutorialEvent);
+}
 const RECOVERY_MS=13500;
 const accidentModel=window.c35Accident;
 const media=window.c35TempleMedia||{};
@@ -483,7 +488,8 @@ window.c35TempleMediaReady=Promise.all([
   ...Object.entries(officialArt).map(([key,file])=>loadTempleArt(key,file)),
   ...['scarabCrawl','scarabCrowd','parasiteStart','parasitePain','parasitePortrait',
     'guardLegL','guardLegR','swordPatrolTorso','hammerPatrolTorso'].map(key=>loadTempleArt(key,encounterArt[key])),
-  loadImageRecord(getAssetRecord({path:RPG_ASSETS.balloonv_panic,type:'image',label:'小V慌張立繪'})),
+  ...['panic','shocked','thinking','happy'].map(face=>
+    loadImageRecord(getAssetRecord({path:RPG_ASSETS['balloonv_'+face],type:'image',label:'小V RPG 立繪'}))),
   prepareTempleUmbrella(),
   sfxLoad('bossWallImpact'),
   sfxLoad('bossSwordBlock'),
@@ -654,9 +660,13 @@ function finishInflate(outOfGas=false){
   if(chargePractice&&charge>=GOOD_MIN&&charge<BURST_CHARGE){
     chargePractice=false;
     tutorialTank=null;
-    delete templeState().tutorialTank;
+    const saved=templeState();
+    delete saved.tutorialTank;
+    saved.inflationTutorialComplete=true;
     finishedBalloon={...inflateOutlet(),type:inflateGas,age:0,size:charge/FULL_CHARGE};
-    c2EventMark('c35-charge-tutorial');notify('練習成功！下一顆會使用背包的圓氣球和氣量');return;
+    c2EventMark(inflationTutorialEvent);
+    persistTemple();
+    notify('練習成功！下一顆會使用背包的圓氣球和氣量');return;
   }
   if(charge>=BURST_CHARGE){inflatePop();notify('氣球爆掉了，已用的氣無法回收');return}
   if(charge<GOOD_MIN){notify(outOfGas?'氣瓶已空，這顆氣球太小，無法浮空':'氣球太小，無法浮空');return}
@@ -961,7 +971,7 @@ function updateSurfaceSwarms(){
     const lesson=west&&scarabLesson==='chase';
     if(west&&!scarabLesson&&encounters.returnWestSwarm(swarm))continue;
     const cross=west?null:(from,to)=>surface.crossGate(surfaceState,from,to,swarm.y,scarabHitHeight,encounters.swarmHalfWidth);
-    const sanctuary=encounters.stepSwarm(swarm,p,lesson,cross,!dungeonEncounter.parasite||lesson);
+    const sanctuary=encounters.stepSwarm(swarm,p,lesson,cross);
     if(lesson&&sanctuary==='pompom'){
       scarabLesson='at-sanctuary';
       swarm.moving=false;
@@ -994,20 +1004,48 @@ function updateSurfaceSwarms(){
       }else swarm.blockTouch=false;
       return overlapsBody;
     });
-    if(contact&&infectFromScarab()){
-      swarm.face=Math.sign(swarm.x-p.x)||-p.face;
-      swarm.patrolOnly=true;
-    }
+    if(contact)infectFromScarab();
   }
   return false;
 }
-function hitGuardArmor({x,y,w,h}){
+const guardWeaponDialogue={
+  sword:rpgLine('shocked','咦?! {g:氣球劍}對他們{r:無效}?!, 那{g:氣球槌}呢?!'),
+  hammer:rpgLine('shocked','咦?! {g:氣球槌}對他們{r:無效}?!, 那{g:氣球劍}呢?!')
+};
+function recordGuardWeapon(weapon){
+  if(dungeonEncounter.guards.some(guard=>guard.defeated))return;
+  const progress=(templeState().guardExploration??={});
+  if(progress.victory||progress.firstWeapon===weapon||progress.bothWeapons)return;
+  const first=!progress.firstWeapon;
+  if(first)progress.firstWeapon=weapon;
+  else progress.bothWeapons=true;
+  persistTemple();
+  const pages=first?[guardWeaponDialogue[weapon]]:[
+    rpgLine('panic','{r:武器都無效}?! 那怎麼{b:擊敗}他們?!?!!'),
+    rpgLine('thinking','這裡有{g:火把}..還是..用{b:氣球引爆}?!')
+  ];
+  dialog('小V',pages,[],first?'guard-armor-'+weapon:'guard-armor-both',play,true);
+}
+function hitGuardArmor(weapon,{x,y,w,h}){
   if(scene!=='hall')return;
   for(const guard of dungeonEncounter.guards){
     if(guard.defeated||x>guard.x+37||x+w<guard.x-37||y+h<guard.y-148||y>guard.y)continue;
     guard.blockedAt=t;
     sfxPlay('bossSwordBlock',{vol:.7});
+    recordGuardWeapon(weapon);
+    return;
   }
+}
+function showGuardVictory(){
+  const progress=templeState().guardExploration;
+  if(progress?.victory!=='pending'||player.hp<=0||mode!=='play'||gameState!=='playing'||rpgActive)return false;
+  const playing=dungeonEncounter.guards.some(({blast,debrisAt})=>
+    (blast&&(t-blast.at)*1000/60<guardBlastDurationMs)||(debrisAt!==undefined&&t-debrisAt<39));
+  if(playing)return false;
+  progress.victory='shown';
+  persistTemple();
+  dialog('小V',[rpgLine('happy','太棒了! {g:找到方法}{b:擊敗}他們了!!!')],[],'guard-victory',play,true);
+  return mode!=='play';
 }
 function updateSurfaceGuards(){
   for(const guard of dungeonEncounter.guards){
@@ -1041,6 +1079,10 @@ function updateSurfaceGuards(){
     const flame=encounters.igniteGuard(guard,balloon,torchFlameBounds(guard.torch));
     if(!flame)continue;
     const {contact,gas}=flame;
+    if(gas!=='He'&&!dungeonEncounter.guards.some(other=>other!==guard&&other.defeated)){
+      const progress=(templeState().guardExploration??={});
+      progress.victory??='pending';
+    }
     saveGuardState(guard);
     if(gas==='He'){
       burstX=contact.x;burstY=contact.y;burstType='He';burst=15;
@@ -1095,7 +1137,7 @@ function pressAction(){
     if(id==='sword'&&equippedSword.id){
       swordVisual=30;hammerVisual=0;sfxOnAttackStart('sword');
       const w=CONFIG.BASIC_SWORD_ATTACK_RANGE,h=CONFIG.BASIC_SWORD_ATTACK_HEIGHT;
-      hitGuardArmor({x:p.x+(p.face>0?player.w/2:-player.w/2-w),y:p.y-(player.h+h)/2,w,h});
+      hitGuardArmor('sword',{x:p.x+(p.face>0?player.w/2:-player.w/2-w),y:p.y-(player.h+h)/2,w,h});
     }
     if(id==='hammer'&&equippedHammer.id&&(scene!=='hall'||!hammerVisual)){
       hammerVisual=HAMMER_ATTACK_ASSETS.length*HAMMER_ATTACK_FRAME_DUR;
@@ -1688,7 +1730,7 @@ function collectHallCylinder(){
 function cylinder(type){
   const first=!unlocked.H&&!unlocked.He;
   if(unlocked[type])return;
-  if(first&&!c2EventSeen('c35-charge-tutorial'))templeState().tutorialTank=type;
+  if(first&&!inflationTutorialComplete())templeState().tutorialTank=type;
   unlocked[type]=true;
   tankGas[type]=TANK_MAX;
   persistTemple();
@@ -1697,7 +1739,7 @@ function cylinder(type){
     rpgLine('confused','二種氣體有什麼不一樣呢...'));
   dialog('小V',pages,[],'discovery-'+type,()=>{
     play();
-    if(!c2EventSeen('c35-charge-tutorial')&&rpgGetMode()!=='off'){
+    if(!inflationTutorialComplete()&&rpgGetMode()!=='off'){
       tutorialTank=templeState().tutorialTank||type;tutorialShown=false;
     }
   });
@@ -1779,7 +1821,7 @@ function updateSurfaceHammer(){
   const y=p.y-(player.h+h)/2;
   const hit={x,y,w,h};
   if(surface.strike(surfaceState,hit))sfxPlay('hammerHit');
-  else hitGuardArmor(hit);
+  else hitGuardArmor('hammer',hit);
 }
 function update(){
   t++;
@@ -1826,7 +1868,10 @@ function update(){
     finishedBalloon=null;
     collectInflatedBalloon(true);
   }
-  if(inflating){updateInflate();pressed={};return}
+  if(inflating){
+    if(scene==='hall'&&updateSurfaceSwarms())return;
+    updateInflate();pressed={};return;
+  }
   if(swordVisual>0)swordVisual--;
   if(hammerVisual>0)hammerVisual--;
   let platforms=underground, previousButtonY;
@@ -1834,6 +1879,7 @@ function update(){
   if(scene==='hall'){
     previousButtonY=surface.controls.map(control=>surface.buttonY(control,surfaceState));
     updateSurfaceHammer();
+    if(mode!=='play')return;
     const platform=surfaceState.platform;
     const previousPlatformY=platform.y, previousCrusherY=surface.crusherDeck(surfaceState).y;
     const east=dungeonEncounter.swarms[1];
@@ -1949,7 +1995,7 @@ function update(){
     if(updateSurfaceSwarms())return;
     const weak=pressed.KeyE&&nearWeakGuard();
     if(weak){installGuardBalloon(weak);pressed.KeyE=false;}
-    if(updateSurfaceGuards())return;
+    if(updateSurfaceGuards()||showGuardVictory())return;
     if(tutorialTank&&!tutorialShown){
       tutorialShown=true;
       teachInflation();
@@ -2705,7 +2751,7 @@ function drawSurfaceGuards(){
     }else drawGuardDebris(guard);
     if(guard.blast){
       const {contact,at,size}=guard.blast,ms=(t-at)*1000/60;
-      if(ms<1040)accidentModel.drawBlast(g,img,contact,ms,size);
+      if(ms<guardBlastDurationMs)accidentModel.drawBlast(g,img,contact,ms,size);
     }
     if(guard.impact)drawGuardChips(guard.impact);
   }
@@ -3175,7 +3221,12 @@ function begin(fresh=false){
   sizes={...sizes,...structuredClone(saved.sizes||{})};
   stock=Object.fromEntries(Object.entries(sizes).map(([key,value])=>[key,value.length]));
   vendorIncident=vendorDisguised(saved.accidents);
-  tutorialTank=c2EventSeen('c35-charge-tutorial')||rpgGetMode()==='off'?null:saved.tutorialTank;
+  if(inflationTutorialComplete(saved)&&(!saved.inflationTutorialComplete||saved.tutorialTank)){
+    saved.inflationTutorialComplete=true;
+    delete saved.tutorialTank;
+    saveInventory();
+  }
+  tutorialTank=inflationTutorialComplete(saved)||rpgGetMode()==='off'?null:saved.tutorialTank;
   tutorialShown=false;
   bringBalloonDog=bringBalloonDog||fresh;
   chargePractice=false;swordVisual=0;hammerVisual=0;
@@ -3555,7 +3606,7 @@ if(advDevMode()&&window.c35LaunchQa){
         }
       }else{
         encounters.infect(dungeonEncounter);
-        dungeonEncounter.parasite.elapsed=scenario==='temple-parasite'?600:120;
+        dungeonEncounter.parasite.elapsed=scenario==='temple-parasite'?encounters.parasiteRules.tick-120:120;
         saved.parasite=dungeonEncounter.parasite;
         if(scenario==='temple-parasite')player.hp=Math.max(.5,player.maxHp-.5);
         if(scenario==='temple-rescue')encounters.visitShrine(saved.surfaceShrines??={},shrineSites[0].id);

@@ -2,8 +2,9 @@
 (function(root){
   'use strict';
   const surface=typeof module!=='undefined'&&module.exports?require('./chapter3-temple-surface.js'):root.c35Surface;
-  const parasiteRules=Object.freeze({tick:720,damage:.5});
+  const parasiteRules=Object.freeze({tick:480,damage:.5});
   const guardGases=Object.freeze(['H','He','U']);
+  const swarmTurnDistance=74;
   const shrines=Object.freeze([{id:'pompom',x:248},{id:'eric',x:5900+surface.eastExtension}]);
   const shrineRadius=195, swarmHalfWidth=57;
   const guardRules=Object.freeze({detect:130,warning:42,attack:18,stuck:156,recover:34});
@@ -33,7 +34,7 @@
 
   function create(saved,parasite){
     return {
-      swarms:swarmStarts.map(home=>({...home,y:470,patrolOnly:false,pursuitAge:0,boundaryHold:0,moving:false})),
+      swarms:swarmStarts.map(home=>({...home,y:470,patrolOnly:false,pursuitAge:0,boundaryHold:0,turnTravel:0,moving:false})),
       guards:guardians.map(home=>({...home,x:saved?.[home.id]?.defeated&&Number.isFinite(saved[home.id].x)?saved[home.id].x:home.x,
         phase:'idle',leftFrames:0,face:1,gas:saved?.[home.id]?.gas||null,
         defeated:saved?.[home.id]?.defeated===true,struck:false,moving:false,distance:0})),
@@ -57,41 +58,47 @@
   function protectedBy(x){
     return shrines.find(shrine=>Math.abs(shrine.x-x)<=shrineRadius)?.id;
   }
-  function stepSwarm(s,p,lesson=false,cross=null,allowPursuit=true){
-    const left=lesson?westEscapeStop:s.left, right=s.right;
+  function chaseWave(s){
+    const age=++s.pursuitAge;
+    return .76*Math.sin(age*.109)+.27*Math.sin(age*.241);
+  }
+  function stepSwarm(s,p,lesson=false,cross=null){
     s.moving=false;
     if(s.boundaryHold>0){s.boundaryHold--;return null;}
-    const protectedId=protectedBy(p.x);
-    const pursue=allowPursuit&&!s.patrolOnly&&(lesson||(Math.abs(p.y-s.y)<90&&Math.abs(p.x-s.x)<205));
-    if(pursue){
-      const delta=p.x-s.x;
+    const delta=p.x-s.x, gap=Math.abs(delta), before=s.x;
+    if(lesson){
       if(Math.abs(delta)>12)s.face=Math.sign(delta);
-      const age=++s.pursuitAge;
-      const wave=.76*Math.sin(age*.109)+.27*Math.sin(age*.241);
-      const gap=Math.abs(delta);
-      const speed=lesson&&p.vx<0?3.8+wave+Math.max(-.95,Math.min(.95,(gap-117)*.022)):4.65+wave;
-      const target=protectedId===s.sanctuary?(s.id==='west'?left:s.right):p.x;
-      const before=s.x;
-      const next=Math.max(left,Math.min(right,approach(s.x,target,speed)));
-      s.x=cross?cross(s.x,next):next;
+      const wave=chaseWave(s);
+      const speed=p.vx<0?3.8+wave+Math.max(-.95,Math.min(.95,(gap-117)*.022)):4.65+wave;
+      const protectedId=protectedBy(p.x);
+      const target=protectedId===s.sanctuary?westEscapeStop:p.x;
+      s.x=Math.max(westEscapeStop,Math.min(s.right,approach(s.x,target,speed)));
       s.moving=s.x!==before;
-      if(s.x!==next){s.face=-s.face;s.patrolOnly=true;return null;}
       if(protectedId===s.sanctuary&&s.x===target){
         s.boundaryHold=32;
-        s.patrolOnly=true;
-        s.face=s.id==='west'?1:-1;
+        s.face=1;
         return protectedId;
       }
       return null;
     }
-    s.pursuitAge=0;
-    s.moving=true;
-    const next=Math.max(left,Math.min(right,s.x+s.face*2.6)), before=s.x;
+    const onSameFloor=Math.abs(p.y-s.y)<43;
+    const pursue=!s.patrolOnly&&onSameFloor&&gap<205&&!protectedBy(p.x);
+    if(pursue&&gap<=12)s.turnTravel=swarmTurnDistance;
+    if(pursue&&gap>12&&!s.turnTravel)s.face=Math.sign(delta);
+    if((s.x<=s.left&&s.face<0)||(s.x>=s.right&&s.face>0)){
+      s.face=-s.face;
+      s.turnTravel=swarmTurnDistance;
+      s.patrolOnly=false;
+    }
+    const speed=pursue?4.65+chaseWave(s):2.6;
+    if(!pursue)s.pursuitAge=0;
+    const next=Math.max(s.left,Math.min(s.right,s.x+s.face*speed));
     s.x=cross?cross(s.x,next):next;
     s.moving=s.x!==before;
-    if(s.x!==next){s.face=-s.face;s.patrolOnly=false;return null;}
-    if(s.x===left||s.x===right){
-      s.face=s.x===left?1:-1;
+    s.turnTravel=Math.max(0,s.turnTravel-Math.abs(s.x-before));
+    if(s.x!==next||s.x===s.left||s.x===s.right){
+      s.face=-s.face;
+      s.turnTravel=swarmTurnDistance;
       s.patrolOnly=false;
     }
     return null;
@@ -102,7 +109,7 @@
     s.x=approach(s.x,s.left,3.1);
     s.face=1;
     s.boundaryHold=0;
-    s.patrolOnly=true;
+    s.patrolOnly=false;
     return true;
   }
   function repelSwarm(s,face,x){

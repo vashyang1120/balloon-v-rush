@@ -61,21 +61,48 @@ test('the eastern swarm stays inside the two closed A45 doors and can be repelle
   assert.ok(swarm.x>low);
 });
 
-test('parasites remove half a heart every 720 frames until HP runs out', () => {
+test('parasites remove half a heart every 480 frames until HP runs out', () => {
   const state=create();
   assert.equal(infect(state),true);
   assert.equal(infect(state),false);
-  assert.equal(parasiteRules.tick,720);
+  assert.equal(parasiteRules.tick,480);
   assert.equal(parasiteRules.damage,.5);
   let hp=3;
-  for(let frame=0;frame<720*6;frame++){
-    assert.equal(parasiteTimeLeft(state.parasite,hp),4320-frame);
+  for(let frame=0;frame<480*6;frame++){
+    assert.equal(parasiteTimeLeft(state.parasite,hp),2880-frame);
     if(stepParasite(state))hp-=parasiteRules.damage;
   }
   assert.equal(hp,0);
   assert.ok(state.parasite,'encounter HP, rather than an independent timeout, ends the challenge');
   assert.equal(cure(state),true);
   assert.equal(stepParasite(state),null);
+});
+
+test('west swarm keeps crawling under the raised crusher and past a stationary target', () => {
+  const state=create(),[swarm]=state.swarms;
+  const player={x:2000,y:470};
+  swarm.x=2270;
+  assert.equal(infect(state),true);
+  let min=swarm.x;
+  for(let frame=0;frame<155;frame++){
+    const before=swarm.x;
+    stepSwarm(swarm,player);
+    assert.notEqual(swarm.x,before);
+    min=Math.min(min,swarm.x);
+  }
+  assert.ok(min<player.x-60);
+});
+
+test('an elevated player cannot pin a swarm and the patrol endpoint reverses immediately', () => {
+  const [swarm]=create().swarms;
+  swarm.x=swarm.left;
+  const player={x:swarm.left+50,y:351};
+  for(let frame=0;frame<90;frame++){
+    const before=swarm.x;
+    stepSwarm(swarm,player);
+    assert.ok(swarm.x>before);
+  }
+  assert.ok(swarm.x>player.x+100);
 });
 
 test('both guards patrol independently between the M01 scarab range and Eric', () => {
