@@ -22,7 +22,8 @@
     'vendor-first','vendor-disguised','fireMixed','dungeon-start','flight-guide',
     'vendor-notes','fire-route','exit-shaft',
     'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
-    'temple-dual-gates','temple-parasite','temple-rescue','temple-failed'
+    'temple-dual-gates','temple-parasite','temple-rescue','temple-failed',
+    'temple-sword-guard','temple-hammer-guard'
   ].includes(query.get('qago')) ? query.get('qago') : null;
   window.c35HandlesQaAtGate=Boolean(directQa);
   let loading;

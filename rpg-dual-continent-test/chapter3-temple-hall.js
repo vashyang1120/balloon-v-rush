@@ -119,15 +119,20 @@
     ctx.restore();
   }
 
-  function architecture(ctx,art,cam,width,shrineId,shrineAge,eastExtension=0){
-    const position=x=>x>=5670?x+eastExtension:x;
-    function place(key,anchor,feet,scale=.5){
-      const x=position(anchor);
+  function architecture(ctx,art,cam,width,shrineId,shrineAge,eastExtension=0,guardExtension=0){
+    const position=x=>x>=5880?x+eastExtension:x>=5670?x+eastExtension-guardExtension:x;
+    function placeAt(key,x,feet,scale=.5){
       const image=art[key];
       if(!image?.naturalWidth)return;
       const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
       if(x+w/2<cam||x-w/2>cam+width)return;
       ctx.drawImage(image,x-w/2,feet-h,w,h);
+    }
+    const place=(key,x,feet,scale)=>placeAt(key,position(x),feet,scale);
+    if(guardExtension){
+      for(const x of [6280,6570,6930,7210])placeAt('pillar',x,artFloor);
+      for(const x of [6190,6440,6720,7040])placeAt('clerestory',x,131);
+      for(const x of [6480,7100])placeAt('relief',x,artFloor,.38);
     }
     for(const x of reliefs)place('relief',x,artFloor,.38);
     for(const {x} of guardians)place('guardianNiche',x,artFloor);

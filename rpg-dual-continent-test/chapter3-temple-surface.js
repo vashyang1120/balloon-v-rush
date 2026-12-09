@@ -11,11 +11,12 @@
   const gateArtScale=716*gate.scale/578;
   const gateArt={width:1000,height:1570,axisX:499,rearFootY:1461,
     scale:gateArtScale,scaleY:gateArtScale*(1521-730)/(1461-730),travel:740};
-  const eastExtension=195;
+  const guardExtension=1370, eastExtension=195+guardExtension;
+  const eastScarabSafeEdge=5900;
   const end=6520+eastExtension;
   const goal=6370+eastExtension;
   const gasNote={x:2520,y:420};
-  const bossNote={x:5935,y:420};
+  const bossNote={x:5935+guardExtension,y:420};
   const crusher={left:1763,right:2222,rest:370,down:483};
   const platformScale=lift.w/2172;
   const platformArt={width:2172,height:440,standing:145,front:180,bottom:415};
@@ -337,7 +338,7 @@
       if(x<=cam+width&&x+w>=cam)ctx.drawImage(art.gateFrontV11,x,y,w,h);
     }
   }
-  const api={files,readiness,lift,gate,gates,end,goal,eastExtension,gasNote,bossNote,ledges,decks,controls,locations,ground,crusher,
+  const api={files,readiness,lift,gate,gates,end,goal,eastExtension,guardExtension,eastScarabSafeEdge,gasNote,bossNote,ledges,decks,controls,locations,ground,crusher,
     drawFloor,drawPlatformDeck,create,step,strike,switchY,strikeFoot,buttonY,buttonContact,crossGate,
     eastSwarmPatrol,crushScarab,draw,drawGateForeground};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;

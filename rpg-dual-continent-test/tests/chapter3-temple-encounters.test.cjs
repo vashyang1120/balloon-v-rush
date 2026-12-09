@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,escapeJump,returnWestSwarm,
-  attach,stepGuard,infect,stepParasite,cure,parasiteRules,visitShrine
+  attach,igniteGuard,stepGuard,guardRules,infect,stepParasite,cure,parasiteRules,visitShrine,shrines
 } = require('../chapter3-temple-encounters.js');
 const surface = require('../chapter3-temple-surface.js');
 
@@ -73,28 +73,53 @@ test('parasites inflict periodic damage, end lethally, and can be cleared before
   assert.equal(stepParasite(state),null);
 });
 
+test('both guards patrol independently between the M01 scarab range and Eric', () => {
+  const {guards,swarms}=create();
+  const eric=shrines.find(shrine=>shrine.id==='eric');
+  assert.ok(guards[0].left>swarms[1].right);
+  assert.ok(guards[0].right<guards[1].left);
+  assert.ok(guards[1].right<eric.x);
+  for(const {left,right,torch,y} of guards){
+    assert.ok(torch.x>left&&torch.x<right);
+    assert.equal(y,470);
+  }
+});
+
 for (const [i,type] of ['H','U'].entries()) {
-  test(`guard ${i} must expose a weakness, recover, and reach fire before the balloon explodes`, () => {
-    const guard = create().guards[i];
-    const player = {x:guard.x+45,y:guard.y};
+  test(`guard ${i} exposes its weakness, resumes normal patrol, and ignites only on contact`, () => {
+    const [guard,control]=[create().guards[i],create().guards[i]];
+    const player={x:guard.x-45,y:guard.y};
     assert.equal(attach(guard,player,type),false);
     const seen = new Set();
-    for(let frame=0;frame<85;frame++){
-      stepGuard(guard,player);
+    const results=[];
+    const away={x:0,y:0};
+    for(let frame=0;frame<=guardRules.warning+guardRules.attack;frame++){
+      results.push(stepGuard(guard,player));
+      stepGuard(control,player);
       seen.add(guard.phase);
     }
     assert.deepEqual([...seen],['warning','attack','stuck']);
+    assert.equal(results.filter(result=>result==='hit').length,1);
+    assert.equal(results.filter(result=>result==='impact').length,1);
     assert.equal(attach(guard,player,'He'),false);
     assert.equal(attach(guard,player,type),true);
     assert.equal(attach(guard,player,type),false);
-    let blast=false;
-    for(let frame=0;frame<400&&!blast;frame++){
-      blast=stepGuard(guard,{x:0,y:0})==='blast';
+    const start=guard.x;
+    for(let frame=0;frame<guardRules.stuck+guardRules.recover+5;frame++){
+      stepGuard(guard,away);
+      stepGuard(control,away);
+      assert.equal(guard.x,control.x);
       seen.add(guard.phase);
     }
     assert.ok(seen.has('recover'));
-    assert.ok(blast);
-    assert.ok(guard.x>=guard.fire[0]&&guard.x<=guard.fire[1]);
+    assert.ok(guard.x<start,'the attached gas does not turn the guard toward its torch');
+    const fire={left:guard.torch.x-12,right:guard.torch.x+12,top:305,bottom:349};
+    assert.equal(igniteGuard(guard,null,fire),false);
+    while(guard.x<guard.torch.x)stepGuard(guard,away);
+    assert.equal(igniteGuard(guard,{contact:()=>null},fire),false);
+    const contact={x:guard.torch.x,y:332};
+    assert.deepEqual(igniteGuard(guard,{contact:()=>contact},fire),contact);
+    assert.equal(igniteGuard(guard,{contact:()=>contact},fire),false);
     assert.equal(stepGuard(guard,player),null);
   });
 }

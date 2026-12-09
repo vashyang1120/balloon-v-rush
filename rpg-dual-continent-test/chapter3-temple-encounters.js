@@ -1,4 +1,4 @@
-// Temple surface swarms and dungeon guards. Durations use the 60 Hz simulation.
+// Temple surface encounters. Durations use the 60 Hz simulation.
 (function(root){
   'use strict';
   const surface=typeof module!=='undefined'&&module.exports?require('./chapter3-temple-surface.js'):root.c35Surface;
@@ -7,10 +7,10 @@
   const shrineRadius=195, swarmHalfWidth=57;
   const guardRules=Object.freeze({detect:130,warning:42,attack:18,stuck:156,recover:34,reach:73});
   const guardians=[
-    {id:'sword',x:437,y:470,left:313,right:540,fire:[546,600]},
-    {id:'hammer',x:2150,y:470,left:1995,right:2250,fire:[2230,2270]}
+    {id:'sword',x:6225,y:470,left:6115,right:6465,torch:{x:6325,y:362,phase:0}},
+    {id:'hammer',x:6780,y:470,left:6680,right:7080,torch:{x:6970,y:362,phase:3}}
   ];
-  const eastBounds=surface.eastSwarmPatrol(swarmHalfWidth,shrines[1].x-shrineRadius);
+  const eastBounds=surface.eastSwarmPatrol(swarmHalfWidth,surface.eastScarabSafeEdge);
   const swarmStarts=[
     {id:'west',x:3172,face:-1,left:1585,right:3172,sanctuary:'pompom'},
     {id:'east',x:(surface.gates[0].x+surface.gates[1].x)/2,face:1,...eastBounds,sanctuary:'eric'}
@@ -24,7 +24,7 @@
     return {
       swarms:swarmStarts.map(home=>({...home,y:470,patrolOnly:false,pursuitAge:0,boundaryHold:0,moving:false})),
       guards:guardians.map(home=>({...home,phase:'idle',leftFrames:0,face:1,gas:saved?.[home.id]?.gas||null,
-        defeated:saved?.[home.id]?.defeated===true,struck:false})),
+        defeated:saved?.[home.id]?.defeated===true,struck:false,moving:false,distance:0})),
       parasite:parasite?{elapsed:Math.max(0,Math.min(parasiteRules.duration-1,Number(parasite.elapsed)||0))}:null
     };
   }
@@ -123,25 +123,28 @@
     guard.gas=type;
     return true;
   }
+  function igniteGuard(guard,balloon,flame){
+    if(!['H','U'].includes(guard.gas)||guard.defeated||!balloon)return false;
+    const contact=balloon.contact(flame);
+    if(!contact)return false;
+    guard.defeated=true;
+    return contact;
+  }
   function stepGuard(guard,p){
     if(guard.defeated)return null;
+    guard.moving=false;
     switch(guard.phase){
       case 'idle':
-        if(guard.gas){
-          const [edge,far]=guard.fire;
-          const target=(edge+far)/2;
-          guard.face=Math.sign(target-guard.x)||1;
-          guard.x=approach(guard.x,target,1.9);
-          if(guard.x>=edge&&guard.x<=far){guard.defeated=true;return 'blast';}
-          break;
-        }
         if(near(p,guard.x,guard.y,guardRules.detect)){
           guard.face=p.x<guard.x?-1:1;
           setPhase(guard,'warning',guardRules.warning);
         }else{
+          const previous=guard.x;
           guard.x+=guard.face*1.15;
           if(guard.x<=guard.left){guard.x=guard.left;guard.face=1;}
           if(guard.x>=guard.right){guard.x=guard.right;guard.face=-1;}
+          guard.moving=guard.x!==previous;
+          guard.distance+=Math.abs(guard.x-previous);
         }
         break;
       case 'warning':
@@ -151,8 +154,9 @@
         if(--guard.leftFrames<=0)setPhase(guard,'stuck',guardRules.stuck);
         else if(guard.leftFrames<=10&&!guard.struck&&hitAhead(guard,p,guardRules.reach)){
           guard.struck=true;
-          return 'hit';
+          return guard.leftFrames===5?'impact-hit':'hit';
         }
+        if(guard.phase==='attack'&&guard.leftFrames===5)return 'impact';
         break;
       case 'stuck':
         if(--guard.leftFrames<=0)setPhase(guard,'recover',guardRules.recover);
@@ -164,7 +168,7 @@
     return null;
   }
   const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,returnWestSwarm,
-    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,stepGuard,parasiteRules,visitShrine};
+    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,cure,attach,igniteGuard,stepGuard,guardRules,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;
 })(globalThis);
