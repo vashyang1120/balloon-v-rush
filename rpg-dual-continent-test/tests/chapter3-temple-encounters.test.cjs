@@ -46,18 +46,19 @@ test('holding left during the lesson provides enough jump range to cross the ope
 test('the eastern swarm stays inside the two closed A45 doors and can be repelled', () => {
   const [,swarm] = create().swarms;
   const state=surface.create();
-  const bounds=surface.eastSwarmBounds(state,swarmHalfWidth);
-  assert.equal(swarm.left,bounds.left);
-  assert.equal(swarm.right,bounds.right);
-  for(let frame=0;frame<100;frame++)stepSwarm(swarm,{x:5460,y:470},false,bounds);
-  assert.equal(swarm.x,swarm.right);
-  repelSwarm(swarm,-1,swarm.x-10,bounds);
+  const cross=(from,to)=>surface.crossGate(state,from,to,swarm.y,22,swarmHalfWidth);
+  const start=swarm.x;
+  const low=cross(start,swarm.left), high=cross(start,swarm.right);
+  assert.ok(low>surface.gates[0].x&&high<surface.gates[1].x);
+  for(let frame=0;frame<100;frame++)stepSwarm(swarm,{x:5460,y:470},false,cross);
+  assert.ok(swarm.x<=high);
+  repelSwarm(swarm,-1,swarm.x-10);
   assert.equal(swarm.boundaryHold,0);
-  for(let frame=0;frame<300&&swarm.face===-1;frame++)stepSwarm(swarm,{x:5460,y:470});
-  assert.equal(swarm.x,swarm.left);
+  for(let frame=0;frame<300&&swarm.face===-1;frame++)stepSwarm(swarm,{x:5460,y:470},false,cross);
+  assert.equal(swarm.x,low);
   assert.equal(swarm.face,1);
-  stepSwarm(swarm,{x:5460,y:470},false,bounds);
-  assert.ok(swarm.x>swarm.left);
+  stepSwarm(swarm,{x:5460,y:470},false,cross);
+  assert.ok(swarm.x>low);
 });
 
 test('parasites inflict periodic damage, end lethally, and can be cleared before expiration', () => {
@@ -161,22 +162,38 @@ test('short and wide A44 platforms have identical thickness and unscaled end cap
   }
 });
 
-test('the A45 frames bracket the real swarm footprint and opening one releases only its edge', () => {
+test('the swarm patrols through open gates and remains on its own side when they close', () => {
   const state=surface.create();
   const [,swarm]=create().swarms;
   const [left,right]=surface.gates;
-  const bounds=surface.eastSwarmBounds(state,swarmHalfWidth);
-  assert.ok(bounds.left-swarmHalfWidth>left.x);
-  assert.ok(bounds.right+swarmHalfWidth<right.x);
+  const cross=(from,to)=>surface.crossGate(state,from,to,swarm.y,22,swarmHalfWidth);
+  const actor=()=>({x:swarm.x,y:swarm.y,height:22,halfWidth:swarmHalfWidth});
+  assert.ok(swarm.left+swarmHalfWidth<left.x&&swarm.right-swarmHalfWidth>right.x);
   for(let i=0;i<360;i++){
-    stepSwarm(swarm,{x:0,y:0},false,bounds);
-    assert.ok(swarm.x>=bounds.left&&swarm.x<=bounds.right);
+    stepSwarm(swarm,{x:0,y:0},false,cross);
+    assert.ok(swarm.x>left.x&&swarm.x<right.x);
   }
   const control=surface.controls.find(item=>item.target===right.id);
   const strikeY=surface.strikeFoot(control,state)-(1100-479)*.093;
-  assert.equal(surface.strike(state,{x:control.x-8,y:strikeY-4,w:16,h:8}),true);
+  const hit={x:control.x-8,y:strikeY-4,w:16,h:8};
+  assert.equal(surface.strike(state,hit),true);
   for(let i=0;i<65;i++)surface.step(state);
-  const open=surface.eastSwarmBounds(state,swarmHalfWidth);
-  assert.equal(open.left,bounds.left);
-  assert.ok(open.right>bounds.right);
+  assert.equal(state.gates[left.id].travel,0);
+  swarm.face=1;
+  for(let i=0;i<350&&swarm.x<right.x;i++)stepSwarm(swarm,{x:0,y:0},false,cross);
+  assert.ok(swarm.x>=right.x);
+  assert.equal(surface.strike(state,hit),true);
+  for(let i=0;i<150;i++){
+    const prior=swarm.x;
+    surface.step(state,null,actor());
+    stepSwarm(swarm,{x:0,y:0},false,cross);
+    assert.ok(Math.abs(prior-swarm.x)<=2.601);
+    assert.ok(swarm.x>=right.x);
+  }
+  assert.equal(state.gates[right.id].travel,0);
+  state.gates[left.id].target=729;
+  for(let i=0;i<65;i++)surface.step(state);
+  swarm.x=left.x+190;swarm.face=-1;
+  for(let i=0;i<150&&swarm.x>left.x-180;i++)stepSwarm(swarm,{x:0,y:0},false,cross);
+  assert.ok(swarm.x<left.x-170);
 });

@@ -188,6 +188,8 @@
       ['vendor-notes','攤販及知識筆記區'],['fire-route','火把與地火挑戰區'],['exit-shaft','出口天井'],
       ['surface-route','神殿地面完整路線'],['surface-strike','古文明敲擊機關'],
       ['surface-lift','石造升降平台'],['surface-gate','機關石門'],['surface-note','地面氣體知識筆記'],
+      ['temple-dual-gates','雙石門與蟲群通行'],['temple-parasite','聖甲蟲寄生狀態'],
+      ['temple-rescue','蓬蓬神像驅除寄生'],['temple-failed','3-5 戰敗回家整備'],
       ['fire-pits','地火坑和低天花板'],['terrain-east','東側平台和火把牆'],
       ['inflate-art','正式充氣動作'],['base-lift','三種氣球基礎起飛'],
       ['well-accident','井底氫氣碰火（按住浮空）'],['well-foil-accident','井底金色星形碰火（按住浮空）'],['float-hydrogen','氫氣球束'],
@@ -319,3 +321,4 @@ ${SHORTCUTS.map((s, i) => `<div class="row"><span class="l">${esc(s.name)}</span
   }
   window.qaTestTool = { open, close, render, applyUmbrellaScenario, loadUmbrellaScenario, setRpgItem, RPG_ITEMS, SHORTCUTS, umbrellaNumbers };
 })();
+

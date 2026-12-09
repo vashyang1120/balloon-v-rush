@@ -126,15 +126,16 @@
   function towards(current,target,speed){
     return current+Math.sign(target-current)*Math.min(speed,Math.abs(target-current));
   }
-  function step(state,hero){
+  function step(state,hero,swarm){
     const platform=state.platform, old=platform.y;
     platform.y=towards(old,state.liftGoal,2.15);
     for(const door of gates){
       const motion=state.gates[door.id];
       const travel=towards(motion.travel,motion.target,12);
-      const occupied=hero&&Math.abs(hero.x-door.x)<gateCollisionHalf+hero.halfWidth;
-      // Hold the descending panel while someone occupies the doorway.
-      if(travel<motion.travel&&occupied&&hero.y-hero.height<door.y-travel*door.scale)continue;
+      const occupied=actor=>actor&&Math.abs(actor.x-door.x)<gateCollisionHalf+actor.halfWidth&&
+        actor.y-actor.height<door.y-travel*door.scale;
+      // Finish closing once an occupant walks out of the panel's sweep.
+      if(travel<motion.travel&&(occupied(hero)||occupied(swarm)))continue;
       motion.travel=travel;
     }
     const press=state.crusher;
@@ -221,12 +222,10 @@
     }
     return x;
   }
-  function eastSwarmBounds(state,halfWidth){
-    const [west,east]=gates;
-    const inset=gateCollisionHalf+halfWidth;
+  function eastSwarmPatrol(halfWidth,safeEdge){
     return {
-      left:west.x+(gateBlocks(state,west,floor,22)?inset:16),
-      right:east.x-(gateBlocks(state,east,floor,22)?inset:16)
+      left:ledges.at(-1).x+halfWidth,
+      right:safeEdge-halfWidth
     };
   }
   const gateMasks=new WeakMap();
@@ -340,7 +339,7 @@
   }
   const api={files,readiness,lift,gate,gates,end,goal,eastExtension,gasNote,bossNote,ledges,decks,controls,locations,ground,crusher,
     drawFloor,drawPlatformDeck,create,step,strike,switchY,strikeFoot,buttonY,buttonContact,crossGate,
-    eastSwarmBounds,crushScarab,draw,drawGateForeground};
+    eastSwarmPatrol,crushScarab,draw,drawGateForeground};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Surface=api;
 })(globalThis);

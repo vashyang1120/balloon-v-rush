@@ -21,7 +21,8 @@
     'practice-walls','base-lift','well-accident','well-foil-accident','well-helium','hall-art',
     'vendor-first','vendor-disguised','fireMixed','dungeon-start','flight-guide',
     'vendor-notes','fire-route','exit-shaft',
-    'surface-route','surface-strike','surface-lift','surface-gate','surface-note'
+    'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
+    'temple-dual-gates','temple-parasite','temple-rescue','temple-failed'
   ].includes(query.get('qago')) ? query.get('qago') : null;
   window.c35HandlesQaAtGate=Boolean(directQa);
   let loading;
@@ -65,7 +66,7 @@
     initEquippedUmbrella();
     normalizeActiveWeaponSlot();
   }
-  if (query.get('devtools') === '1') {
+  if (query.get('devtools') === '1' && advDevMode()) {
     window.c35LaunchQa = async function (scenario, fromGate = false) {
       if (isGameStartGateActive()) { showHint('請先按開始冒險', 180); return; }
       await loadTemple();
@@ -250,25 +251,39 @@
     });
   };
   const departCheck = window.h2DepartCheck;
+  const retryTemple = () => c2Flow().temple?.retryAtHome === true;
   window.h2DepartCheck = function () {
+    if (retryTemple()) return { kind: 'go', sub: '🏛️ 重新挑戰 3-5 神殿遺跡' };
     if (c2Is34Clear() || recovery()?.atHome) return { kind: 'go', sub: '🏛️ 前往 3-5 神殿遺跡' };
     return departCheck.apply(this, arguments);
   };
   const go = window.h2Go;
-  window.h2Go = function () {
-    if (!c2Is34Clear() && !recovery()?.atHome) return go.apply(this, arguments);
+  function departTemple() {
     if (h2Busy(900, 'c35go')) return;
     loadTemple().then(() => {
-      if(recovery()?.atHome)window.resumeTempleAtEntrance();
+      if(retryTemple()){
+        bringBalloonDog=nextBringDog===true;
+        nextBringDog=false;
+        window.startTempleIntegration();
+      }else if(recovery()?.atHome)window.resumeTempleAtEntrance();
       else if (c2Is34Clear()) window.startTempleIntegration();
     }).catch(() => h2Toast('神殿素材載入失敗，請再按一次出發。'));
+  }
+  window.h2Go = function () {
+    if (retryTemple() || c2Is34Clear() || recovery()?.atHome) return departTemple();
+    return go.apply(this, arguments);
+  };
+  const homeGoNext = window.homeGoNextLevel;
+  window.homeGoNextLevel = function () {
+    if (retryTemple()) return departTemple();
+    return homeGoNext.apply(this, arguments);
   };
   const renderCenter = window.h2RenderCenter;
   window.h2RenderCenter = function () {
     const result = renderCenter.apply(this, arguments);
-    if (c2Is34Clear()) {
+    if (retryTemple() || c2Is34Clear()) {
       const next = document.getElementById('h2-nextline');
-      if (next) next.textContent = 'ⓘ 下一關：3-5 神殿遺跡';
+      if (next) next.textContent = retryTemple()?'ⓘ 重新挑戰：3-5 神殿遺跡':'ⓘ 下一關：3-5 神殿遺跡';
     }
     return result;
   };
@@ -309,3 +324,4 @@
     });
   };
 })();
+
