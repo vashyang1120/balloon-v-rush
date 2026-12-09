@@ -504,6 +504,10 @@ const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.li
 const START=1050, SHOP=1880, WELL_HAY_TOP=floor-25;
 const EXIT_SHAFT={left:5000,right:5410,ledgeY:245,goalX:5290};
 const shrineSites=encounters.shrines;
+// A46 runtime atlas measurements, in source pixels. All six crawl cells
+// have their last visible foot edge at y=350.
+const scarabCrowdArt={sourceWidth:576,left:2,right:553,sole:112,width:114};
+const scarabCrawlSole=350;
 const shrineTalk={
   pompom:['蓬蓬神像','哇!!這個神獸蓬蓬給人好安心的感覺哦!'],
   eric:['Eric 神像','哇!!這個神獸Eric感覺衝勁十足耶!!']
@@ -920,8 +924,14 @@ function updateSurfaceSwarms(){
   for(const swarm of dungeonEncounter.swarms){
     const west=swarm.id==='west';
     if(west&&scarabLesson==='pending'){
-      const approach=surfaceState.liftActivated?3010:3118;
-      if(p.x>=approach&&p.x<=surface.lift.x&&p.y>=floor-88){
+      const {sourceWidth,left,right,width}=scarabCrowdArt;
+      const scale=width/sourceWidth;
+      const a=swarm.x+(left-sourceWidth/2)*scale*swarm.face;
+      const b=swarm.x+(right-sourceWidth/2)*scale*swarm.face;
+      const nearEdge=Math.min(a,b), farEdge=Math.max(a,b);
+      const visible=Math.min(cam+W,farEdge)-Math.max(cam,nearEdge);
+      if(assetReady(img.scarabCrowd)&&assetReady(img.scarabCrawl)&&p.face>0&&
+        p.x<nearEdge&&visible>=(farEdge-nearEdge)*.75){
         beginScarabLesson();
         return true;
       }
@@ -2175,9 +2185,9 @@ const POSE_ART={
   hero_hurt:{x:99,y:299,sourceHeight:343,widthBasis:410},
   hero_fall:{x:213,y:384,sourceHeight:426,widthBasis:426}
 };
+const standingHeroArt={size:410,left:110,top:13,right:265,sole:400};
 function standingSoleOffset(){
-  // The visible sole of the 410 px shared idle ends at source y=400.
-  return (400/410-HERO_FOOT_ANCHOR_Y)*player.w*HERO_DRAW_SCALE+HERO_DRAW_OFFSET_Y;
+  return (standingHeroArt.sole/standingHeroArt.size-HERO_FOOT_ANCHOR_Y)*player.w*HERO_DRAW_SCALE+HERO_DRAW_OFFSET_Y;
 }
 function heroPoseFrame(key,x,y,face){
   const art=img[key], pose=POSE_ART[key];
@@ -2427,20 +2437,20 @@ function drawSurfaceSwarms(){
   for(const swarm of dungeonEncounter.swarms){
     if(swarm.defeated||swarm.x+62<cam||swarm.x-62>cam+W)continue;
     const recoil=swarm._c2FxT>0?swarm.face*C2_BLOCK_FX.enemyPx*Math.abs(c2BlockFxWave(swarm._c2FxT)):0;
-    const feet=swarm.y+12, width=114, height=width*crowd.naturalHeight/crowd.naturalWidth;
+    const feet=swarm.y+standingSoleOffset();
+    const {width,sourceWidth,sole}=scarabCrowdArt, crowdScale=width/sourceWidth;
     g.save();
     g.translate(swarm.x+recoil,feet);
     g.scale(swarm.face,1);
-    g.drawImage(crowd,-width/2,-height,width,height);
+    g.drawImage(crowd,-width/2,-sole*crowdScale,width,crowd.naturalHeight*crowdScale);
     g.restore();
     for(let i=0;i<6;i++){
       const sway=swarm.moving?Math.sin(t*.18+i*2.3)*3:0;
       const x=swarm.x+(i-2.5)*16+sway+recoil;
-      const y=feet-(i%2)*4;
       const frame=(Math.floor(t*(swarm.moving ? .29 : .12))+i*5)%6;
       const w=17+(i*13%5), scale=w/512;
-      g.save();g.translate(x,y);g.scale(swarm.face,1);
-      g.drawImage(crawl,frame%3*512,Math.floor(frame/3)*384,512,384,-w/2,-350*scale,w,384*scale);
+      g.save();g.translate(x,feet);g.scale(swarm.face,1);
+      g.drawImage(crawl,frame%3*512,Math.floor(frame/3)*384,512,384,-w/2,-scarabCrawlSole*scale,w,384*scale);
       g.restore();
     }
   }
@@ -2614,16 +2624,30 @@ function drawShrines(){
     }
   }
 }
+// Visible bounds measured on the deployed PNGs, not on the source master canvases.
+const shrineRescueArt={
+  pompom:{key:'pompomManifest',left:44,top:16,right:277,bottom:241},
+  eric:{key:'ericReady',left:94,top:86,right:419,bottom:291},
+  halo:{key:'guardianHalo',left:75,top:75,right:694,bottom:694}
+};
 function drawShrineRescue(){
   if(scene!=='hall'||!rescueEffect)return;
   const {id,frames}=rescueEffect;
-  const elapsed=72-frames, scale=.78+elapsed/144;
+  const elapsed=72-frames, growth=1.08+elapsed/144;
+  const bodyScale=player.w*HERO_DRAW_SCALE/standingHeroArt.size;
+  const bodyWidth=(standingHeroArt.right-standingHeroArt.left)*bodyScale;
+  const bodyHeight=(standingHeroArt.sole-standingHeroArt.top)*bodyScale;
+  const bodyX=p.x+p.face*((standingHeroArt.left+standingHeroArt.right-standingHeroArt.size)/2*bodyScale+HERO_DRAW_OFFSET_X);
+  const bodyY=p.y+standingSoleOffset()-bodyHeight/2;
+  const guardian=shrineRescueArt[id];
+  const drawCentered=({key,left,top,right,bottom},scale,face=1)=>{
+    drawAnchoredArt(key,bodyX,bodyY,(left+right)/2,(top+bottom)/2,scale*growth,face);
+  };
   g.save();
   g.globalAlpha=Math.min(1,(elapsed+1)/9,frames/27);
-  const foot=p.y+standingSoleOffset();
-  drawAnchoredArt('guardianHalo',p.x,foot-56,384,384,.25*scale);
-  if(id==='pompom')drawAnchoredArt('pompomManifest',p.x,foot,640,960,.19*scale,p.face);
-  else drawAnchoredArt('ericReady',p.x,foot,1024,1160,.16*scale,p.face);
+  const halo=shrineRescueArt.halo;
+  drawCentered(halo,Math.hypot(bodyWidth,bodyHeight)*1.12/(halo.bottom-halo.top));
+  drawCentered(guardian,Math.max(bodyWidth/(guardian.right-guardian.left),bodyHeight/(guardian.bottom-guardian.top)),p.face);
   g.restore();
 }
 function drawScarabGuide(){
