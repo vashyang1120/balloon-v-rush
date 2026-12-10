@@ -75,7 +75,15 @@ const templeSfx={
   c35ParasiteWarning:{...SFX_DEFS.chargeUp,bufferOf:'chargeUp',vol:.16},
   c35FallScream:{path:'chapter3/temple/sfx_xiaov_falling_scream.mp3',vol:.8,maxVoices:1}
 };
-Object.assign(SFX_DEFS,templeSfx);
+// The supplied 22.32-second recording is cut into three short, pitch-preserving
+// single contacts from its first three impacts (0.455 / 2.095 / 3.745 s).
+// Only these clips are loaded, once each through the existing background queue.
+const guardStepSfx=Object.fromEntries(['a','b','c'].map(variant=>[
+  'c35GuardStep'+variant.toUpperCase(),
+  {path:'chapter3/temple/sfx_guard_step_'+variant+'.wav',vol:.48,minGapMs:0,maxVoices:2}
+]));
+const guardStepKeys=Object.keys(guardStepSfx);
+Object.assign(SFX_DEFS,templeSfx,guardStepSfx);
 const inflationSound='c35Inflation';
 let fallVoice;
 function stopFallScream(){
@@ -496,6 +504,8 @@ window.c35TempleMediaReady=Promise.all([
   sfxLoad('heal'),
   ...Object.keys(templeSfx).map(sfxLoad)
 ]).then(prepareMerchantBalloonPortrait);
+// Footsteps and the existing pickup cue never hold up scene readiness.
+for(const key of [...guardStepKeys,'balloonPickup'])void sfxLoad(key);
 function prepareTempleUmbrella(){
   const loader=AdventureAssetLoader;
   return Promise.all(c2UmbArtEntries().map(async entry=>{
@@ -874,6 +884,7 @@ function installGuardBalloon(guard){
   sizes[type].shift();
   stock[type]=sizes[type].length;
   saveGuardState(guard);
+  sfxPlay('balloonPickup',{vol:.8});
   notify('已裝上氣球，快離開守衛和火源');
 }
 function saveGuardState(guard){
@@ -887,6 +898,7 @@ function encounterHurt(lethal=false,damage=1){
   player.hp=lethal?0:Math.max(0,player.hp-damage);
   saveQaHp();
   if(player.hp>0)return false;
+  stopGuardFootsteps();
   encounters.cure(dungeonEncounter);
   sfxLoop('c35ParasiteWarning',false);
   delete templeState().parasite;
@@ -1084,9 +1096,60 @@ function showGuardVictory(){
   ],[],'guard-blast-remains',play,true);
   return mode!=='play';
 }
+// Audio follows the actual rendered gait's alternating stance transitions, not a timer.
+const guardStepVoices=new Map();
+function guardFootVolume(guard){
+  if(!active||scene!=='hall'||wellTravel||mode!=='play'||gameState!=='playing'||
+     player.hp<=0||document.hidden||screenFreezeForTest||rpgIsActive()||isDiscoveryItemModalOpen()||
+     guard.defeated||guard.phase!=='idle'||!guard.moving||
+     !assetReady(img[guard.id+'PatrolTorso'])||!assetReady(img.guardLegL)||!assetReady(img.guardLegR)||
+     guard.x+65<cam||guard.x-65>cam+W)return 0;
+  const distance=Math.abs(p.x-guard.x);
+  return Math.max(0,1-distance/480);
+}
+function stopGuardFootstep(id,fade=20){
+  const voice=guardStepVoices.get(id);
+  if(!voice)return;
+  sfxStopVoice(voice,fade);
+  // A suspended audio context cannot finish a fade until it resumes.
+  if(document.hidden||SFX.ctx?.state!=='running'){
+    try{voice.src.stop();}catch{}
+  }
+  guardStepVoices.delete(id);
+}
+function stopGuardFootsteps(){
+  for(const id of guardStepVoices.keys())stopGuardFootstep(id);
+}
+function syncGuardFootsteps(){
+  for(const [id,voice] of guardStepVoices){
+    const guard=dungeonEncounter?.guards.find(g=>g.id===id);
+    if(voice.ended)guardStepVoices.delete(id);
+    else if(!guard||!guardFootVolume(guard))stopGuardFootstep(id);
+  }
+}
+function playGuardFootContacts(contacts){
+  // At most one current voice per guard. If both are audible, reduce the mix
+  // before triggering rather than skipping either guard's real foot contact.
+  const audible=contacts.map(({guard,step})=>({guard,step,vol:guardFootVolume(guard)}))
+    .filter(({vol})=>vol>0);
+  const mixed=dungeonEncounter.guards.filter(guard=>guardFootVolume(guard)>0).length>1?.65:1;
+  for(const {guard,step,vol} of audible){
+    stopGuardFootstep(guard.id,25);
+    const index=(step+(guard.id==='hammer'?1:0))%guardStepKeys.length;
+    const voice=sfxPlay(guardStepKeys[index],{vol:vol*mixed});
+    if(voice)guardStepVoices.set(guard.id,voice);
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopGuardFootsteps();});
+addEventListener('pagehide',stopGuardFootsteps);
 function updateSurfaceGuards(){
+  const contacts=[];
   for(const guard of dungeonEncounter.guards){
+    const beforeDistance=guard.distance,beforeFace=guard.face;
     const result=encounters.stepGuard(guard,p);
+    const foot=encounters.guardFootContact(beforeDistance,beforeFace,guard);
+    if(foot)contacts.push({guard,step:foot.step});
+    if(!guardFootVolume(guard)||guard.face!==beforeFace)stopGuardFootstep(guard.id);
     if(result==='impact'){
       const frame=guardFrame(guard);
       const offset=(guardImpactArt[guard.id].strike-frame.root)*frame.scale;
@@ -1142,8 +1205,10 @@ function updateSurfaceGuards(){
       return true;
     }
     guard.blast={contact,at:t,size:accidentModel.blastSize(contact,bounds)};
+    stopGuardFootstep(guard.id);
     sfxPlay('c35Explosion');
   }
+  playGuardFootContacts(contacts);
   return false;
 }
 function openFlightGuide(){
@@ -1272,6 +1337,7 @@ const LEGACY_WELL_CAP_WIDTH=WELL_COLUMN_WIDTH*1672/548;
 const LEGACY_WELL_CAP_LIP=18*LEGACY_WELL_CAP_WIDTH/1000;
 const WELL_TRANSIT_MOUTH=100;
 function startWellTravel(direction){
+  stopGuardFootsteps();
   wellTravel={direction,position:direction>0?0:WELL_DEPTH};
   if(direction>0)syncFallScream(true);
   keys={};pressed={};
@@ -1338,6 +1404,7 @@ function drawWellTravel(){
 function injury(k,contact={x:p.x,y:p.y-105},preview=false,extraBounds,source='balloon-fire'){
   const state=templeState();
   if(state.recovery&&!state.recovery.atHome)return;
+  stopGuardFootsteps();
   const shot=preview?undefined:{
     contact, x:p.x, y:p.y, face:p.face, elapsed:0, step:accidentModel.stage(0),
     blastSize:accidentModel.blastSize(contact,accidentBounds(p.x,p.y,p.face,k,flightCount,extraBounds)),
@@ -1459,6 +1526,7 @@ function sound(key){
   if(nativeKey&&SFX_DEFS[nativeKey])sfxPlay(nativeKey);
 }
 function dialog(title,text,buttons=[],kind='dialog',after=play,modeControlled=false){
+  stopGuardFootsteps();
   mode=kind;
   releaseEquip(false);
   releaseAction();
@@ -3215,6 +3283,7 @@ const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devP
 const native=(name,make)=>{window[name]=make(window[name])};
 
 function begin(fresh=false,resetBattle=false){
+  stopGuardFootsteps();
   clearScarabWarningControls();
   screenFreezeForTest=false;
   hallShrineFeedback=null;
@@ -3315,6 +3384,7 @@ function begin(fresh=false,resetBattle=false){
 
 function leave(){
   if(!active)return;
+  stopGuardFootsteps();
   clearScarabWarningControls();
   screenFreezeForTest=false;
   exitSummary.remove();
@@ -3457,6 +3527,7 @@ native('sfxSyncFrame',base=>function(){
   const running=playing&&p.ground&&
     !inflating&&!attached&&!!(horizontalInput()||mobileBtn.left||mobileBtn.right)&&Math.abs(p.vx)>.5;
   syncTempleMusic();
+  syncGuardFootsteps();
   syncFallScream(playing);
   syncTorchAudio(playing);
   const scarabsAudible=playing&&scene==='hall'&&!wellTravel&&scarabLesson!=='guide'&&
@@ -3520,6 +3591,7 @@ native('draw',base=>function(){
 });
 native('pauseGame',base=>function(){
   if(active){
+    stopGuardFootsteps();
     cancelInflation();
     closeEquipment();
     stopFallScream();

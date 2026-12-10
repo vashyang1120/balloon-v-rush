@@ -163,8 +163,9 @@
     guard.defeated=gas!=='He';
     return {contact,gas};
   }
+  const guardStride=13;
   function guardGait(distance){
-    const stride=13, cycle=2*stride;
+    const stride=guardStride, cycle=2*stride;
     const legs=[0,stride].map(offset=>{
       const phase=(distance+offset)%cycle;
       // During stance, offset cancels travel. The loaded foot stays on
@@ -176,6 +177,15 @@
     });
     const sway=1.6*Math.sin(Math.PI*(distance%stride)/stride)**2;
     return {legs,sway};
+  }
+  // A stance begins at each boundary of the same distance-driven gait used by drawPatrolGuard.
+  // A turn can cross a boundary after clamping, but is not a planted step.
+  function guardFootContact(previousDistance,previousFace,guard){
+    if(guard.defeated||guard.phase!=='idle'||!guard.moving||guard.face!==previousFace||
+       guard.distance<=previousDistance)return null;
+    const step=Math.floor(guard.distance/guardStride);
+    if(step<=Math.floor(previousDistance/guardStride))return null;
+    return {step,leg:step%2};
   }
   function stepGuard(guard,p){
     if(guard.defeated)return null;
@@ -217,7 +227,7 @@
   }
   const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,setWestSwarmTerrain,
     protectedBy,stepSwarm,repelSwarm,infect,stepParasite,parasiteTimeLeft,cure,attach,igniteGuard,stepGuard,guardWeaponHits,
-    guardGait,guardRules,guardGases,parasiteRules,visitShrine};
+    guardGait,guardFootContact,guardRules,guardGases,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;
 })(globalThis);

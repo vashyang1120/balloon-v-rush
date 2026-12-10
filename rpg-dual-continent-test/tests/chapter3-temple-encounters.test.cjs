@@ -417,3 +417,105 @@ test('the swarm patrols through open gates and remains on its own side when they
   for(let i=0;i<150&&swarm.x>left.x-180;i++)stepSwarm(swarm,{x:0,y:0},false,cross);
   assert.ok(swarm.x<left.x-170);
 });
+
+test('guard foot contacts occur only when the alternating gait enters stance, never when turning or stopped', () => {
+  const {guardFootContact}=require('../chapter3-temple-encounters.js');
+  const {guards}=create();
+  for(const g of guards){
+    // Keep the target out of detection range; stay far from patrol edges.
+    g.x=(g.left+g.right)/2;
+    g.face=1;
+    const target={x:g.x-1000,y:g.y};
+    const contacts=[];
+    for(let i=0;i<65;i++){
+      const before=g.distance,face=g.face;
+      stepGuard(g,target);
+      const event=guardFootContact(before,face,g);
+      if(event){
+        assert.equal(guardGait(g.distance).legs[event.leg].lift,0);
+        assert.ok(guardGait(before).legs[event.leg].lift>0);
+        contacts.push(event.leg);
+      }
+    }
+    assert.deepEqual(contacts,[1,0,1,0,1]);
+    const crossed={...g,distance:26.1,moving:true,phase:'idle',face:1};
+    assert.equal(guardFootContact(25.9,-1,crossed),null);
+    for(const phase of ['warning','attack','stuck','recover']){
+      assert.equal(guardFootContact(25.9,1,{...crossed,phase}),null);
+    }
+    assert.equal(guardFootContact(25.9,1,{...crossed,moving:false}),null);
+    assert.equal(guardFootContact(25.9,1,{...crossed,defeated:true}),null);
+    assert.equal(guardFootContact(26.1,1,crossed),null);
+  }
+});
+
+test('guard foot audio uses shared one-shots and stops for distance, pause, RPG and non-walking states',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const code=runtime.slice(runtime.indexOf('const guardStepVoices=new Map();'),runtime.indexOf('function updateSurfaceGuards(){'));
+  const played=[],stopped=[];
+  const guard={id:'sword',x:200,phase:'idle',moving:true,defeated:false};
+  const other={...guard,id:'hammer',x:300};
+  const context={active:true,scene:'hall',wellTravel:null,mode:'play',gameState:'playing',
+    player:{hp:3},document:{hidden:false,addEventListener(){}},screenFreezeForTest:false,
+    rpgIsActive:()=>false,isDiscoveryItemModalOpen:()=>false,
+    img:{swordPatrolTorso:true,hammerPatrolTorso:true,guardLegL:true,guardLegR:true},
+    assetReady:Boolean,cam:0,W:960,p:{x:100},dungeonEncounter:{guards:[guard,other]},
+    SFX:{ctx:{state:'running'}},guardStepKeys:['A','B','C'],addEventListener(){},
+    sfxPlay(key,options){const voice={key,options,ended:false};played.push(voice);return voice;},
+    sfxStopVoice(voice){voice.ended=true;stopped.push(voice);}};
+  vm.createContext(context);
+  vm.runInContext(code,context);
+  context.playGuardFootContacts([{guard,step:1},{guard:other,step:1}]);
+  assert.equal(played.length,2);
+  assert.notEqual(played[0].key,played[1].key);
+  assert.ok(played[0].options.vol<1-100/480);
+  context.syncGuardFootsteps();
+  assert.equal(stopped.length,0);
+  context.gameState='paused';
+  context.syncGuardFootsteps();
+  assert.equal(stopped.length,2);
+  context.gameState='playing';
+  for(const [key,value,restore] of [
+    ['mode','scarab-warning','play'],['screenFreezeForTest',true,false],
+    ['rpgIsActive',()=>true,()=>false],['scene','under','hall'],['wellTravel',{},null]
+  ]){
+    context[key]=value;
+    context.playGuardFootContacts([{guard,step:2}]);
+    assert.equal(played.length,2);
+    context[key]=restore;
+  }
+  guard.x=1200;
+  context.playGuardFootContacts([{guard,step:3}]);
+  assert.equal(played.length,2);
+  guard.x=200;
+  context.playGuardFootContacts([{guard,step:3}]);
+  assert.equal(played.length,3);
+  guard.moving=false;
+  context.syncGuardFootsteps();
+  assert.equal(stopped.length,3);
+});
+
+test('guard balloon installation sound triggers exactly once on each successful gas attachment',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const code=runtime.slice(runtime.indexOf('function installGuardBalloon('),runtime.indexOf('function saveGuardState('));
+  const played=[], saved=[];
+  const context={currentGear:()=>['ballH',null,null,null,'H'],stock:{H:1,He:1,U:1},sizes:{H:[1],He:[1],U:[1]},
+    p:{x:100,y:470},encounters:{attach},notify(){},saveGuardState(g){saved.push(g.gas);},
+    sfxPlay(key){played.push(key);}};
+  vm.createContext(context);
+  vm.runInContext(code,context);
+  for(const gas of ['H','He','U']){
+    context.currentGear=()=>['ball'+gas,null,null,null,gas];
+    const g={x:100,y:470,phase:'idle',defeated:false,gas:null};
+    context.installGuardBalloon(g);
+    assert.equal(g.gas,null);
+    g.phase='stuck';
+    context.installGuardBalloon(g);
+    assert.equal(g.gas,gas);
+    assert.equal(context.stock[gas],0);
+    context.installGuardBalloon(g);
+    assert.equal(played.length,saved.length);
+  }
+  assert.deepEqual(saved,['H','He','U']);
+  assert.deepEqual(played,['balloonPickup','balloonPickup','balloonPickup']);
+});
