@@ -185,7 +185,7 @@
       ['surface','飛回地面'],['mobile','手機切換及互動'],
       ['terrain-west','西側地下城及平台'],['practice-walls','練習牆和告示牌'],
       ['dungeon-start','地下城探索起點'],['flight-guide','古井四頁告示牌與計算機'],
-      ['vendor-notes','攤販及知識筆記區'],['fire-route','火把與地火挑戰區'],['exit-shaft','出口天井'],
+      ['vendor-notes','攤販及知識筆記區'],['fire-route','火把與地火挑戰區'],['exit-shaft','出口天井'],['m04-exit-top','M04 天井出口／關卡銜接'],['m04-hall-high','M04 大廳高架走道'],['m04-shaft-return','M04 天井回到大廳'],
       ['surface-route','神殿地面完整路線'],['surface-strike','古文明敲擊機關'],
       ['surface-lift','石造升降平台'],['surface-gate','機關石門'],['surface-note','地面氣體知識筆記'],
       ['temple-dual-gates','雙石門與蟲群通行'],['temple-parasite','聖甲蟲寄生狀態'],
