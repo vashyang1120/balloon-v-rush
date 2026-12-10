@@ -65,48 +65,73 @@
     const age=++s.pursuitAge;
     return .76*Math.sin(age*.109)+.27*Math.sin(age*.241);
   }
+  // Keep the natural patrol endpoints separate from pursuit and obstacles.
+  const ericBoundary=shrines[1].x-shrineRadius-swarmHalfWidth;
+  function wellBankBlocked(s,p){
+    if(!s.wellOpened||s.id!=='west')return false;
+    const left=surface.well.left-swarmHalfWidth,right=surface.well.right+swarmHalfWidth;
+    return s.x<=left&&p.x>surface.well.right&&Math.abs(s.x-left)<.01||
+      s.x>=right&&p.x<surface.well.left&&Math.abs(s.x-right)<.01;
+  }
   function stepSwarm(s,p,lesson=false,cross=null){
     s.moving=false;
     if(s.boundaryHold>0){s.boundaryHold--;return null;}
     const delta=p.x-s.x, gap=Math.abs(delta), before=s.x;
+    const protectedId=protectedBy(p.x);
+    const onSameFloor=Math.abs(p.y-s.y)<43;
+    const pursue=lesson||!s.patrolOnly&&onSameFloor&&gap<205&&!protectedId;
+    // Eric was relocated past the guards. Only a live chase may extend to
+    // his real protection edge; the ordinary east patrol remains unchanged.
+    const following=pursue||s.following&&gap<=340&&protectedId===s.sanctuary;
+    s.following=Boolean(following);
+    const limit=s.id==='east'&&following?ericBoundary:s.right;
+    const right=Math.max(limit,s.x);
+    const contact=()=>{
+      if(!following)return null;
+      if(wellBankBlocked(s,p)&&((p.x<s.x&&before>=s.x)||(p.x>s.x&&before<=s.x)))return 'well';
+      const edge=s.sanctuary==='pompom'?westEscapeStop:ericBoundary;
+      if(protectedId===s.sanctuary&&Math.abs(s.x-edge)<.01&&
+        (edge===s.left?before>=s.x:before<=s.x))return protectedId;
+      return null;
+    };
     if(lesson){
       if(Math.abs(delta)>12)s.face=Math.sign(delta);
       const wave=chaseWave(s);
-      const speed=p.vx<0?3.8+wave+Math.max(-.95,Math.min(.95,(gap-117)*.022)):4.65+wave;
-      const protectedId=protectedBy(p.x);
-      const target=protectedId===s.sanctuary?s.left:Math.max(s.left,p.x);
-      s.x=Math.max(s.left,Math.min(s.right,approach(s.x,target,speed)));
+      const speed=(p.vx&&Math.sign(p.vx)===Math.sign(delta))?3.8+wave+Math.max(-.95,Math.min(.95,(gap-117)*.022)):4.65+wave;
+      const target=Math.max(s.left,Math.min(limit,p.x));
+      const next=approach(s.x,target,speed);
+      s.x=cross?cross(s.x,next):next;
       s.moving=s.x!==before;
-      if(protectedId===s.sanctuary&&s.x===target){
-        s.boundaryHold=32;
-        s.face=1;
-        return protectedId;
-      }
+      const blocked=contact();
+      if(blocked){s.boundaryHold=32;s.face=p.x<s.x?1:-1;return blocked;}
       return null;
     }
-    const onSameFloor=Math.abs(p.y-s.y)<43;
-    const pursue=!s.patrolOnly&&onSameFloor&&gap<205&&!protectedBy(p.x);
-    if(pursue&&gap<=12)s.turnTravel=swarmTurnDistance;
-    if(pursue&&gap>12&&!s.turnTravel)s.face=Math.sign(delta);
-    if((s.x<=s.left&&s.face<0)||(s.x>=s.right&&s.face>0)){
+    const normalPursue=pursue;
+    if(normalPursue&&gap<=12)s.turnTravel=swarmTurnDistance;
+    if(following&&gap>12&&!s.turnTravel)s.face=Math.sign(delta);
+    if(s.x>limit&&!following)s.face=-1;
+    if((s.x<=s.left&&s.face<0)||(s.x>=limit&&s.face>0)){
       s.face=-s.face;
       s.turnTravel=swarmTurnDistance;
       s.patrolOnly=false;
     }
-    const speed=pursue?4.65+chaseWave(s):2.6;
-    if(!pursue)s.pursuitAge=0;
-    const next=Math.max(s.left,Math.min(s.right,s.x+s.face*speed));
+    const speed=normalPursue?4.65+chaseWave(s):2.6;
+    if(!normalPursue)s.pursuitAge=0;
+    const next=Math.max(s.left,Math.min(right,s.x+s.face*speed));
     s.x=cross?cross(s.x,next):next;
     s.moving=s.x!==before;
     s.turnTravel=Math.max(0,s.turnTravel-Math.abs(s.x-before));
-    if(s.x!==next||s.x===s.left||s.x===s.right){
+    const blocked=contact();
+    if(s.x!==next||s.x===s.left||s.x===limit){
       s.face=-s.face;
       s.turnTravel=swarmTurnDistance;
       s.patrolOnly=false;
     }
-    return null;
+    if(blocked)s.following=false;
+    return blocked;
   }
   function setWestSwarmTerrain(s,wellOpened){
+    s.wellOpened=wellOpened;
     const westEdge=surface.well.left-swarmHalfWidth, eastEdge=surface.well.right+swarmHalfWidth;
     const westBank=wellOpened&&s.x<(westEdge+eastEdge)/2;
     s.left=wellOpened&&!westBank?eastEdge:westEscapeStop;
@@ -123,6 +148,12 @@
     s.face=face;
     s.patrolOnly=true;
     s.boundaryHold=0;
+  }
+  function scarabKnowledge(saved){
+    if(!Object.hasOwn(saved,'scarabEscapeComplete'))saved.scarabEscapeComplete=saved.scarabEscapeB3Seen===true;
+    if(!Object.hasOwn(saved,'scarabEncounterSeen'))saved.scarabEncounterSeen=saved.scarabEscapeB3Seen===true||saved.scarabInfectionSeen===true;
+    if(!Object.hasOwn(saved,'scarabShrineSeen'))saved.scarabShrineSeen=saved.scarabEscapeB3Seen===true;
+    return saved;
   }
   function infect(state){
     if(state.parasite)return false;
@@ -226,7 +257,7 @@
     return null;
   }
   const api={create,near,shrines,swarmHalfWidth,westEscapeStop,escapeJump,setWestSwarmTerrain,
-    protectedBy,stepSwarm,repelSwarm,infect,stepParasite,parasiteTimeLeft,cure,attach,igniteGuard,stepGuard,guardWeaponHits,
+    protectedBy,stepSwarm,repelSwarm,scarabKnowledge,infect,stepParasite,parasiteTimeLeft,cure,attach,igniteGuard,stepGuard,guardWeaponHits,
     guardGait,guardFootContact,guardRules,guardGases,parasiteRules,visitShrine};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.c35Encounters=api;

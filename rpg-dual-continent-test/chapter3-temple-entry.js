@@ -23,7 +23,8 @@
     'vendor-notes','fire-route','exit-shaft',
     'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
     'temple-dual-gates','temple-parasite','temple-rescue','temple-failed',
-    'temple-sword-guard','temple-hammer-guard','temple-crusher','temple-ground-hydrogen'
+    'temple-sword-guard','temple-hammer-guard','temple-crusher','temple-ground-hydrogen',
+    'p1-vendor-buy','p1-well-escape','p1-pompom-escape','p1-eric-escape','p1-infection-known','p1-infection-unknown','p1-rescue-pompom','p1-rescue-eric','p1-crusher-empty','p1-crusher-hit'
   ].includes(query.get('qago')) ? query.get('qago') : null;
   window.c35HandlesQaAtGate=Boolean(directQa);
   let loading;

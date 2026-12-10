@@ -115,7 +115,7 @@ test('an open well keeps the west swarm on whichever bank it occupies', () => {
   }
 });
 
-test('open-well escape lesson finishes at the shrine without walking across the hole', () => {
+test('open-well escape lesson detects the actual blocked swarm instead of requiring a shrine', () => {
   const [swarm]=create().swarms;
   const player={x:3000,y:470,vx:-3.8};
   let reached;
@@ -125,7 +125,8 @@ test('open-well escape lesson finishes at the shrine without walking across the 
     reached=stepSwarm(swarm,player,true);
     assert.ok(swarm.x-swarmHalfWidth>=surface.well.right);
   }
-  assert.equal(reached,'pompom');
+  assert.equal(reached,'well');
+  assert.equal(swarm.x, surface.well.right+swarmHalfWidth);
 });
 
 test('holding left during the lesson provides enough jump range to cross the open well', () => {
@@ -518,4 +519,165 @@ test('guard balloon installation sound triggers exactly once on each successful 
   }
   assert.deepEqual(saved,['H','He','U']);
   assert.deepEqual(played,['balloonPickup','balloonPickup','balloonPickup']);
+});
+
+test('legacy escape knowledge is migrated independently without inventing new well or rescue discoveries',()=>{
+  const {scarabKnowledge}=require('../chapter3-temple-encounters.js');
+  const legacy=scarabKnowledge({scarabEscapeB3Seen:true,scarabInfectionSeen:true});
+  assert.equal(legacy.scarabEscapeComplete,true);
+  assert.equal(legacy.scarabEncounterSeen,true);
+  assert.equal(legacy.scarabShrineSeen,true);
+  assert.equal(legacy.scarabWellSeen,undefined);
+  assert.equal(legacy.scarabRescueSeen,undefined);
+  const fresh=scarabKnowledge({scarabInfectionSeen:true});
+  assert.equal(fresh.scarabEncounterSeen,true);
+  assert.equal(fresh.scarabEscapeComplete,false);
+  assert.equal(fresh.scarabShrineSeen,false);
+  const crossed=scarabKnowledge({scarabEscapeComplete:true,scarabWellSeen:true,scarabShrineSeen:false});
+  assert.equal(crossed.scarabShrineSeen,false);
+});
+
+test('Eric sees a genuine pursuing east swarm stop at his actual shrine, while the idle patrol range stays unchanged',()=>{
+  const [,s]=create().swarms;
+  const naturalRight=s.right;
+  s.x=naturalRight-90;s.face=1;
+  const p={x:s.x+120,y:470,vx:3.8};
+  let event;
+  for(let i=0;i<1000&&!event;i++){
+    p.x=Math.min(shrines[1].x,p.x+3.8);
+    event=stepSwarm(s,p,false);
+  }
+  assert.equal(event,'eric');
+  assert.equal(protectedBy(s.x+swarmHalfWidth),'eric');
+  assert.equal(s.right,naturalRight);
+  let before=s.x;
+  for(let i=0;i<1000&&s.x>naturalRight;i++){
+    stepSwarm(s,{x:0,y:470});
+    assert.ok(Math.abs(s.x-before)<=5.7);
+    before=s.x;
+  }
+  assert.ok(s.x<=naturalRight);
+});
+
+test('intact hay never yields a well-blocked result and open well does',()=>{
+  for(const opened of [false,true]){
+    const [s]=create().swarms;
+    s.x=surface.well.right+85;
+    setWestSwarmTerrain(s,opened);
+    let blocked;
+    const p={x:surface.well.left-20,y:470,vx:-3.8};
+    for(let i=0;i<100&&!blocked;i++)blocked=stepSwarm(s,p,true);
+    assert.equal(blocked,opened?'well':null);
+  }
+});
+
+test('first infection uses one shared event with the correct prior shrine knowledge',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const code=runtime.slice(runtime.indexOf('function showScarabInfectionDetails(){'),runtime.indexOf('function updateSurfaceSwarms(){'));
+  for(const known of [false,true]){
+    const save={scarabShrineSeen:known},lines=[];
+    const c={templeState:()=>save,persistTemple(){},p:{vx:1,run:true},mode:'play',
+      rpgLine:(face,text)=>({face,text}),dialog(_,pages){lines.push(...pages);c.mode='dialog';}};
+    vm.createContext(c);vm.runInContext(code,c);
+    assert.equal(c.showScarabInfectionDetails(),true);
+    assert.equal(lines[0].face,'panic');assert.equal(lines[1].face,'thinking');
+    assert.equal(lines[1].text.includes('不是很怕'),known);
+    assert.equal(lines[1].text.includes('神殿裡的'),!known);
+    assert.equal(save.scarabInfectionSeen,true);
+    assert.equal(c.showScarabInfectionDetails(),false);
+    assert.equal(lines.length,2);
+  }
+});
+
+test('crushed A56 remains stay at the actual contact point, with exactly six grounded splash frames',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const code=runtime.slice(runtime.indexOf('const scarabCrushArt='),runtime.indexOf('function drawSurfaceSwarms(){'));
+  const swarm={defeated:true,crushedAt:100,crushX:1990,crushY:470},draws=[];
+  const splash={},remains={};
+  const c={dungeonEncounter:{swarms:[swarm]},t:100,standingSoleOffset:()=>8,cam:1600,W:960,
+    scarabCrowdArt:{width:114},assetReady:Boolean,img:{scarabCrushed:remains,scarabSplash:splash},
+    g:{drawImage(...a){draws.push(a)},save(){},restore(){}}};
+  vm.createContext(c);vm.runInContext(code,c);
+  const soles=[361,339,298,368,367,372],k=156/380;
+  for(let i=0;i<6;i++){
+    c.t=100+i*6;draws.length=0;c.drawSurfaceCrush();
+    assert.equal(draws.length,2);
+    assert.equal(draws[0][0],remains);
+    assert.equal(draws[1][0],splash);
+    assert.equal(draws[1][1],i%3*384);
+    assert.equal(draws[1][2],Math.floor(i/3)*384);
+    assert.equal(draws[1][6]+soles[i]*k,478);
+  }
+  c.t=136;draws.length=0;c.drawSurfaceCrush();
+  assert.equal(draws.length,1);
+  assert.equal(draws[0][0],remains);
+  c.dungeonEncounter=create();draws.length=0;c.drawSurfaceCrush();
+  assert.equal(draws.length,0);
+});
+
+test('the first escape knowledge is completed independently of discovering a shrine',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const code=runtime.slice(runtime.indexOf('function finishScarabEscape(){'),runtime.indexOf('function beginScarabWarning(){'));
+  const save={},calls=[],c={dungeonEncounter:create(),scarabLesson:'chase',lessonSwarmId:'west',scarabWellBlocked:{},
+    templeState:()=>save,clearScarabWarningControls(){},persistTemple(){},play(){},rpgLine:(face,text)=>({face,text}),
+    dialog(_,pages,buttons,id,after){calls.push(id);after()}};
+  vm.createContext(c);vm.runInContext(code,c);
+  assert.equal(c.observeScarabWell(),true);
+  assert.equal(save.scarabEscapeComplete,true);
+  assert.equal(save.scarabWellSeen,true);
+  assert.equal(save.scarabShrineSeen,undefined);
+  assert.equal(c.scarabLesson,null);
+  c.observeScarabShrine();
+  assert.equal(save.scarabShrineSeen,true);
+  assert.deepEqual(calls,['scarab-well-safe','scarab-sanctuary']);
+  assert.equal(c.observeScarabShrine(),false);
+  assert.equal(calls.length,2);
+});
+
+test('merchant success dialog follows exactly one completed debit and delivery per purchase',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const purchase=runtime.slice(runtime.indexOf('function purchase(cost,apply){'),runtime.indexOf('const shop=document'));
+  const start=runtime.indexOf("      if(mode!=='shop'||n>item.room");
+  const end=runtime.indexOf('\n    };',start);
+  const click='function click(item,index,n){'+runtime.slice(start,end)+'}';
+  const save={},purchases=[],grants=[];
+  const c={mode:'shop',playerInventory:{coins:20},collectedCoins:new Map(),shopQuantity:{0:1},
+    availableCoins:()=>c.playerInventory.coins,pendingCoins:()=>0,templeState:()=>save,persistTemple(){},play(){c.mode='play';},notify(){},
+    closeShop(){},vendor:text=>({text}),dialog(_,pages,buttons,id,after){purchases.push({id,pages,after});c.mode=id;},
+    openShop(){c.mode='shop';}};
+  vm.createContext(c);vm.runInContext(purchase+click,c);
+  const item={kind:'floating',price:5,room:Infinity,apply:n=>grants.push(n)};
+  c.click(item,0,1);
+  c.click(item,0,1);
+  assert.equal(c.playerInventory.coins,15);
+  assert.equal(grants.length,1);
+  assert.equal(purchases.length,1);
+  purchases[0].after();
+  c.click(item,0,2);
+  assert.equal(c.playerInventory.coins,5);
+  assert.deepEqual(grants,[1,2]);
+  assert.equal(purchases.length,2);
+  purchases[1].after();
+  c.click(item,0,2);
+  assert.equal(purchases.length,2);
+  assert.equal(c.playerInventory.coins,5);
+});
+
+test('crusher completes the downstroke independently of hitting a swarm',()=>{
+  const a=surface.create(), [swarm]=create().swarms;
+  swarm.x=surface.crusher.right+200;
+  const button=surface.controls.find(c=>c.id==='press');
+  const y=surface.strikeFoot(button,a)-(1100-479)*.093;
+  assert.ok(surface.strike(a,{x:button.x-3,y:y-3,w:6,h:6}));
+  assert.equal(a.crusher.direction,1);
+  let completion=0, kills=0;
+  for(let i=0;i<75;i++){
+    const before=a.crusher.direction;
+    surface.step(a,{x:0,y:470,height:60,halfWidth:20});
+    if(before===1&&a.crusher.direction===-1)completion++;
+    if(surface.crushScarab(a,swarm,swarmHalfWidth))kills++;
+  }
+  assert.equal(completion,1);
+  assert.equal(kills,0);
+  assert.equal(a.crusher.direction,0);
 });
