@@ -37,3 +37,75 @@ Chromium 本機獨立解碼驗證：16/16 尺寸一致、透明 RGBA 原始像�
 固定 SHA 三版 CDP 基準測試記錄到 entry-screenshots/p1-cold-load.json；尚未完成。
 ## 實測後定位的最後一個頻寬競爭點
 先前在開機 window.load+300ms 直接下載小遊戲窗景 2,585,872 bytes，即使尚未進之家。本次將小遊戲窗景移至既有小V之家預載流程（共用 h2Load 已解碼圖，共用排程與快取），保留同一個原有模糊/淡化處理。讀取遮罩關閉後，其尚待下載的裝飾影格降為背景優先，若再打開原畫面可提升回 INTERFACE；不刪除或縮短動畫。
+
+## 同條件本機 Chromium 實際測量（4 Mbps / 90 ms / 冷快取）
+以三份固定版本的 HTML、JS、CSS 從 GitHub 取回重建本機 HTTP preview；所有網路圖/音訊原檔先後核對 83 個 Git blob SHA（50 個 Release 2 路徑與 33 個額外基準路徑），全部相符。16 個 WebP 副本 SHA 與遠端提交相符。固定版本 P1 實際測試程式 SHA `7820643d27b0c95caa51a1063ae487bd368f46fd`；本次後續提交僅測試清冊與同步規則，不改 runtime。CDP downloadThroughput=500000 B/s, latency=90ms; 每次新瀏覽器 context, HTTP cache 禁用，不載外部 SDK。測試模式 nocomic=1；按下開始與可跳過的原有地圖/RPG，實際 ArrowRight 造成 player.x 增加才計為可操作。並非觀看完整漫畫的正常路線時間。
+
+| 版本 | 必要素材就緒 | 第一次實際角色移動 | gate 同源請求（開始/完成） | gate 完成 body bytes | 移動時同源請求（開始/完成） | 移動時完成 body bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| Release 1 | 107.187s | 107.569s | 91/89 | 52,388,932 | 92/90 | 52,426,654 |
+| Release 2 Test 1 | 65.756s | 80.006s | 53/52 | 32,496,628 | 59/58 | 39,576,518 |
+| P1 最終 | 47.221s | 62.395s | 52/50 | 22,304,838 | 58/56 | 29,854,492 |
+
+原工程報告 92 / 54 為約值。本次同源啟動請求 91 / 53，另有一筆外部 Universe SDK（測試隔離中止，不納入 bytes），計入該請求即 92 / 54。bytes 僅實際完成之 response body，尚在途請求未計入完成容量；不宣稱為總傳輸封包。整個遊戲的其他章、漫畫、之家、小遊戲以原有 gate/場景資產記錄另行下載。
+
+### Release 2 Test 1 首次 gate 請求清冊（53 同源＋1 外部）
+| # | 檔案 | 用途 | 分類 | response body bytes（若稍後完成亦列完整） | gate 時 |
+|---:|---|---|---|---:|---|
+| 1 | `rpg-continent1-universe/` | 入口 HTML/CSS/JS | 入口／既有備援 | 40603 | 完成 |
+| 2 | `rpg-continent1-universe/style.css` | 入口 HTML/CSS/JS | 入口／既有備援 | 185833 | 完成 |
+| 3 | `assets/adventure/entry-reliability.js` | 入口 HTML/CSS/JS | 入口／既有備援 | 6010 | 完成 |
+| 4 | `rpg-continent1-universe/balloon-dice.js` | 入口 HTML/CSS/JS | 入口／既有備援 | 5706 | 完成 |
+| 5 | `rpg-continent1-universe/balloon-dice-interaction.js` | 入口 HTML/CSS/JS | 入口／既有備援 | 8274 | 完成 |
+| 6 | `assets/adventure/asset-loader.js` | 入口 HTML/CSS/JS | 入口／既有備援 | 9473 | 完成 |
+| 7 | `rpg-continent1-universe/main.js` | 入口 HTML/CSS/JS | 入口／既有備援 | 2004580 | 完成 |
+| 8 | `rpg-continent1-universe/balloon-dice-audio.js` | 入口 HTML/CSS/JS | 入口／既有備援 | 12633 | 完成 |
+| 9 | `rpg-continent1-universe/universe-official.js` | 入口 HTML/CSS/JS | 入口／既有備援 | 24508 | 完成 |
+| 10 | `assets/player.png` | 原有主角備援 | 入口／既有備援 | 146997 | 完成 |
+| 11 | `assets/adventure/ui/loading/loading_boot_house_01.png` | 開機讀取動畫 | 開場讀取介面 | 1020221 | 完成 |
+| 12 | `assets/adventure/hero/hero_idle.png` | hero:idle | 當前關卡必要 | 93175 | 完成 |
+| 13 | `assets/adventure/hero/hero_jump.png` | hero:jump | 當前關卡必要 | 139702 | 完成 |
+| 14 | `assets/adventure/hero/hero_fall.png` | hero:fall | 當前關卡必要 | 122406 | 完成 |
+| 15 | `assets/adventure/hero/hero_hurt.png` | hero:hurt | 當前關卡必要 | 95146 | 完成 |
+| 16 | `assets/adventure/hero/hero_run_v3_01.png` | heroRun:v3:run01 | 當前關卡必要 | 192261 | 完成 |
+| 17 | `assets/adventure/hero/hero_run_v3_02.png` | heroRun:v3:run02 | 當前關卡必要 | 190980 | 完成 |
+| 18 | `assets/adventure/ui/home/window_continent_01.png` | 未進小V之家時的小遊戲窗景 | 可延後（P1 已移出首載） | 2585872 | 完成 |
+| 19 | `assets/adventure/hero/hero_run_v3_03.png` | heroRun:v3:run03 | 當前關卡必要 | 174159 | 完成 |
+| 20 | `assets/adventure/hero/hero_run_v3_04.png` | heroRun:v3:run04 | 當前關卡必要 | 198668 | 完成 |
+| 21 | `assets/adventure/hero/hero_run_v3_05.png` | heroRun:v3:run05 | 當前關卡必要 | 199619 | 完成 |
+| 22 | `assets/adventure/hero/hero_sword_attack_v2_01.png` | heroSword:1 | 當前關卡必要 | 1157319 | 完成 |
+| 23 | `assets/adventure/hero/hero_sword_attack_v2_02.png` | heroSword:2 | 當前關卡必要 | 1133009 | 完成 |
+| 24 | `assets/adventure/hero/hero_sword_attack_v2_03.png` | heroSword:3 | 當前關卡必要 | 1116236 | 完成 |
+| 25 | `assets/adventure/hero/hero_sword_attack_v2_04.png` | heroSword:4 | 當前關卡必要 | 1182323 | 完成 |
+| 26 | `assets/adventure/hero/hero_sword_attack_v2_05.png` | heroSword:5 | 當前關卡必要 | 1222503 | 完成 |
+| 27 | `assets/adventure/items/coin_gold.png` | item:coin | 當前關卡必要 | 1265564 | 完成 |
+| 28 | `assets/adventure/items/balloon_260_blue.png` | item:b260 | 當前關卡必要 | 497009 | 完成 |
+| 29 | `assets/adventure/items/balloon_round_red.png` | item:round | 當前關卡必要 | 926687 | 完成 |
+| 30 | `assets/adventure/items/adventure_goal_flag.png` | item:goalFlag | 當前關卡必要 | 1379426 | 完成 |
+| 31 | `assets/enemies/scorpion/scorpion_walk_01.png` | scorpion_normal:walk1 | 當前關卡必要 | 123688 | 完成 |
+| 32 | `assets/enemies/scorpion/scorpion_walk_02.png` | scorpion_normal:walk2 | 當前關卡必要 | 152730 | 完成 |
+| 33 | `assets/enemies/scorpion/scorpion_walk_03.png` | scorpion_normal:walk3 | 當前關卡必要 | 147775 | 完成 |
+| 34 | `assets/enemies/scorpion/scorpion_walk_04.png` | scorpion_normal:walk4 | 當前關卡必要 | 146661 | 完成 |
+| 35 | `assets/enemies/scorpion/scorpion_hurt_01.png` | scorpion_normal:hurt | 當前關卡必要 | 139987 | 完成 |
+| 36 | `assets/enemies/orange/orange_idle_01.png` | orange:idle | 當前關卡必要 | 159204 | 完成 |
+| 37 | `assets/enemies/orange/orange_warning_01.png` | orange:warning | 當前關卡必要 | 217900 | 完成 |
+| 38 | `assets/enemies/orange/orange_spray_01.png` | orange:spray | 當前關卡必要 | 145856 | 完成 |
+| 39 | `assets/enemies/orange/orange_oil_spray_01.png` | orange:oil01 | 當前關卡必要 | 108455 | 完成 |
+| 40 | `assets/enemies/orange/orange_oil_spray_02.png` | orange:oil02 | 當前關卡必要 | 92586 | 完成 |
+| 41 | `assets/enemies/orange/orange_oil_spray_03.png` | orange:oil03 | 當前關卡必要 | 114642 | 完成 |
+| 42 | `assets/enemies/orange/orange_cooldown_01.png` | orange:cooldown01 | 當前關卡必要 | 190380 | 完成 |
+| 43 | `assets/enemies/orange/orange_cooldown_02.png` | orange:cooldown02 | 當前關卡必要 | 158047 | 完成 |
+| 44 | `assets/adventure/backgrounds/chapter1/chapter1_bg_far.png` | ch1:far | 當前關卡必要 | 1995039 | 完成 |
+| 45 | `assets/adventure/backgrounds/chapter1/chapter1_bg_mid.png` | ch1:mid | 當前關卡必要 | 1825888 | 完成 |
+| 46 | `assets/adventure/backgrounds/chapter1/chapter1_bg_near.png` | ch1:near | 當前關卡必要 | 2182745 | 完成 |
+| 47 | `assets/adventure/platforms/chapter1/chapter1_platform_long.png` | ch1:plat_long | 當前關卡必要 | 1029399 | 完成 |
+| 48 | `assets/adventure/platforms/chapter1/chapter1_platform_short_wood.png` | ch1:plat_shortWood | 當前關卡必要 | 878061 | 完成 |
+| 49 | `assets/adventure/platforms/chapter1/chapter1_platform_short_cloud.png` | ch1:plat_shortCloud | 當前關卡必要 | 704347 | 完成 |
+| 50 | `assets/adventure/tiles/chapter1/chapter1_ground_tile.png` | ch1:groundTile | 當前關卡必要 | 1832267 | 完成 |
+| 51 | `assets/adventure/hazards/chapter1/chapter1_spike.png` | ch1:spike | 當前關卡必要 | 1274380 | 完成 |
+| 52 | `assets/audio/bgm/chapter1_balloon_forest_bgm.mp3` | bgm:chapter1 | soft 音樂 | 1539689 | 完成 |
+| 53 | `assets/adventure/ui/loading/loading_boot_house_02.png` | 開機讀取動畫 | 開場讀取介面 | 1058900 | 仍下載 |
+| 54 | Universe shared SDK（外部） | 身分唯讀 SDK | 入口外部 | 0（隔離中止） | 未下載 |
+
+### 失敗注入本機驗證（最終程式）
+4/4：正式跑步圖斷訊後個別重試且成功影格未重抓（失敗影格共三次）；前景 503 允許啟動但標示部分缺失、恢復後獨立重試；無損揮劍副本 404 只請求一次、回原始 PNG 一次，其他揮劍無重抓；1-1 不下載三張坑洞，完整章節清單保留。共用 loader 單元 5/5 已通過；正式 CI 仍需核對完整回歸及固定 SHA 公開訪客沙盒。多人等分頻寬測試另記，不等於實體多人 Wi-Fi 保證。
