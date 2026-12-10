@@ -18,7 +18,7 @@ const hallArt=window.c35HallArt;
 const surface=window.c35Surface;
 const encounters=window.c35Encounters;
 let dungeonEncounter, guardShakeUntil=0;
-let rescueEffect, scarabLesson, lessonSwarmId, scarabWellBlocked, crusherKnowledgePending, parasitePainFrames=0, parasiteInspectFrames=0;
+let rescueEffect, scarabLesson, lessonSwarmId, scarabWellBlocked, crusherKnowledgePending, parasitePainFrames=0, parasiteInspectFrames=0, parasiteFlashFrames=0, parasiteVisualAge=0;
 let surfaceState, surfaceHammerQueued, scarabWarningTouch;
 let noteDrag;
 const zoomedNoteScroll=target=>target.closest('#rpg-overlay.advn-reading .advn-zoomed .advn-scroll');
@@ -72,7 +72,8 @@ const templeSfx={
   c35HayLanding:{path:'chapter3/temple/sfx_hay_landing.mp3',vol:.82},
   c35Torch:{path:'chapter3/temple/sfx_torch_fire_loop.mp3',vol:.32,loop:true},
   c35ScarabWalk:{...SFX_DEFS.scorpionWalk,bufferOf:'scorpionWalk',vol:.37},
-  c35ParasiteWarning:{...SFX_DEFS.chargeUp,bufferOf:'chargeUp',vol:.16},
+  c35ParasiteWarning:{path:'chapter3/temple/sfx_scarab_parasite_loop.wav',vol:.72,loop:true},
+  c35MechanismRotate:{...SFX_DEFS.wdRedirectorRotate,bufferOf:'wdRedirectorRotate',minGapMs:0,maxVoices:3},
   c35FallScream:{path:'chapter3/temple/sfx_xiaov_falling_scream.mp3',vol:.8,maxVoices:1}
 };
 // The supplied 22.32-second recording is cut into three short, pitch-preserving
@@ -85,6 +86,53 @@ const guardStepSfx=Object.fromEntries(['a','b','c'].map(variant=>[
 const guardStepKeys=Object.keys(guardStepSfx);
 Object.assign(SFX_DEFS,templeSfx,guardStepSfx);
 const inflationSound='c35Inflation';
+let parasiteLoopOffset=0;
+function rememberParasiteAudio(){
+  const voice=SFX.loops.c35ParasiteWarning;
+  if(voice&&voice.src.buffer?.duration&&SFX.ctx){
+    parasiteLoopOffset=((voice.offset||0)+Math.max(0,SFX.ctx.currentTime-voice.at))%voice.src.buffer.duration;
+  }
+}
+function pauseParasiteAudio(){
+  rememberParasiteAudio();
+  sfxLoop('c35ParasiteWarning',false);
+}
+function clearParasitePresentation(){
+  sfxLoop('c35ParasiteWarning',false);
+  parasiteLoopOffset=0;
+  parasiteFlashFrames=parasitePainFrames=parasiteInspectFrames=parasiteVisualAge=0;
+}
+function syncParasiteAudio(playing){
+  if(!active||!dungeonEncounter?.parasite||player.hp<=0){clearParasitePresentation();return;}
+  if(!playing||wellTravel||screenFreezeForTest){pauseParasiteAudio();return;}
+  sfxLoop('c35ParasiteWarning',true,{offset:parasiteLoopOffset});
+  rememberParasiteAudio();
+}
+// Compare actual movement, not the requested direction: blocked gates are silent.
+const mechanismVoices=new Map();
+function mechanismPositions(){
+  return Object.fromEntries([['crusher',surfaceState.crusher.bottom],
+    ...surface.gates.map(door=>[door.id,surfaceState.gates[door.id].travel])]);
+}
+function syncMechanismMotion(before,after){
+  for(const [id,value] of Object.entries(after)){
+    const direction=Math.sign(value-before[id]);
+    const prior=mechanismVoices.get(id);
+    if(prior?.direction===direction)continue;
+    if(prior?.voice)sfxStopVoice(prior.voice,140);
+    mechanismVoices.delete(id);
+    if(direction){
+      const voice=sfxPlay('c35MechanismRotate',{offset:.05,vol:.85});
+      mechanismVoices.set(id,{direction,voice});
+    }
+  }
+}
+function stopMechanismAudio(){
+  for(const {voice} of mechanismVoices.values())if(voice)sfxStopVoice(voice,80);
+  mechanismVoices.clear();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseParasiteAudio();stopMechanismAudio();}});
+addEventListener('pagehide',()=>{clearParasitePresentation();stopMechanismAudio();});
 let fallVoice;
 function stopFallScream(){
   sfxStopVoice(fallVoice,65);
@@ -549,6 +597,12 @@ const shrineSites=encounters.shrines;
 // A46 runtime atlas measurements, in source pixels. All six crawl cells
 // have their last visible foot edge at y=350.
 const scarabCrowdArt={sourceWidth:576,left:2,right:553,sole:112,width:114};
+const scarabShellArt={left:3,right:552,top:1,sole:112};
+function scarabVisibleCenter(swarm){
+  const {sourceWidth,width}=scarabCrowdArt;
+  const recoil=swarm._c2FxT>0?swarm.face*C2_BLOCK_FX.enemyPx*Math.abs(c2BlockFxWave(swarm._c2FxT)):0;
+  return swarm.x+recoil+swarm.face*((scarabShellArt.left+scarabShellArt.right)/2-sourceWidth/2)*width/sourceWidth;
+}
 const scarabCrawlSole=350;
 const scarabHitHeight=22;
 const shrineTalk={
@@ -865,8 +919,7 @@ function useShrine(site){
   const rescued=encounters.cure(dungeonEncounter);
   if(rescued){
     delete save.parasite;
-    parasitePainFrames=parasiteInspectFrames=0;
-    sfxLoop('c35ParasiteWarning',false);
+    clearParasitePresentation();
     rescueEffect={id:site.id,frames:72};
     sfxPlay('heal');
   }
@@ -902,7 +955,7 @@ function encounterHurt(lethal=false,damage=1){
   if(player.hp>0)return false;
   stopGuardFootsteps();
   encounters.cure(dungeonEncounter);
-  sfxLoop('c35ParasiteWarning',false);
+  clearParasitePresentation();
   delete templeState().parasite;
   persistTemple();
   releaseAction();releaseEquip(false);releaseFlight();
@@ -985,7 +1038,8 @@ function infectFromScarab(){
   if(!encounters.infect(dungeonEncounter))return false;
   const save=templeState();
   save.parasite=dungeonEncounter.parasite;
-  parasiteInspectFrames=27;
+  parasiteInspectFrames=27;parasiteFlashFrames=24;parasiteVisualAge=0;
+  syncParasiteAudio(true);
   persistTemple();
   return true;
 }
@@ -1452,6 +1506,7 @@ function injury(k,contact={x:p.x,y:p.y-105},preview=false,extraBounds,source='ba
   releaseFlight();
   releaseEquip(false);releaseAction();
   player.hp=0;
+  encounters.cure(dungeonEncounter);delete state.parasite;clearParasitePresentation();stopMechanismAudio();
   if(shot){
     if(SFX.status.c35Explosion==='loaded')sfxPlay('c35Explosion');
     else sound('pop');
@@ -1560,7 +1615,7 @@ function sound(key){
   if(nativeKey&&SFX_DEFS[nativeKey])sfxPlay(nativeKey);
 }
 function dialog(title,text,buttons=[],kind='dialog',after=play,modeControlled=false){
-  stopGuardFootsteps();
+  stopGuardFootsteps();pauseParasiteAudio();stopMechanismAudio();
   mode=kind;
   releaseEquip(false);
   releaseAction();
@@ -1999,6 +2054,7 @@ function update(){
     }
   }
   if(parasitePainFrames>0)parasitePainFrames--;
+  if(parasiteFlashFrames>0)parasiteFlashFrames--;
   for(const swarm of dungeonEncounter.swarms)if(swarm._c2FxT>0)swarm._c2FxT--;
   const shrine=pressed.KeyE&&!wellTravel&&nearShrine();
   if(shrine){
@@ -2006,10 +2062,11 @@ function update(){
     if(mode!=='play')return;
   }
   if(!wellTravel){
+    if(dungeonEncounter.parasite)parasiteVisualAge++;
     const parasite=encounters.stepParasite(dungeonEncounter);
     if(parasite){
       if(encounterHurt(false,encounters.parasiteRules.damage))return;
-      parasitePainFrames=16;
+      parasitePainFrames=16;parasiteFlashFrames=24;
       persistTemple();
     }
   }
@@ -2040,8 +2097,10 @@ function update(){
     const previousPlatformY=platform.y, previousCrusherY=surface.crusherDeck(surfaceState).y;
     const previousPressDirection=surfaceState.crusher.direction;
     const east=dungeonEncounter.swarms[1];
+    const previousMechanism=mechanismPositions();
     surface.step(surfaceState,{x:p.x,y:p.y,height:player.h,halfWidth:player.w/2},
       east.defeated?null:{x:east.x,y:east.y,height:scarabHitHeight,halfWidth:encounters.swarmHalfWidth});
+    syncMechanismMotion(previousMechanism,mechanismPositions());
     const crusherDeck=surface.crusherDeck(surfaceState);
     oldDeckY.set(platform,previousPlatformY);
     oldDeckY.set(crusherDeck,previousCrusherY);
@@ -2060,6 +2119,8 @@ function update(){
     if(surface.crushScarab(surfaceState,dungeonEncounter.swarms[0],encounters.swarmHalfWidth)){
       const crushed=dungeonEncounter.swarms[0];
       crushed.crushedAt=t;crushed.crushX=crushed.x;crushed.crushY=crushed.y;
+      crushed.crushFace=crushed.face;
+      crushed.crushCenterX=scarabVisibleCenter(crushed);
       if(scarabLesson==='chase'&&(lessonSwarmId??'west')==='west')finishScarabEscape();
       sfxPlay('hammerHit');
     }
@@ -2788,20 +2849,24 @@ drawPracticeSigns();
 // ART-A56 V1: approved independent RGBA art, reduced to 384 px for runtime.
 // Each source cell's alpha-bound centre and ground row were measured after
 // downsampling; the different transparent margins never move the ground anchor.
-const scarabCrushArt={cell:384,remain:{center:189,sole:295,width:370},
+const scarabCrushArt={cell:384,remain:{center:189.5,sole:295,shellLeft:5,shellRight:374,top:119,heightRatio:.62},
   frames:[{center:195,sole:361},{center:191.5,sole:339},{center:192,sole:298},
     {center:188,sole:368},{center:192.5,sole:367},{center:192.5,sole:372}],
   duration:36,scale:156/380};
 function drawSurfaceCrush(foreground=false){
   const swarm=dungeonEncounter.swarms[0];
   if(!swarm.defeated||swarm.crushedAt===undefined)return;
-  const x=swarm.crushX,feet=swarm.crushY+standingSoleOffset();
+  const x=swarm.crushCenterX??swarm.crushX,feet=swarm.crushY+standingSoleOffset();
   if(x+100<cam||x-100>cam+W)return;
   const {cell,remain,frames,duration,scale}=scarabCrushArt;
   const age=t-swarm.crushedAt;
   if(!foreground&&assetReady(img.scarabCrushed)){
-    const k=scarabCrowdArt.width/remain.width;
-    g.drawImage(img.scarabCrushed,x-remain.center*k,feet-remain.sole*k,cell*k,cell*k);
+    const normalScale=scarabCrowdArt.width/scarabCrowdArt.sourceWidth;
+    const kx=(scarabShellArt.right-scarabShellArt.left)*normalScale/(remain.shellRight-remain.shellLeft);
+    const ky=(scarabShellArt.sole-scarabShellArt.top)*normalScale*remain.heightRatio/(remain.sole-remain.top);
+    g.save();g.translate(x,feet);g.scale(swarm.crushFace??1,1);
+    g.drawImage(img.scarabCrushed,-remain.center*kx,-remain.sole*ky,cell*kx,cell*ky);
+    g.restore();
   }
   if(age<0||age>=duration||!assetReady(img.scarabSplash))return;
   const frame=Math.min(frames.length-1,Math.floor(age*frames.length/duration));
@@ -3023,7 +3088,7 @@ const parasitePathLength=parasitePath.reduce((frames,point)=>frames+point[3],0);
 function parasiteMotion(){
   const parasite=dungeonEncounter.parasite;
   if(!parasite||(mode!=='play'&&mode!=='scarab-infection'))return null;
-  let time=parasite.elapsed%parasitePathLength;
+  let time=parasiteVisualAge%parasitePathLength;
   const index=parasitePath.findIndex(([, , ,duration])=>{
     if(time<duration)return true;
     time-=duration;
@@ -3033,7 +3098,7 @@ function parasiteMotion(){
   const [nextPart,nextX,nextY]=parasitePath[(index+1)%parasitePath.length];
   const partWay=time/duration;
   const frame=partWay<.19?1:partWay<.77?2:3;
-  return {part,x,y,nextPart,nextX,nextY,partWay,frame,elapsed:parasite.elapsed};
+  return {part,x,y,nextPart,nextX,nextY,partWay,frame,elapsed:parasiteVisualAge};
 }
 function drawParasiteOverlay(){
   const motion=parasiteMotion();
@@ -3162,19 +3227,25 @@ function drawShrineRescue(){
   drawCentered(guardian,Math.max(bodyWidth/(guardian.right-guardian.left),bodyHeight/(guardian.bottom-guardian.top)),p.face);
   g.restore();
 }
+function parasiteHeroFilter(){
+  if(!dungeonEncounter.parasite||player.hp<=0)return 'none';
+  const pulse=.5+.5*Math.sin(parasiteVisualAge*Math.PI/42);
+  const amount=parasiteFlashFrames>0?.9:.12+.38*pulse;
+  return 'sepia('+amount+') saturate('+(1+3*amount)+') hue-rotate('+(-48*amount)+'deg) drop-shadow(0 0 2px rgba(255,35,45,'+(.28+.55*amount)+'))';
+}
 function drawParasitePulse(){
   const parasite=dungeonEncounter.parasite;
   if(!parasite||mode!=='play')return;
   const bodyScale=player.w*HERO_DRAW_SCALE/standingHeroArt.size;
   const x=p.x-17.5*bodyScale*p.face;
   const y=p.y+standingSoleOffset()-155*bodyScale;
-  const pulse=.5+.5*Math.sin(parasite.elapsed*Math.PI/42);
-  const hurt=parasitePainFrames/16;
+  const pulse=.5+.5*Math.sin(parasiteVisualAge*Math.PI/42);
+  const hurt=Math.max(parasitePainFrames/16,parasiteFlashFrames/24);
   g.save();
   g.translate(x,y);
-  g.scale(64*bodyScale,96*bodyScale);
+  g.scale(82*bodyScale,115*bodyScale);
   const glow=g.createRadialGradient(0,0,0,0,0,1);
-  glow.addColorStop(0,`rgba(255,53,67,${.11+.18*pulse+.33*hurt})`);
+  glow.addColorStop(0,`rgba(255,53,67,${.16+.24*pulse+.47*hurt})`);
   glow.addColorStop(1,'rgba(255,53,67,0)');
   g.fillStyle=glow;
   g.beginPath();g.arc(0,0,1,0,Math.PI*2);g.fill();
@@ -3307,6 +3378,7 @@ if(attached){
   txt(flightCount+' 顆 · '+(airLeft/60).toFixed(1)+' 秒',p.x,p.y-12,14,'#fff');
 }
 let parasiteRunDrawn=false;
+g.save();g.filter=parasiteHeroFilter();
 if(accidentShot){
   drawAccidentHero();
 }else if(inflating){
@@ -3321,10 +3393,11 @@ if(accidentShot){
   withNativePose(()=>{const slot=activeSlot;activeSlot='none';try{drawPlayer(0)}finally{activeSlot=slot}});
 }else withNativePose(()=>{
   const umbrella=activeSlot==='umbrella'&&!swordVisual&&!hammerVisual&&drawUmbrellaHero(0);
-  if(umbrella)drawC2BlockFxRing(0);
+  if(umbrella){g.save();g.filter='none';drawC2BlockFxRing(0);g.restore();}
   else drawPlayer(0);
-  parasiteRunDrawn=drawRunningParasite(umbrella);
+  g.filter='none';parasiteRunDrawn=drawRunningParasite(umbrella);
 });
+g.restore();
 if(!parasiteRunDrawn)drawParasiteOverlay();
 drawParasitePulse();
 drawShrineRescue();
@@ -3378,7 +3451,7 @@ const stage={stageId:'3-5',chapterId:3,name:'神殿遺跡',noTimeLimit:true,devP
 const native=(name,make)=>{window[name]=make(window[name])};
 
 function begin(fresh=false,resetBattle=false){
-  stopGuardFootsteps();
+  stopGuardFootsteps();clearParasitePresentation();stopMechanismAudio();
   clearScarabWarningControls();
   screenFreezeForTest=false;
   hallShrineFeedback=null;
@@ -3421,7 +3494,7 @@ function begin(fresh=false,resetBattle=false){
     saveInventory();
   }
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardShakeUntil=0;
-  rescueEffect=null;parasitePainFrames=0;parasiteInspectFrames=0;
+  rescueEffect=null;parasitePainFrames=0;parasiteInspectFrames=0;parasiteVisualAge=dungeonEncounter.parasite?.elapsed??0;
   encounters.scarabKnowledge(saved);
   lessonSwarmId=null;scarabWellBlocked=null;crusherKnowledgePending=false;
   scarabLesson=saved.scarabEscapeComplete?null:'pending';
@@ -3481,7 +3554,7 @@ function begin(fresh=false,resetBattle=false){
 
 function leave(){
   if(!active)return;
-  stopGuardFootsteps();
+  stopGuardFootsteps();stopMechanismAudio();
   clearScarabWarningControls();
   screenFreezeForTest=false;
   exitSummary.remove();
@@ -3494,7 +3567,7 @@ function leave(){
   hideResultButtons();
   sfxLoop('run',false);
   sfxLoop('c35ScarabWalk',false);
-  sfxLoop('c35ParasiteWarning',false);
+  clearParasitePresentation();
   sfxLoop('c35Torch',false);
   stopFallScream();
   releaseEquip(false);releaseAction();
@@ -3632,16 +3705,14 @@ native('sfxSyncFrame',base=>function(){
   sfxLoop('c35ScarabWalk',scarabsAudible);
   const scarabVoice=SFX.loops.c35ScarabWalk;
   if(scarabVoice)scarabVoice.src.playbackRate.value=1.5;
-  const parasite=dungeonEncounter.parasite;
-  sfxLoop('c35ParasiteWarning',playing&&!!parasite&&!wellTravel);
-  const warning=SFX.loops.c35ParasiteWarning;
-  if(warning&&parasite)warning.src.playbackRate.value=.8+.5*(1-parasiteFraction(parasite));
+  syncParasiteAudio(playing);
+  if(!playing||scene!=='hall'||wellTravel)stopMechanismAudio();
   sfxLoop('run',running);
   sfxLoop(inflationSound,gameState==='playing'&&inflating&&!!keys.inflate&&!document.hidden);
 });
 function parasiteFraction(parasite){
-  return encounters.parasiteTimeLeft(parasite,player.hp)/
-    (Math.ceil(player.maxHp/encounters.parasiteRules.damage)*encounters.parasiteRules.tick);
+  return Math.max(0,Math.min(1,encounters.parasiteTimeLeft(parasite,player.hp)/
+    (Math.ceil(player.maxHp/encounters.parasiteRules.damage)*encounters.parasiteRules.tick)));
 }
 function drawParasiteHud(){
   const parasite=dungeonEncounter.parasite;
@@ -3693,7 +3764,7 @@ native('pauseGame',base=>function(){
     closeEquipment();
     stopFallScream();
     sfxLoop('c35ScarabWalk',false);
-    sfxLoop('c35ParasiteWarning',false);
+    pauseParasiteAudio();stopMechanismAudio();
     sfxLoop('c35Torch',false);
     releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
   }
@@ -3782,6 +3853,20 @@ if(advDevMode()&&window.c35LaunchQa){
     // URL reloads restore the surface bag. Other shortcuts explicitly stage a scene.
     if(!surfaceLocation||!fromGate)c2Flow().temple={};
     begin(true);
+    if(scenario==='p2-parasite-full'||scenario==='p2-parasite-one'){
+      scarabLesson=null;templeState().scarabEscapeComplete=true;
+      dungeonEncounter.swarms[0].activated=true;
+      player.hp=scenario==='p2-parasite-full'?Math.min(3,player.maxHp):1;
+      moveToSafe(2300);cam=p.x-380;
+      infectFromScarab();saveQaHp();return;
+    }
+    if(scenario==='p2-gate-motion'){
+      scarabLesson=null;templeState().scarabEscapeComplete=true;
+      const control=surface.controls.find(control=>control.id==='gate');
+      moveToSafe(control.x-32,control.y);cam=p.x-380;
+      playerInventory.craftedItems.basicHammer=Math.max(1,playerInventory.craftedItems.basicHammer||0);
+      initEquippedHammer();gear='hammer';return;
+    }
     if(scenario.startsWith('p1-')){
       const save=templeState(),[west,east]=dungeonEncounter.swarms;
       const at=(x,y=floor)=>{moveToSafe(x,y);cam=Math.max(0,Math.min(HALL_END-W,x-380));};

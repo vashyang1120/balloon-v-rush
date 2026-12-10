@@ -595,8 +595,8 @@ test('crushed A56 remains stay at the actual contact point, with exactly six gro
   const swarm={defeated:true,crushedAt:100,crushX:1990,crushY:470},draws=[];
   const splash={},remains={};
   const c={dungeonEncounter:{swarms:[swarm]},t:100,standingSoleOffset:()=>8,cam:1600,W:960,
-    scarabCrowdArt:{width:114},assetReady:Boolean,img:{scarabCrushed:remains,scarabSplash:splash},
-    g:{drawImage(...a){draws.push(a)},save(){},restore(){}}};
+    scarabCrowdArt:{width:114,sourceWidth:576},scarabShellArt:{left:3,right:552,top:1,sole:112},assetReady:Boolean,img:{scarabCrushed:remains,scarabSplash:splash},
+    g:{drawImage(...a){draws.push(a)},save(){},restore(){},translate(){},scale(){}}};
   vm.createContext(c);vm.runInContext(code,c);
   const soles=[361,339,298,368,367,372],k=156/380;
   for(let i=0;i<6;i++){
@@ -680,4 +680,61 @@ test('crusher completes the downstroke independently of hitting a swarm',()=>{
   assert.equal(completion,1);
   assert.equal(kills,0);
   assert.equal(a.crusher.direction,0);
+});
+
+test('parasite survival HUD follows actual HP and partial tick, never a fixed death timer',()=>{
+  const {parasiteTimeLeft}=require('../chapter3-temple-encounters.js');
+  assert.equal(parasiteTimeLeft({elapsed:0},3)/60,48);
+  assert.equal(parasiteTimeLeft({elapsed:0},1)/60,16);
+  assert.equal(parasiteTimeLeft({elapsed:120},2.5)/60,38);
+  assert.equal(parasiteTimeLeft({elapsed:479},.5),1);
+  assert.equal(parasiteTimeLeft({elapsed:479},0),0);
+});
+
+test('crusher and each gate use one rotate sound for every actual movement edge',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const code=runtime.slice(runtime.indexOf('const mechanismVoices=new Map();'),runtime.indexOf("document.addEventListener('visibilitychange'"));
+  const starts=[],stops=[];
+  const c={sfxPlay(key,options){const v={key,options};starts.push(v);return v;},sfxStopVoice(v){stops.push(v);}};
+  vm.createContext(c);vm.runInContext(code,c);
+  c.syncMechanismMotion({crusher:370,westGate:0},{crusher:381,westGate:0});
+  c.syncMechanismMotion({crusher:381,westGate:0},{crusher:392,westGate:0});
+  assert.equal(starts.length,1);
+  c.syncMechanismMotion({crusher:483,westGate:0},{crusher:479,westGate:12});
+  assert.equal(starts.length,3);
+  assert.equal(stops.length,1);
+  c.syncMechanismMotion({crusher:479,westGate:12},{crusher:479,westGate:12});
+  assert.equal(stops.length,3);
+  c.syncMechanismMotion({crusher:479,westGate:12},{crusher:479,westGate:0});
+  assert.equal(starts.length,4);
+  c.stopMechanismAudio();
+  assert.equal(stops.length,4);
+  assert.ok(starts.every(v=>v.key==='c35MechanismRotate'));
+});
+
+test('parasite warning has one resumable shared loop and resets on cure or death',()=>{
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const code=runtime.slice(runtime.indexOf('let parasiteLoopOffset=0;'),runtime.indexOf('// Compare actual movement'));
+  let starts=0;
+  const c={active:true,dungeonEncounter:{parasite:{}},player:{hp:3},wellTravel:null,screenFreezeForTest:false,
+    parasiteFlashFrames:1,parasitePainFrames:1,parasiteInspectFrames:1,parasiteVisualAge:9,
+    SFX:{loops:{},ctx:{currentTime:0}}};
+  c.sfxLoop=(key,on,opts)=>{
+    if(!on){delete c.SFX.loops[key];return}
+    if(!c.SFX.loops[key]){starts++;c.SFX.loops[key]={offset:opts.offset,at:c.SFX.ctx.currentTime,src:{buffer:{duration:7.385}}};}
+  };
+  vm.createContext(c);vm.runInContext(code,c);
+  c.syncParasiteAudio(true);
+  c.SFX.ctx.currentTime=2.25;c.syncParasiteAudio(true);
+  assert.equal(starts,1);
+  c.syncParasiteAudio(false);
+  assert.equal(c.SFX.loops.c35ParasiteWarning,undefined);
+  c.SFX.ctx.currentTime=5;c.syncParasiteAudio(true);
+  assert.equal(c.SFX.loops.c35ParasiteWarning.offset,2.25);
+  assert.equal(starts,2);
+  c.dungeonEncounter.parasite=null;c.syncParasiteAudio(true);
+  assert.equal(c.SFX.loops.c35ParasiteWarning,undefined);
+  assert.equal(c.parasiteVisualAge,0);
+  c.dungeonEncounter.parasite={};c.syncParasiteAudio(true);
+  assert.equal(c.SFX.loops.c35ParasiteWarning.offset,0);
 });

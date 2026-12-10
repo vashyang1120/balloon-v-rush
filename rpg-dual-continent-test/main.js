@@ -1,6 +1,22 @@
 
 // ── 全域錯誤捕捉 + 畫面顯示 ──────────────────
+// Only suppress a positively identified external-extension origin, not an error message or a stack that merely mentions an extension later.
+function debugExtensionOrigin(file, stack) {
+  const extension=/^(?:chrome|moz|safari-web)-extension:\/\//i;
+  if(file) return extension.test(String(file).trim());
+  const lines=String(stack||'').split('\n');
+  for(const line of lines) {
+    if(!/^\s*at\s|@(?:[a-z][a-z0-9+.-]*:\/\/|file:\/)|^\s*(?:chrome|moz|safari-web)-extension:\/\//i.test(line)) continue;
+    const url=line.match(/(?:[a-z][a-z0-9+.-]*:\/\/|file:\/|blob:)[^\s)]+/i);
+    if(url) return extension.test(url[0]);
+  }
+  return false;
+}
 function showDebugError(type, message, file, line, col, stack) {
+  if(debugExtensionOrigin(file,stack)){
+    console.warn('[Debug] external browser extension error',type,message,file,stack);
+    return;
+  }
   // 確保面板存在
   let panel = document.getElementById('__debug-error-panel__');
   if (!panel) {
@@ -21624,7 +21640,7 @@ function sfxStopVoice(v, fadeMs) {
   } catch (e) { try { v.src.stop(); } catch (er) {} }
   v.ended = true; sfxLog('voiceStop', v.key);
 }
-function sfxLoop(key, on) {
+function sfxLoop(key, on, opts) {
   const cur = SFX.loops[key];
   if (!on) {
     if (cur) { try { cur.src.stop(); } catch (e) {} delete SFX.loops[key]; sfxLog('loopStop', key); }
@@ -21642,8 +21658,10 @@ function sfxLoop(key, on) {
     if (le > ls + 0.05) { src.loopStart = ls; src.loopEnd = le; }
     g.gain.value = sfxVol(key) * ((SFX.loopGainMul && SFX.loopGainMul[key]) || 1);
     src.connect(g); g.connect(SFX.master);
-    src.start(0, ls);
-    SFX.loops[key] = { src, g, at: c.currentTime };
+    const span=le-ls;
+    const offset=Number.isFinite(opts?.offset)&&span>0?ls+((opts.offset-ls)%span+span)%span:ls;
+    src.start(0, offset);
+    SFX.loops[key] = { src, g, at: c.currentTime, offset };
     sfxLog('loopStart', key);
   } catch (e) {}
 }

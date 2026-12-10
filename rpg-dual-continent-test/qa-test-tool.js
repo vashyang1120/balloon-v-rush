@@ -193,6 +193,7 @@
       ['temple-sword-guard','石劍守衛'],['temple-hammer-guard','石槌守衛'],
       ['temple-crusher','下壓平台與開關'],['temple-ground-hydrogen','高架氫氣球'],
       ['p1-vendor-buy','攤販連續購買'],['p1-well-escape','開井首次逃亡'],['p1-pompom-escape','蓬蓬首次逃亡'],['p1-eric-escape','Eric 首次逃亡'],['p1-infection-known','首次寄生・已知神獸'],['p1-infection-unknown','首次寄生・未知神獸'],['p1-rescue-pompom','首次救援・蓬蓬'],['p1-rescue-eric','首次救援・Eric'],['p1-crusher-empty','下壓機關・無命中'],['p1-crusher-hit','下壓機關・命中'],
+      ['p2-parasite-full','寄生危機・3 HP'],['p2-parasite-one','寄生危機・1 HP'],['p2-gate-motion','石門升降音效'],
       ['fire-pits','地火坑和低天花板'],['terrain-east','東側平台和火把牆'],
       ['inflate-art','正式充氣動作'],['base-lift','三種氣球基礎起飛'],
       ['well-accident','井底氫氣碰火（按住浮空）'],['well-foil-accident','井底金色星形碰火（按住浮空）'],['float-hydrogen','氫氣球束'],
