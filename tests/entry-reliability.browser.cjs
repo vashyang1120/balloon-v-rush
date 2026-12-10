@@ -99,10 +99,11 @@ test('isolated browser, real chapter and minigame assets', { timeout: 420000, co
       await page.locator('#btn-boss-victory-ok').click({ timeout: 20000 });
       const required = await page.evaluate(() => {
         openHomeScreen('clear');
-        const entry = getAssetManifest().chapter1.find(x => x.critical && x.type === 'image');
+        const group = getAssetGroupsForLevelBase(0).find(g => g === 'entryChapter1' || g === 'chapter1');
+        const entry = getAssetManifest()[group].find(x => x.critical && x.type === 'image');
         const record = ASSET_REGISTRY[entry.path];
         record.status = 'failed';
-        ASSET_GROUP_STATE.chapter1.summary = summarizeAssetGroup('chapter1');
+        ASSET_GROUP_STATE[group].summary = summarizeAssetGroup(group);
         playerInventory.coins = 71;
         advConfirmOfficialChallenge();
         return entry.path;

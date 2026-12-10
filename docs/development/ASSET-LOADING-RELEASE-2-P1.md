@@ -33,4 +33,5 @@
 - GitHub Actions 另執行實際完整素材、重試、快取與新 WebP 缺檔 PNG fallback 瀏覽器案例；等待實際結果，未宣稱通過。
 - 4 Mbps/90ms 無快取瀏覽器重新測量尚待完成。舊 PR 記錄 107s / 92 / 52.4MB 與 66s / 54 / 32.5MB；不是本輪重新量測。
 
-固定 SHA 三版的 CDP 4 Mbps/90 ms/no cache benchmark 已加入現有 Release 2 瀏覽器測試流程。紀錄 `entry-screenshots/p1-cold-load.json`（gate、實際移動、請求路徑、bytes、狀態、分類、解碼耗時），採相同隔離 Chrome 行動裝置與伺服器；CI 尚待執行。
+Chromium 本機獨立解碼驗證：16/16 尺寸一致、透明 RGBA 原始像素解碼（Pillow）完全一致；Canvas 白底合成各通道差異最多 1/255（Chromium PNG/WebP alpha rounding 所致）；不透明背景 0 差異。Chrome 本機 PNG 單張約 9–17ms、WebP 約 14–29ms，解碼差異遠低於傳輸節省。原始 PNG 保留。
+固定 SHA 三版 CDP 基準測試記錄到 entry-screenshots/p1-cold-load.json；尚未完成。

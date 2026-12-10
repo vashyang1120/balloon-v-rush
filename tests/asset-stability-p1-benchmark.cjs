@@ -6,9 +6,10 @@ const { execFile, execFileSync } = require('node:child_process');
 const { promisify } = require('node:util');
 const { createServer } = require('node:http');
 const { extname } = require('node:path');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { mkdirSync, writeFileSync, readFileSync } = require('node:fs');
 const git = promisify(execFile);
-const refs = ['ea040b5dc3908482ef5eaa6376d3de57561292ee', '4d86e6a73ffe2bb0c666ff45767e9463d2846103', 'HEAD'];
+const head = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request?.head?.sha : null;
+const refs = ['ea040b5dc3908482ef5eaa6376d3de57561292ee', '4d86e6a73ffe2bb0c666ff45767e9463d2846103', head || 'HEAD'];
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav','.mp4':'video/mp4'};
 
 async function snapshot(ref) {
@@ -89,7 +90,7 @@ async function measure(browser, ref) {
   }
 }
 test('P1 fixed-SHA cold benchmark (4 Mbps/90 ms/no cache)',{timeout:420000,skip:process.env.CI!=='true'&&process.env.ASSET_P1_BENCHMARK!=='1'},async()=>{
-  for(const ref of refs.slice(0,2)){
+  for(const ref of refs){
     try{execFileSync('git',['cat-file','-e',ref+'^{commit}'],{stdio:'ignore'});}
     catch{execFileSync('git',['fetch','--no-tags','--depth=1','origin',ref],{stdio:'inherit',timeout:60000});}
   }
