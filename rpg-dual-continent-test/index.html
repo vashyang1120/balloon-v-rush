@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>氣球小V：派對島大作戰</title>
-  <link rel="stylesheet" href="style.css?v=adventure-v0.4.13-asset-loading-stability-release-1" />
+  <link rel="stylesheet" href="style.css?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1" />
   <!-- Firebase SDK（與其他品牌遊戲共用同一 project）-->
   <!-- v0.4.0：不載入舊 Firebase（遊戲宇宙版不讀寫 vparty-rhythm-game 的任何資料）；玩家身份改用遊戲宇宙共用 SDK（同網域、唯讀 API） -->
 </head>
@@ -514,16 +514,34 @@
   <script src="chapter3-water-art.js?v=batch-d-rev4"></script>
   <script src="chapter3-hero-water-data.js?v=batch-c3"></script>
   <script src="chapter3-hero-water.js?v=batch-d-rev4"></script>
-  <script src="chapter3-umbrella-diversion.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="chapter3-water-runtime.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="chapter3-treasure-dice.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="chapter3-treasure-interaction.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="main.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="chapter3-dog-water.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="balloon-dice-audio.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="umbrella-purchase-guide.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="qa-test-tool.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="chapter3-umbrella-diversion.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="chapter3-water-runtime.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="chapter3-treasure-dice.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="chapter3-treasure-interaction.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script>window.ADVENTURE_EXPECTED_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-2-test-1';</script>
+  <script src="../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="main.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script>
+  if (!window.AdventureAssetLoader || typeof GAME_VERSION === 'undefined' ||
+      GAME_VERSION !== window.ADVENTURE_EXPECTED_VERSION) {
+    window.ADVENTURE_BOOT_BLOCKED = true;
+    const notice = document.createElement('div');
+    notice.role = 'alert';
+    notice.id = 'adventure-build-error';
+    notice.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#140e28;color:#fff;display:grid;place-content:center;text-align:center;padding:24px';
+    notice.innerHTML = '<p>遊戲程式沒有完整載入，或載入了不同版本。</p><button type="button">重試載入遊戲</button>';
+    notice.querySelector('button').onclick = () => {
+      const url = new URL(location.href);
+      url.searchParams.set('asset-refresh', String(Date.now()));
+      location.replace(url);
+    };
+    document.body.append(notice);
+  }
+  </script>
+  <script src="chapter3-dog-water.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="balloon-dice-audio.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="umbrella-purchase-guide.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="qa-test-tool.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
   <script>
   // ─────────────────────────────────────────────
   //  所有 UI 邏輯在 main.js 載入後執行（DOM 已存在）

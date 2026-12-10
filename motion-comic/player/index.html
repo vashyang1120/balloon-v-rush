@@ -95,12 +95,14 @@
   <div class="bar"><i id="loadBar"></i></div>
   <button class="btn" id="startBtn" type="button" disabled>▶ 開始故事</button>
   <p id="startHint" hidden></p>
+  <button class="btn" id="retryImages" type="button" hidden>重試缺少的故事圖片</button>
   <button class="btn embed-only" id="skipAllStart" type="button">略過整段故事，直接開始冒險 ⏭⏭</button>
   <p id="audioMsg" hidden></p>
 </div>
 <div id="rotate"><div class="phone"></div><p>請將手機轉為橫向觀看</p></div>
 
-<script src="motion-comic-player.js"></script>
+<script src="../../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+<script src="motion-comic-player.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
 <script src="motion-comic-audio.js"></script>
 <script src="../projects/party-island-opening.js"></script>
 <script>
@@ -149,7 +151,7 @@
     }
     const url = params.get('project') || '../projects/party-island-opening.json';
     if (location.protocol !== 'file:') try {
-      const r = await fetch(url, { cache: 'no-store' });
+      const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
       if (r.ok) return { p: await r.json(), from: url };
     } catch (_) {}
     return { p: window.MC_PROJECT, from: '內建專案（party-island-opening.js）' };
@@ -165,8 +167,17 @@
   $('title').textContent = project.title || '動態漫畫';
 
   const endTag = $('endTag');
+  const loader = globalThis.AdventureAssetLoader;
+  const loadEmbeddedImage = EMBED && loader ? async (src, retry) => {
+    const url = new URL(src, location.href);
+    url.searchParams.set('v', params.get('v') || 'adventure-v0.4.13-asset-loading-stability-release-2-test-1');
+    const result = await loader.load([{ url: url.href, src: 'relative' }],
+      { priority: loader.Priority.REQUIRED, retry: retry ? Date.now() : 0 },
+      blob => loader.imageFromBlob(blob, true));
+    return result.value;
+  } : undefined;
   const player = new MotionComic.Player($('host'), {
-    baseUrl: '../', mode: 'play',
+    baseUrl: '../', mode: 'play', loadImage: loadEmbeddedImage,
     onEnd: () => { endTag.classList.add('show'); if (EMBED) finishEmbed('ended'); },
     onPlayState: p => { $('pauseBtn').textContent = p ? '暫停 ⏸' : '繼續 ▶'; },
   });
@@ -202,19 +213,40 @@
     return pct;
   };
   showLoad();
-  const loadTick = setInterval(showLoad, 100);
-  const imgJob = player.loadAssets();
   const audJob = audio.hasAudio() ? audio.loadAssets() : Promise.resolve([]);
-  const report = await imgJob;
-  await Promise.race([audJob, new Promise(r => setTimeout(r, 20000))]);
-  clearInterval(loadTick);
-  const finalPct = showLoad();
-  const failed = report.filter(r => !r.ok);
-  const audRep = audio.hasAudio() ? audio.assetReport() : [];
-  const audOk = audRep.filter(r => r.ok).length;
-  $('loadMsg').innerHTML = (finalPct >= 100 ? '載入完成 100%' : `已載入 ${finalPct}%（聲音在背景繼續載入）`) +
-    `<br>圖片 ${report.length - failed.length} / ${report.length} 張可用` + (audRep.length ? `、聲音 ${audOk} / ${audRep.length} 個可用` : '') +
-    (failed.length ? `<br>缺少：${failed.map(f => f.label).join('、')}` : '') + `<br>來源：${from}`;
+  let report;
+  let failed;
+  async function loadStoryImages(initial) {
+    const retry = $('retryImages');
+    retry.hidden = true;
+    showLoad();
+    const timer = setInterval(showLoad, 100);
+    try {
+      report = await player.loadAssets();
+      if (initial) await Promise.race([audJob, new Promise(r => setTimeout(r, 20000))]);
+    } finally { clearInterval(timer); }
+    const finalPct = showLoad();
+    failed = report.filter(r => !r.ok);
+    const audRep = audio.hasAudio() ? audio.assetReport() : [];
+    const audOk = audRep.filter(r => r.ok).length;
+    const status = failed.length ? '故事有圖片尚未載入' :
+      finalPct >= 100 ? '故事圖片已就緒' : '故事圖片已就緒，聲音在背景載入';
+    const details = [
+      status, '圖片 ' + (report.length - failed.length) + ' / ' + report.length + ' 張可用',
+      audRep.length ? '聲音 ' + audOk + ' / ' + audRep.length + ' 個可用' : '',
+      failed.length ? '缺少：' + failed.map(f => f.label).join('、') : '',
+      '來源：' + from
+    ].filter(Boolean);
+    $('loadMsg').replaceChildren(...details.flatMap((line, i) => i ?
+      [document.createElement('br'), document.createTextNode(line)] : [document.createTextNode(line)]));
+    $('startBtn').disabled = failed.length > 0;
+    retry.hidden = !failed.length;
+    return !failed.length;
+  }
+  await loadStoryImages(true);
+  $('retryImages').addEventListener('click', async () => {
+    if (await loadStoryImages(false)) post('ready', { images: report.length, imagesTotal: report.length });
+  });
   // 讓最後的進度（100%）確實顯示出來：等進度條動畫（0.25 秒）跑完＋畫面更新兩次
   await new Promise(r => setTimeout(r, 320));
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -228,7 +260,6 @@
   }
   applyRange();
   player.seek(player.range ? player.range.from : 0);
-  $('startBtn').disabled = false;
 
   /* ---------- 聲音（v0.3.2） ---------- */
   audio.setMuted(pref.muted); audio.setUserVolume(pref.volume);
@@ -280,9 +311,9 @@
     beginStory();
   });
   if (EMBED) {
-    post('ready', { audio: audio.status(), images: report.length - failed.length, imagesTotal: report.length });
+    if (!failed.length) post('ready', { audio: audio.status(), images: report.length - failed.length, imagesTotal: report.length });
     // autostart：瀏覽器已允許出聲（例如玩家剛在遊戲裡點過）→ 直接開始；否則保留「▶ 開始故事」（點一下才會有聲音，不會無聲播放）
-    if (params.get('autostart') === '1') {
+    if (!failed.length && params.get('autostart') === '1') {
       const canStart = !audio.hasAudio() ? Promise.resolve(true)
         : Promise.race([audio.unlock().then(() => audio.status() === 'running'), new Promise(r => setTimeout(() => r(false), 350))]).then(ok => ok || audio.status() === 'running');
       canStart.then(ok => {

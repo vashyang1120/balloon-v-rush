@@ -22,7 +22,7 @@ try {
   rmSync(temporary, { recursive: true, force: true });
 }
 
-const build = { commit, version: 'adventure-v0.4.13-asset-loading-stability-release-1', preview: true };
+const build = { commit, version: 'adventure-v0.4.13-asset-loading-stability-release-2-test-1', preview: true };
 const envelope = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
   + "img-src 'self' data: blob: https://vashyang1120.github.io/balloon-v-universe/assets/avatars/; "
   + "media-src 'self' blob: data:; connect-src 'self'; form-action 'none'; base-uri 'none'";
@@ -51,10 +51,10 @@ for (const directory of [...entries, 'minigames/whack-a-mole', 'minigames/volley
 
 writeFileSync(join(output, 'index.html'), `<!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>派對島｜素材載入 Integration Test 1</title>
+<title>派對島｜素材載入 Release 2 Test 1</title>
 <style>body{font:16px/1.6 system-ui;margin:0;padding:32px;background:#1d1532;color:#fff}
 main{margin:auto;max-width:38rem} a{display:block;color:#ffe692;padding:8px 0} code{overflow-wrap:anywhere}</style>
-<main><h1>派對島素材載入測試</h1><p>Integration Test 1 · 訪客沙盒</p>
+<main><h1>派對島素材載入測試</h1><p>Release 2 Test 1 · 訪客沙盒</p>
 <a href="rpg-continent1-universe/">第一大陸｜一般入口</a>
 <a href="rpg-dual-continent-test/?devtools=1&ch3test=3-1">第二大陸｜小V的家</a>
 <a href="rpg-dual-continent-test/?devtools=1&ch3test=start">3-4 風之峽谷｜起點</a>

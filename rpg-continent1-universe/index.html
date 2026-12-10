@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>氣球小V：派對島大作戰</title>
-  <link rel="stylesheet" href="style.css?v=adventure-v0.4.13-asset-loading-stability-release-1" />
+  <link rel="stylesheet" href="style.css?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1" />
   <!-- Firebase SDK（與其他品牌遊戲共用同一 project）-->
   <!-- v0.4.0：不載入舊 Firebase（遊戲宇宙版不讀寫 vparty-rhythm-game 的任何資料）；玩家身份改用遊戲宇宙共用 SDK（同網域、唯讀 API） -->
   <script src="https://vashyang1120.github.io/balloon-v-universe/universe/shared/universe-sdk.js?v=0.3.2"></script>
@@ -511,11 +511,29 @@
     <span>素材載入中</span> <button type="button" hidden>重試缺少的素材</button>
   </div>
   <script src="../assets/adventure/entry-reliability.js?v=adventure-v0.4.13-continent1-rc1"></script>
-  <script src="balloon-dice.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="balloon-dice-interaction.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="main.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="balloon-dice-audio.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
+  <script src="balloon-dice.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="balloon-dice-interaction.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script>window.ADVENTURE_EXPECTED_VERSION = 'adventure-v0.4.13-asset-loading-stability-release-2-test-1';</script>
+  <script src="../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script src="main.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
+  <script>
+  if (!window.AdventureAssetLoader || typeof GAME_VERSION === 'undefined' ||
+      GAME_VERSION !== window.ADVENTURE_EXPECTED_VERSION) {
+    window.ADVENTURE_BOOT_BLOCKED = true;
+    const notice = document.createElement('div');
+    notice.role = 'alert';
+    notice.id = 'adventure-build-error';
+    notice.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#140e28;color:#fff;display:grid;place-content:center;text-align:center;padding:24px';
+    notice.innerHTML = '<p>遊戲程式沒有完整載入，或載入了不同版本。</p><button type="button">重試載入遊戲</button>';
+    notice.querySelector('button').onclick = () => {
+      const url = new URL(location.href);
+      url.searchParams.set('asset-refresh', String(Date.now()));
+      location.replace(url);
+    };
+    document.body.append(notice);
+  }
+  </script>
+  <script src="balloon-dice-audio.js?v=adventure-v0.4.13-asset-loading-stability-release-2-test-1"></script>
   <!-- 遊戲宇宙 v0.3.0：第一大陸完整通關 → 正式成績（只加這個掛鉤，不改遊戲） -->
   <script src="universe-official.js?v=adventure-v0.4.2-title-sync-test-2-hotfix-1"></script>
   <script>

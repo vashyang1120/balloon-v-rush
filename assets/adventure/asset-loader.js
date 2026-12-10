@@ -8,11 +8,12 @@
     preview: false
   });
 
-  function create({ limit = 4, fetchAsset = root.fetch?.bind(root), idleMs = 12000 } = {}) {
+  function create({ limit = 4, fetchAsset = root.fetch?.bind(root), idleMs = 12000, maxTransferMs = 120000 } = {}) {
     const queue = [];
     const cooldown = new Map();
     let active = 0;
     let background = 0;
+    let required = 0;
     let visual = 0;
     let scheduled = false;
     let wake;
@@ -29,7 +30,8 @@
           if (cooldown.has(job.origin)) return false;
           const priority = job.priority();
           if (priority === Priority.INTERFACE) return visual === 0;
-          return priority < Priority.BACKGROUND || background === 0;
+          return priority < Priority.BACKGROUND ||
+            (background === 0 && required === 0 && !queue.some(pending => pending.priority() === Priority.REQUIRED));
         });
         if (index < 0) break;
         const [job] = queue.splice(index, 1);
@@ -40,10 +42,12 @@
         peak = Math.max(peak, active);
         if (isBackground) background++;
         if (isVisual) visual++;
+        if (priority === Priority.REQUIRED) required++;
         transfer(job.url, job.idleMs).then(job.resolve, job.reject).finally(() => {
           active--;
           if (isBackground) background--;
           if (isVisual) visual--;
+          if (priority === Priority.REQUIRED) required--;
           schedule();
         });
       }
@@ -61,9 +65,11 @@
       const abort = new AbortController();
       let timer;
       let timedOut = false;
+      const failTimeout = () => { timedOut = true; abort.abort(); };
+      const transferLimit = setTimeout(failTimeout, maxTransferMs);
       const refresh = () => {
         clearTimeout(timer);
-        timer = setTimeout(() => { timedOut = true; abort.abort(); }, deadline);
+        timer = setTimeout(failTimeout, deadline);
       };
       refresh();
       try {
@@ -98,6 +104,7 @@
         throw error;
       } finally {
         clearTimeout(timer);
+        clearTimeout(transferLimit);
       }
     }
 
@@ -114,23 +121,54 @@
       metrics: () => ({ active, queued: queue.length, peak, limit, cacheHits }) };
   }
 
+  // Exact RGBA equivalents of selected large Release 2 PNGs. Original artwork is
+  // retained; names bind the transport copy to the original Git blob revision.
+  const lossless = Object.freeze({
+    "assets/adventure/hero/hero_sword_attack_v2_01.png": "assets/adventure/hero/hero_sword_attack_v2_01.lossless-001546ff.webp",
+    "assets/adventure/items/balloon_round_red.png": "assets/adventure/items/balloon_round_red.lossless-ae9a7575.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_03.png": "assets/adventure/hero/hero_sword_attack_v2_03.lossless-eea87b50.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_02.png": "assets/adventure/hero/hero_sword_attack_v2_02.lossless-d9830e5a.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_04.png": "assets/adventure/hero/hero_sword_attack_v2_04.lossless-1e4deae4.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_05.png": "assets/adventure/hero/hero_sword_attack_v2_05.lossless-7a9efdbd.webp",
+    "assets/adventure/backgrounds/chapter1/chapter1_bg_mid.png": "assets/adventure/backgrounds/chapter1/chapter1_bg_mid.lossless-4dd63678.webp",
+    "assets/adventure/backgrounds/chapter1/chapter1_bg_far.png": "assets/adventure/backgrounds/chapter1/chapter1_bg_far.lossless-3d89b972.webp",
+    "assets/adventure/backgrounds/chapter1/chapter1_bg_near.png": "assets/adventure/backgrounds/chapter1/chapter1_bg_near.lossless-eb9e8b40.webp",
+    "assets/adventure/items/coin_gold.png": "assets/adventure/items/coin_gold.lossless-cf503c87.webp",
+    "assets/adventure/hazards/chapter1/chapter1_spike.png": "assets/adventure/hazards/chapter1/chapter1_spike.lossless-88777a9e.webp",
+    "assets/adventure/tiles/chapter1/chapter1_ground_tile.png": "assets/adventure/tiles/chapter1/chapter1_ground_tile.lossless-00ac0dc9.webp",
+    "assets/adventure/items/adventure_goal_flag.png": "assets/adventure/items/adventure_goal_flag.lossless-f0c2dab3.webp",
+    "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_gift_pile.png": "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_gift_pile.lossless-da8fee49.webp",
+    "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_flower_hill.png": "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_flower_hill.lossless-8309ad23.webp",
+    "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_balloon_rabbit_blue.png": "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_balloon_rabbit_blue.lossless-ce5af52f.webp"
+  });
   const transport = create();
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function bounded(promise, ms, label) {
+    let timer;
+    const timeout = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(label)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+  }
 
   async function imageFromBlob(blob, keepUrl) {
     const image = new Image();
     const url = URL.createObjectURL(blob);
     let succeeded = false;
     try {
-      await new Promise((resolve, reject) => {
+      await bounded(new Promise((resolve, reject) => {
         image.onload = resolve;
         image.onerror = () => reject(new Error('decode'));
         image.src = url;
-      });
+      }), 12000, 'image decode timeout');
+      if (image.decode) await bounded(image.decode(), 12000, 'image decode timeout');
       if (!image.naturalWidth) throw new Error('decode');
       succeeded = true;
       return image;
     } finally {
+      image.onload = image.onerror = null;
+      if (!succeeded) image.removeAttribute('src');
       if (!keepUrl || !succeeded) URL.revokeObjectURL(url);
     }
   }
@@ -139,7 +177,7 @@
   function versionedCache(url) {
     if (!root.caches || url.origin !== root.location?.origin || !url.searchParams.has('v')) return null;
     // Retry URLs bypass cached failures; only decoded, successful bytes are written.
-    cachePromise ||= root.caches.open('balloon-v-adventure-assets-v1').catch(() => null);
+    cachePromise ||= bounded(root.caches.open('balloon-v-adventure-assets-v1'), 1500, 'cache open').catch(() => null);
     return cachePromise;
   }
 
@@ -152,23 +190,34 @@
         const cache = await versionedCache(url);
         if (options.retry) url.searchParams.set('retry', options.retry);
         if (attempt) url.searchParams.set('asset-attempt', attempt);
+        let saved;
         try {
-          const saved = !attempt && !options.retry && await cache?.match(cacheKey).catch(() => null);
+          saved = cache && !attempt && !options.retry && await bounded(
+            cache.match(cacheKey).then(response => response?.blob()), 3000, 'cache read'
+          ).catch(() => null);
           if (saved) transport.noteCacheHit();
-          const blob = saved ? await saved.blob() : await transport.download(url.href, options);
+          const blob = saved || await transport.download(url.href, options);
+          const decodeStart = Date.now();
           const value = await consume(blob);
+          const decodeMs = Date.now() - decodeStart;
           if (!saved && cache && blob.size) {
             const response = new Response(blob, { headers: { 'content-type': blob.type } });
-            await cache.put(cacheKey, response).catch(() => {});
+            cache.put(cacheKey, response).catch(() => {});
           }
-          tried.push({ url: url.href, result: 'ok', ...(saved ? { cache: true } : {}) });
+          tried.push({ url: url.href, result: 'ok', bytes: blob.size, decodeMs, ...(saved ? { cache: true } : {}) });
           return { value, url: url.href, source: source.src };
         } catch (reason) {
           error = reason;
           tried.push({ url: url.href, result: error.message });
+          // A missing/unsupported lossless copy must fall back to the untouched PNG.
+          // A transient transport failure is retried in-place, not multiplied across formats.
+          if (source.lossless) {
+            if (error.status === 404 || error.status === 415 || (!saved && /decode/i.test(error.message))) break;
+            if (attempt === 1) throw error;
+          }
           // A known alternate filename is a better first response to a definitive 404.
           if (error.status === 404 && index + 1 < candidates.length) break;
-          if (attempt === 0) await wait(350);
+          if (attempt === 0) await wait(350 + Math.floor(Math.random() * 350));
         }
       }
     }
@@ -176,10 +225,13 @@
   }
 
   function candidates(path, alternates, resolve, version) {
-    return [...new Set([path, ...(alternates || [])])].map(p => {
-      const url = new URL(resolve(p), root.location?.href);
-      url.searchParams.set('v', build.commit || version);
-      return { src: 'relative', url: url.href };
+    return [...new Set([path, ...(alternates || [])])].flatMap(original => {
+      const files = lossless[original] ? [lossless[original], original] : [original];
+      return files.map(p => {
+        const url = new URL(resolve(p), root.location?.href);
+        url.searchParams.set('v', build.commit || version);
+        return { src: 'relative', url: url.href, ...(p === lossless[original] ? { lossless: true } : {}) };
+      });
     });
   }
 
@@ -188,7 +240,9 @@
       await load(sources, { priority: Priority.SCENE }, blob => new Promise((resolve, reject) => {
         if (element.src.startsWith('blob:')) URL.revokeObjectURL(element.src);
         const url = URL.createObjectURL(blob);
+        const timer = setTimeout(() => finish(false), 12000);
         const finish = (ready) => {
+          clearTimeout(timer);
           element.removeEventListener('canplay', onReady);
           element.removeEventListener('error', onError);
           if (ready) resolve();
@@ -211,7 +265,7 @@
     }
   }
 
-  const api = Object.freeze({ Priority, build, create, transport, candidates, load, imageFromBlob, media });
+  const api = Object.freeze({ Priority, build, create, transport, candidates, load, imageFromBlob, media, lossless });
   root.AdventureAssetLoader = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
