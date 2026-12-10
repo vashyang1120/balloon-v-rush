@@ -77,3 +77,16 @@ test('the transfer ceiling also stops a response that sends bytes indefinitely',
   } });
   await assert.rejects(loader.download('https://example.test/feed'), /timeout/);
 });
+
+test('lossless copies are preferred only for explicitly verified PNGs, with original fallback', () => {
+  const { candidates, lossless } = require('../assets/adventure/asset-loader.js');
+  const path = 'assets/adventure/hero/hero_sword_attack_v2_01.png';
+  const original = p => 'https://example.test/' + p;
+  const list = candidates(path, [path, 'fallback.png'], original, 'test');
+  assert.equal(list.length, 3);
+  assert.equal(new URL(list[0].url).pathname, '/' + lossless[path]);
+  assert.equal(list[0].lossless, true);
+  assert.equal(new URL(list[1].url).pathname, '/' + path);
+  assert.equal(new URL(list[2].url).pathname, '/fallback.png');
+  assert.equal(candidates('unlisted.png', [], original, 'test').length, 1);
+});

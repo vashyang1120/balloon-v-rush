@@ -18769,6 +18769,8 @@ function buildAssetManifest() {
     start: () => initChapter3Bgm(), status: () => chapter3BgmStatus }];
   // A fresh 1-1 starts with the sword and uses only the normal scorpion.
   M.entryCommon = M.common.filter(({ label }) => !/^(hammer:|scorpion_heavy:)/.test(label));
+  // No pits exist on 1-1; retain the complete chapter1 manifest for later stages.
+  M.entryChapter1 = M.chapter1.filter(({ label }) => !/^ch1:pit(EdgeLeft|EdgeRight|Shadow)$/.test(label));
   M.rpgFirstChapter = M.rpg.filter(e => ['rpg:balloonv_surprised', 'rpg:balloonv_thinking'].includes(e.label));
   return M;
 }
@@ -18936,7 +18938,7 @@ function getAssetGroupsForLevelBase(levelIndex) {
   if (!lv) return ['common', 'chapter1', 'rpgBoot'];
   if (lv.stageId === '1-1') {
     const common = Number(playerInventory.craftedItems?.basicHammer) > 0 ? 'common' : 'entryCommon';
-    return [common, 'chapter1', 'rpgBoot', 'rpgFirstChapter'];
+    return [common, 'entryChapter1', 'rpgBoot', 'rpgFirstChapter'];
   }
   if (lv.isBossStage) return ['common', 'chapter2', 'orangeKingBoss', 'rpgBoot'];
   if (lv.chapterId === 2) return ['common', 'chapter1', 'chapter2', 'rpgBoot'];
@@ -19059,7 +19061,7 @@ function advLoadSceneFor(groups) {
   if (typeof assetBootReady !== 'undefined' && !assetBootReady) return 'BOOT';
   if (g.includes('orangeKingBoss')) return 'ORANGE_KING';
   if (g.includes('chapter2')) return 'CHAPTER_2';
-  if (g.includes('chapter1')) return 'CHAPTER_1';
+  if (g.includes('chapter1') || g.includes('entryChapter1')) return 'CHAPTER_1';
   return 'GENERAL';
 }
 
@@ -21837,8 +21839,8 @@ function debugSfx() {
 }
 if (typeof window !== 'undefined') Object.assign(window, { SFX, SFX_DEFS, sfxPlay, sfxLoop, sfxSetVolume, sfxSetMuted, debugSfx, sfxPreloadAll });
 
-const bootChapterAssets = ['start', 'pool'].includes(c34PreviewSection()) ? 'chapter1Terrain' : 'chapter1';
-queueMicrotask(() => runWithAssetGate(['entryCommon', bootChapterAssets, 'rpgBoot', ...(bootChapterAssets === 'chapter1' ? ['rpgFirstChapter'] : [])], '派對島準備中...', () => {
+const bootChapterAssets = ['start', 'pool'].includes(c34PreviewSection()) ? 'chapter1Terrain' : 'entryChapter1';
+queueMicrotask(() => runWithAssetGate(['entryCommon', bootChapterAssets, 'rpgBoot', ...(bootChapterAssets === 'entryChapter1' ? ['rpgFirstChapter'] : [])], '派對島準備中...', () => {
   assetBootReady = true;
   renderStartGate();
   const map = h2MapContinent();

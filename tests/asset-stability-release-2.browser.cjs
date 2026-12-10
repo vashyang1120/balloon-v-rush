@@ -133,3 +133,47 @@ test('a cached old main script is surfaced as a version error on new HTML', { ti
     assert.equal(await page.locator('#adventure-build-error').count(), 0);
   });
 });
+
+test('verified transport copy falls back to the original PNG without refetching other sword frames', { timeout: 50000 }, async () => {
+  await withPage(async (page, context, origin) => {
+    const original = 'assets/adventure/hero/hero_sword_attack_v2_01.png';
+    const optimized = original.replace('.png', '.lossless-001546ff.webp');
+    const requests = new Map();
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname.slice(1);
+      requests.set(path, (requests.get(path) || 0) + 1);
+    });
+    await page.route('**/' + optimized + '*', route => route.fulfill({ status: 404 }));
+    await page.goto(origin + entry + params, { waitUntil: 'domcontentloaded' });
+    await ready(page);
+    assert.equal(await page.evaluate(() => heroRunIsB() && heroSwordV2Ready()), true);
+    assert.equal(requests.get(optimized), 1);
+    assert.equal(requests.get(original), 1);
+    const tried = await page.evaluate(path => ASSET_REGISTRY[path].tried, original);
+    assert.match(tried[0].result, /404/);
+    assert.equal(tried[1].result, 'ok');
+    assert.ok(tried[1].bytes > 0);
+    assert.equal(requests.get('assets/adventure/hero/hero_sword_attack_v2_02.png') || 0, 0);
+    assert.equal(requests.get('assets/adventure/hero/hero_sword_attack_v2_02.lossless-d9830e5a.webp'), 1);
+  });
+});
+
+test('1-1 omits only unused pit art while the full chapter manifest retains it', { timeout: 45000 }, async () => {
+  await withPage(async (page, context, origin) => {
+    const pit = [];
+    page.on('request', request => {
+      if (/chapter1_pit_/.test(request.url())) pit.push(request.url());
+    });
+    await page.goto(origin + entry + params, { waitUntil: 'domcontentloaded' });
+    await ready(page);
+    const groups = await page.evaluate(() => ({
+      first: getAssetGroupsForLevelBase(0),
+      removed: getAssetManifest().chapter1.filter(e => !getAssetManifest().entryChapter1.includes(e)).map(e => e.label).sort()
+    }));
+    assert.ok(groups.first.includes('entryChapter1'));
+    assert.deepEqual(groups.removed, ['ch1:pitEdgeLeft', 'ch1:pitEdgeRight', 'ch1:pitShadow']);
+    assert.deepEqual(pit, []);
+  });
+});
+
+require('./asset-stability-p1-benchmark.cjs');

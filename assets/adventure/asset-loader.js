@@ -121,6 +121,26 @@
       metrics: () => ({ active, queued: queue.length, peak, limit, cacheHits }) };
   }
 
+  // Exact RGBA equivalents of selected large Release 2 PNGs. Original artwork is
+  // retained; names bind the transport copy to the original Git blob revision.
+  const lossless = Object.freeze({
+    "assets/adventure/hero/hero_sword_attack_v2_01.png": "assets/adventure/hero/hero_sword_attack_v2_01.lossless-001546ff.webp",
+    "assets/adventure/items/balloon_round_red.png": "assets/adventure/items/balloon_round_red.lossless-ae9a7575.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_03.png": "assets/adventure/hero/hero_sword_attack_v2_03.lossless-eea87b50.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_02.png": "assets/adventure/hero/hero_sword_attack_v2_02.lossless-d9830e5a.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_04.png": "assets/adventure/hero/hero_sword_attack_v2_04.lossless-1e4deae4.webp",
+    "assets/adventure/hero/hero_sword_attack_v2_05.png": "assets/adventure/hero/hero_sword_attack_v2_05.lossless-7a9efdbd.webp",
+    "assets/adventure/backgrounds/chapter1/chapter1_bg_mid.png": "assets/adventure/backgrounds/chapter1/chapter1_bg_mid.lossless-4dd63678.webp",
+    "assets/adventure/backgrounds/chapter1/chapter1_bg_far.png": "assets/adventure/backgrounds/chapter1/chapter1_bg_far.lossless-3d89b972.webp",
+    "assets/adventure/backgrounds/chapter1/chapter1_bg_near.png": "assets/adventure/backgrounds/chapter1/chapter1_bg_near.lossless-eb9e8b40.webp",
+    "assets/adventure/items/coin_gold.png": "assets/adventure/items/coin_gold.lossless-cf503c87.webp",
+    "assets/adventure/hazards/chapter1/chapter1_spike.png": "assets/adventure/hazards/chapter1/chapter1_spike.lossless-88777a9e.webp",
+    "assets/adventure/tiles/chapter1/chapter1_ground_tile.png": "assets/adventure/tiles/chapter1/chapter1_ground_tile.lossless-00ac0dc9.webp",
+    "assets/adventure/items/adventure_goal_flag.png": "assets/adventure/items/adventure_goal_flag.lossless-f0c2dab3.webp",
+    "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_gift_pile.png": "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_gift_pile.lossless-da8fee49.webp",
+    "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_flower_hill.png": "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_flower_hill.lossless-8309ad23.webp",
+    "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_balloon_rabbit_blue.png": "assets/adventure/backgrounds/chapter1/foreground/chapter1_fg_balloon_rabbit_blue.lossless-ce5af52f.webp"
+  });
   const transport = create();
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -170,25 +190,34 @@
         const cache = await versionedCache(url);
         if (options.retry) url.searchParams.set('retry', options.retry);
         if (attempt) url.searchParams.set('asset-attempt', attempt);
+        let saved;
         try {
-          const saved = cache && !attempt && !options.retry && await bounded(
+          saved = cache && !attempt && !options.retry && await bounded(
             cache.match(cacheKey).then(response => response?.blob()), 3000, 'cache read'
           ).catch(() => null);
           if (saved) transport.noteCacheHit();
           const blob = saved || await transport.download(url.href, options);
+          const decodeStart = Date.now();
           const value = await consume(blob);
+          const decodeMs = Date.now() - decodeStart;
           if (!saved && cache && blob.size) {
             const response = new Response(blob, { headers: { 'content-type': blob.type } });
             cache.put(cacheKey, response).catch(() => {});
           }
-          tried.push({ url: url.href, result: 'ok', ...(saved ? { cache: true } : {}) });
+          tried.push({ url: url.href, result: 'ok', bytes: blob.size, decodeMs, ...(saved ? { cache: true } : {}) });
           return { value, url: url.href, source: source.src };
         } catch (reason) {
           error = reason;
           tried.push({ url: url.href, result: error.message });
+          // A missing/unsupported lossless copy must fall back to the untouched PNG.
+          // A transient transport failure is retried in-place, not multiplied across formats.
+          if (source.lossless) {
+            if (error.status === 404 || error.status === 415 || (!saved && /decode/i.test(error.message))) break;
+            if (attempt === 1) throw error;
+          }
           // A known alternate filename is a better first response to a definitive 404.
           if (error.status === 404 && index + 1 < candidates.length) break;
-          if (attempt === 0) await wait(350);
+          if (attempt === 0) await wait(350 + Math.floor(Math.random() * 350));
         }
       }
     }
@@ -196,10 +225,13 @@
   }
 
   function candidates(path, alternates, resolve, version) {
-    return [...new Set([path, ...(alternates || [])])].map(p => {
-      const url = new URL(resolve(p), root.location?.href);
-      url.searchParams.set('v', build.commit || version);
-      return { src: 'relative', url: url.href };
+    return [...new Set([path, ...(alternates || [])])].flatMap(original => {
+      const files = lossless[original] ? [lossless[original], original] : [original];
+      return files.map(p => {
+        const url = new URL(resolve(p), root.location?.href);
+        url.searchParams.set('v', build.commit || version);
+        return { src: 'relative', url: url.href, ...(p === lossless[original] ? { lossless: true } : {}) };
+      });
     });
   }
 
@@ -233,7 +265,7 @@
     }
   }
 
-  const api = Object.freeze({ Priority, build, create, transport, candidates, load, imageFromBlob, media });
+  const api = Object.freeze({ Priority, build, create, transport, candidates, load, imageFromBlob, media, lossless });
   root.AdventureAssetLoader = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);
