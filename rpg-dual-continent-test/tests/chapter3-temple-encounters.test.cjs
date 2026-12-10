@@ -1,10 +1,57 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const {
   create,stepSwarm,repelSwarm,protectedBy,swarmHalfWidth,escapeJump,setWestSwarmTerrain,
   attach,igniteGuard,stepGuard,guardWeaponHits,guardGait,guardRules,infect,stepParasite,parasiteTimeLeft,cure,parasiteRules,visitShrine,shrines
 } = require('../chapter3-temple-encounters.js');
 const surface = require('../chapter3-temple-surface.js');
+
+test('every attempt waits for the original visible encounter even when the escape tutorial was completed', () => {
+  const encounters=require('../chapter3-temple-encounters.js');
+  const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
+  const start=runtime.indexOf('function updateSurfaceSwarms(){');
+  const end=runtime.indexOf('const guardWeaponDialogue=',start);
+  const art=runtime.match(/const scarabCrowdArt=\{[^\n]+\};/)[0];
+  const saved={scarabEscapeB3Seen:true,wellOpened:false};
+  const p={x:130,y:470,face:1};
+  let introduced=0;
+  const c={encounters,surface,surfaceState:surface.create(),dungeonEncounter:create(),
+    scarabLesson:null,p,cam:0,W:960,floor:470,scarabHitHeight:22,
+    img:{scarabCrowd:{},scarabCrawl:{}},assetReady:Boolean,templeState:()=>saved,
+    beginScarabLesson(){introduced++;c.scarabLesson='intro';},
+    withNativePose:fn=>fn(),c2BodyContact:()=>false,umbEquipped:()=>false};
+  vm.createContext(c);
+  vm.runInContext(art+'\n'+runtime.slice(start,end),c);
+  const first=c.dungeonEncounter.swarms[0];
+  const spawn=first.x;
+  first.activated=true;
+  first.x=1800;
+  encounters.infect(c.dungeonEncounter);
+  encounters.cure(c.dungeonEncounter);
+  c.dungeonEncounter=create();
+  const west=c.dungeonEncounter.swarms[0];
+  assert.equal(c.dungeonEncounter.parasite,null);
+  assert.equal(west.x,spawn);
+  for(let tick=0;tick<1800;tick++)c.updateSurfaceSwarms();
+  assert.equal(west.x,spawn);
+  assert.equal(west.activated,false);
+  p.x=2380;c.cam=2180;
+  c.updateSurfaceSwarms();
+  assert.equal(west.activated,false,'the entire crowd is still outside the visible threshold');
+  p.x=2600;c.cam=2350;
+  c.updateSurfaceSwarms();
+  assert.equal(west.activated,true);
+  assert.ok(west.x<spawn);
+  assert.equal(introduced,0);
+  assert.equal(saved.scarabEscapeB3Seen,true);
+  c.dungeonEncounter=create();
+  c.scarabLesson='pending';
+  assert.equal(c.updateSurfaceSwarms(),true);
+  assert.equal(introduced,1);
+  assert.equal(c.dungeonEncounter.swarms[0].activated,true);
+});
 
 test('the first chase gains and loses distance and stops at Pompom’s boundary', () => {
   const [swarm] = create().swarms;

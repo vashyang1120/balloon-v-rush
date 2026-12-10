@@ -962,19 +962,20 @@ function showScarabInfectionDetails(){
 function updateSurfaceSwarms(){
   for(const swarm of dungeonEncounter.swarms){
     const west=swarm.id==='west';
-    if(west&&scarabLesson==='pending'){
+    if(west&&!swarm.activated){
       const {sourceWidth,left,right,width}=scarabCrowdArt;
       const scale=width/sourceWidth;
       const a=swarm.x+(left-sourceWidth/2)*scale*swarm.face;
       const b=swarm.x+(right-sourceWidth/2)*scale*swarm.face;
       const nearEdge=Math.min(a,b), farEdge=Math.max(a,b);
       const visible=Math.min(cam+W,farEdge)-Math.max(cam,nearEdge);
-      if(assetReady(img.scarabCrowd)&&assetReady(img.scarabCrawl)&&p.face>0&&
-        p.x<nearEdge&&visible>=(farEdge-nearEdge)*.75){
+      if(!assetReady(img.scarabCrowd)||!assetReady(img.scarabCrawl)||p.face<=0||
+        p.x>=nearEdge||visible<(farEdge-nearEdge)*.75)continue;
+      swarm.activated=true;
+      if(scarabLesson==='pending'){
         beginScarabLesson();
         return true;
       }
-      continue;
     }
     if(west&&scarabLesson==='at-sanctuary'){
       const pompom=shrineSites[0];
@@ -3249,6 +3250,10 @@ function begin(fresh=false,resetBattle=false){
     saveInventory();
   }
   if(restoreWellProgress(saved))saveInventory();
+  if((retryAfterDeath||resetBattle)&&saved.parasite){
+    delete saved.parasite;
+    saveInventory();
+  }
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardShakeUntil=0;
   rescueEffect=null;parasitePainFrames=0;parasiteInspectFrames=0;
   scarabLesson=saved.scarabEscapeB3Seen?null:'pending';
@@ -3609,6 +3614,7 @@ if(advDevMode()&&window.c35LaunchQa){
     if(scenario==='temple-crusher'||scenario==='temple-ground-hydrogen'){
       scarabLesson=null;
       templeState().scarabEscapeB3Seen=true;
+      dungeonEncounter.swarms[0].activated=true;
       if(scenario==='temple-crusher'){
         const control=surface.controls.find(control=>control.id==='press');
         moveToSafe(control.x-32,control.y);
@@ -3621,6 +3627,7 @@ if(advDevMode()&&window.c35LaunchQa){
     if(['temple-sword-guard','temple-hammer-guard'].includes(scenario)){
       scarabLesson=null;
       templeState().scarabEscapeB3Seen=true;
+      dungeonEncounter.swarms[0].activated=true;
       const id=scenario==='temple-sword-guard'?'sword':'hammer';
       const guard=dungeonEncounter.guards.find(guard=>guard.id===id);
       moveToSafe(guard.x-165);
@@ -3642,6 +3649,7 @@ if(advDevMode()&&window.c35LaunchQa){
       scarabLesson=null;
       const saved=templeState();
       saved.scarabEscapeB3Seen=true;
+      dungeonEncounter.swarms[0].activated=true;
       const betweenGates=scenario==='temple-dual-gates';
       const safeDeck=surface.decks.find(deck=>deck.x>surface.gates[0].x&&deck.y<400);
       const x=betweenGates?safeDeck.x+safeDeck.w/2:

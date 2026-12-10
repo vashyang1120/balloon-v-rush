@@ -35,7 +35,8 @@
 
   function create(saved,parasite){
     return {
-      swarms:swarmStarts.map(home=>({...home,y:470,patrolOnly:false,pursuitAge:0,boundaryHold:0,turnTravel:0,moving:false})),
+      swarms:swarmStarts.map(home=>({...home,y:470,activated:home.id!=='west',
+        patrolOnly:false,pursuitAge:0,boundaryHold:0,turnTravel:0,moving:false})),
       guards:guardians.map(home=>({...home,x:saved?.[home.id]?.defeated&&Number.isFinite(saved[home.id].x)?saved[home.id].x:home.x,
         phase:'idle',leftFrames:0,face:1,gas:saved?.[home.id]?.gas||null,
         defeated:saved?.[home.id]?.defeated===true,blastInjury:saved?.[home.id]?.blastInjury===true,
