@@ -552,8 +552,8 @@ const exitPlatforms=[
   {x:5060,y:301,w:122},{x:5244,y:EXIT_SHAFT.ledgeY,w:147},
 ];
 const FIRE_START=2840, FIRE_END=3550, FIRE_RETRY=2750;
-const WALLS=[{x:2280,height:135},{x:2490,height:170},{x:2710,height:219}];
-const WALL_WIDTH=28;
+const WALLS=[{x:2250,height:135},{x:2445,height:170},{x:2640,height:219}];
+const WALL_WIDTH=92;
 const FIRE_PITS=[{left:2840,right:3000,save:2810},{left:3120,right:3370,save:3070}];
 const FIRE_PIT_CONTACT_Y=491;
 const FIRE_PIT_MARGIN=8;
@@ -577,7 +577,7 @@ const underground=[
   ...exitPlatforms,
   ...[[3910,454],[4140,397],[4390,341],[4620,410]].map(([x,y])=>({x,y,w:66}))
 ];
-const items=[{x:90,y:420,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:420,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
+const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:floor-10,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
 // A note is discoverable only after its catalog entry is registered.
 // Both routes use one collection ID so they cannot award duplicate copies.
 const templeNotePlaces=Object.freeze({
@@ -586,7 +586,7 @@ const templeNotePlaces=Object.freeze({
 });
 const gasNotePlaces=templeNotePlaces.gas;
 const gasNoteId=gasNotePlaces.id;
-const WELL_BOARD_X=913;
+const WELL_BOARD_X=900;
 const hallCylinder={x:surface.hydrogenSupply.x,y:surface.hydrogenSupply.y,type:'H'};
 const hallHydrogen=surface.hydrogenSupply.balloons;
 for(const item of [hallCylinder,...items.filter(item=>item.type!=='coin')]){
@@ -705,7 +705,7 @@ function collectInflatedBalloon(announce=false){
   }
 }
 function inflateOutlet(){
-  return {x:p.x+p.face*38,y:p.y-55};
+  return {x:p.x+p.face*38,y:p.y-55+undergroundTankOffset()};
 }
 function inflatePop(){
   const outlet=inflateOutlet();
@@ -2191,7 +2191,7 @@ function drawTerrainStrip(x,y,w,leftEdge=false,rightEdge=false,alignRight=false)
   const width=middle.naturalWidth*height/sourceHeight;
   // The first four rows of A17 contain a near-white stock matte. Draw
   // from the first stone row at the standing line without scaling the tile.
-  const skip=hasSeamless&&(scene==='hall'||wellTravel)?surface.ground.matte:0;
+  const skip=hasSeamless?surface.ground.matte:0;
   const visibleHeight=height-skip*STONE_ART_SCALE;
   const edge=assetReady(cliff)?Math.min(Math.floor(w/3),80):0;
   const from=x+(leftEdge?edge:0), to=x+w-(rightEdge?edge:0);
@@ -2389,7 +2389,10 @@ function mysteryBalloon(x,y){
   line(x,y+18,x-3,y+50,'#d5c6a7',1.3);
   sprite('mysteryBalloon',x,y+22,47);
 }
-function tank(x,y,type,face){if(assetReady(img['tank_'+type])){const anchor=type==='H'?282/287:241/243;sprite('tank_'+type,x,y+59*(1-anchor),59,face);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
+// The two tank soles were measured on their opaque pixels, not their canvas edges.
+const tankSole={H:282/287,He:241/243};
+function undergroundTankOffset(){return scene==='under'&&!wellTravel&&p.ground?standingSoleOffset():0;}
+function tank(x,y,type,face){y+=undergroundTankOffset();if(assetReady(img['tank_'+type])){sprite('tank_'+type,x,y+59*(1-tankSole[type]),59,face);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
 function drawInflationBalloon(x,y,type,scale){
   sprite('ball_'+type,x,y,50*scale);
 }
@@ -2485,6 +2488,7 @@ function drawBalloonBundle(x,y,face,gas,count){
 function stall(x,y){
   const fixture=img.merchant_stall;
   const height=230;
+  y+=standingSoleOffset(); // fixture opaque sole: 550/550; portrait stays behind the counter
   // A31/A32 share the same framing. Place the chest behind the transparent counter opening.
   sprite(vendorArt(),x+12,y-5,148);
   if(assetReady(fixture))sprite('merchant_stall',x,y,height);
@@ -2561,33 +2565,40 @@ function drawTorchSupport(x,height){
   g.drawImage(bottom,x,height-capHeight,w,capHeight);
 }
 function drawPracticeSigns(){
-  const directionX=START+240;
-  if(assetReady(img.directionSign)){
-    sprite('directionSign',directionX,floor,76);
-    txt('地下神殿 →',directionX,floor-44,13,'#51321d');
-  }else txt('地下神殿 →',directionX,floor-44,13);
-  sprite('noticeBoard',WELL_BOARD_X,floor,70);
-  txt('飛出古井',WELL_BOARD_X,floor-27,16,'#51321d');
-
+  // A29 notice board: opaque feet end at row 648 of 667.
+  const h=55,base=floor+standingSoleOffset(),bottom=base+h*(1-648/667);
+  sprite('noticeBoard',WELL_BOARD_X,bottom,h);
+  txt('飛出古井',WELL_BOARD_X,bottom-h*.45,16,'#51321d');
 }
+
 function drawWallMarkers(){
-  const sign=img.directionSign;
-  const base=floor+standingSoleOffset();
-  WALLS.forEach(({x,height},index)=>{
-    // The lowest opaque row of the sign is y=550, above its 19 px clear margin.
-    const center=x-120, top=base-(231-19*31/108), left=center-110;
-    // Crop the wide cap and extend only the post so touch controls stay below the numbers.
-    if(assetReady(sign)){
-      g.drawImage(sign,0,113,788,280,left,top,220,81);
-      g.drawImage(sign,0,393,788,69,left,top+81,220,119);
-      g.drawImage(sign,0,462,788,108,left,top+200,220,31);
-    }
-    txt((index+1)+' →',center-73,top+28,22,'#432512');
-    for(const [gas,dx] of [['H',-20],['He',46]]){
-      sprite('ball_'+gas,center+dx-10,top+40,35);
-      txt(String(flight.wallCount(gas,height)),center+dx+18,top+34,31,'#432512');
+  // A29's existing small sign, drawn as one proportional image (no stretched post).
+  // The official art inventory does not currently contain a blank wooden sign.
+  const base=floor+standingSoleOffset(),w=96,h=w*570/788;
+  WALLS.forEach(({x,height})=>{
+    const center=x-56,bottom=base+h*(1-551/570),top=bottom-h;
+    sprite('directionSign',center,bottom,h);
+    for(const [gas,dx] of [['H',-22],['He',22]]){
+      sprite('ball_'+gas,center+dx-11,top+h*.54,20);
+      txt(String(flight.wallCount(gas,height)),center+dx+8,top+h*.48,18,'#432512');
     }
   });
+}
+
+function drawPracticeWall(x,height){
+  const art=img.trainingPillar,top=floor-height;
+  if(!assetReady(art)){stone(x,top,WALL_WIDTH,height,true);return;}
+  // A38 alpha bounds: x4..595, y2..868. Preserve the detailed cap/base,
+  // adding full masonry courses for taller walls instead of stretching stone blocks.
+  const k=WALL_WIDTH/592,cap=210*k,base=181*k;
+  const bottom=floor+standingSoleOffset(),bodyH=bottom-top-cap-base;
+  const courses=Math.max(2,Math.round(bodyH/(238*k)));
+  g.drawImage(art,4,2,592,210,x,top,WALL_WIDTH,cap);
+  for(let i=0;i<courses;i++){
+    const sy=i%2?449:212,sh=i%2?239:237;
+    g.drawImage(art,4,sy,592,sh,x,top+cap+i*bodyH/courses,WALL_WIDTH,bodyH/courses);
+  }
+  g.drawImage(art,4,688,592,181,x,bottom-base,WALL_WIDTH,base);
 }
 function drawAccidentHero(){
   const shot=accidentShot;
@@ -2643,7 +2654,7 @@ drawWellTorches(START);
 sprite('well_landing_hay',START,floor+5,45);
 if(qaDebug){
   txt('古井回程・井底按住浮空',START,425,14);
-  txt('← 探索舊墓室',START-240,408,17);txt('探索地下神殿 →',START+250,408,17);
+  txt('← 探索舊墓室',START-240,408,17);
 }
 drawCeiling(FIRE_START,FIRE_END-FIRE_START,ceiling(FIRE_START));
 drawCeiling(3910,780,ceiling(3910));
@@ -3098,7 +3109,7 @@ for(const a of items){
     bringBalloonDog=true;dogNoseLevel=Math.min(3,1+Math.floor(elapsed/12));dogNoseGlow=1;
     try{
       withNativePose(()=>drawHiddenTreasure(a.x-16,{x:a.x,y:a.y-16,emoji:a.type==='note'?'📜':''}));
-      if(a.type==='H'||a.type==='He')sprite('tank_'+a.type,a.x,a.y+15+Math.sin(frameCount*.05)*4,36);
+      if(a.type==='H'||a.type==='He')sprite('tank_'+a.type,a.x,floor+standingSoleOffset()+36*(1-tankSole[a.type]),36);
     }
     finally{bringBalloonDog=oldDog;dogNoseLevel=oldLevel;dogNoseGlow=oldGlow}
   }
@@ -3107,16 +3118,7 @@ if(cam+W>EXIT_SHAFT.left){
   drawAdventureItemIcon('goalFlag',EXIT_SHAFT.goalX+ADVENTURE_ITEM_ICON.goalFlagOffsetX,
     EXIT_SHAFT.ledgeY+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,ADVENTURE_ITEM_ICON.goalFlagAlpha);
 }
-for(const {x,height} of WALLS){
-  if(assetReady(img.trainingPillar)){
-    const pillar=img.trainingPillar;
-    const cap=12;
-    g.drawImage(pillar,4,1,593,168,x,floor-height,WALL_WIDTH,cap);
-    g.drawImage(pillar,4,169,593,509,x,floor-height+cap,WALL_WIDTH,height-2*cap);
-    g.drawImage(pillar,4,678,593,191,x,floor-cap,WALL_WIDTH,cap+standingSoleOffset());
-  }else stone(x,floor-height,WALL_WIDTH,height,true);
-
-}
+for(const {x,height} of WALLS)drawPracticeWall(x,height);
 for(const {left,right} of FIRE_PITS)drawGroundFire(left,right);
 for(const flame of [FIRE_TORCH,...flames]){
   const wallEdge=flame.x-TORCH_MOUNT_OFFSET+5;
@@ -3717,6 +3719,10 @@ if(advDevMode()&&window.c35LaunchQa){
       unlocked.He=true;
       tankGas.He=TANK_MAX;
       freeRounds+=Math.max(0,18-availableRounds());
+      if(scenario==='practice-walls'){
+        unlocked.H=true;tankGas.H=TANK_MAX;
+        freeRounds+=Math.max(0,24-availableRounds());
+      }
     }
     if(scenario==='fire-route'||scenario==='exit-shaft'){
       unlocked.He=true;
