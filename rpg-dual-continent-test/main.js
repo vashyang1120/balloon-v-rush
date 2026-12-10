@@ -19497,6 +19497,10 @@ function showAssetLoadingOverlay(title, groups) {
 function hideAssetLoadingOverlay() {
   clearInterval(assetLoadingTimer);
   advLoadStopLoop();
+  for (const rec of Object.values(ADV_LOAD_ART)) {
+    if (rec.status === 'loading') rec.priority = AdventureAssetLoader.Priority.BACKGROUND;
+  }
+  AdventureAssetLoader.transport.reprioritize();
   ADV_LOAD.st = null;
   if (assetLoadingEl) { assetLoadingEl.style.display = 'none'; assetLoadingEl.onclick = null; }
 }
@@ -22182,7 +22186,8 @@ function h2PreloadCore() {
   });
   h2CssAsset(c1uHomeWindowFor(c1uCurrentContinent()), '--h2-img-continent', null);   // 暫停選單背景（目前所在大陸的風景；與小V之家窗景同一張）
   [['btnGreen', 'green'], ['btnYellow', 'yellow'], ['btnBlue', 'blue'], ['btnPurple', 'purple'], ['btnRed', 'red']].forEach(([k, c]) => h2CssAsset(H2_UI[k], '--h2-img-btn-' + c, 'h2-btn-' + c + '-ok'));
-  h2SetImgEl(h2$('h2-bg-window'), c1uHomeWindowFor(c1uCurrentContinent()));   // v0.4.0：依目前所在大陸
+  h2SetImgEl(h2$('h2-bg-window'), c1uHomeWindowFor(c1uCurrentContinent()));
+  try { c1uPrepareMinigameBg(); } catch (e) {}   // v0.4.0：依目前所在大陸
   h2SetImgEl(h2$('h2-bg-interior'), H2_UI.interior);
   h2SetImgEl(document.querySelector('#h2-hero-stage .h2-hero-img[data-dir="0"]'), H2_UI.hero[0]);
   document.querySelectorAll('#h2-root img[data-h2-icon]').forEach(el => { const d = h2IconDef(el.dataset.h2Icon); if (d && d.path) h2SetImgEl(el, d.path); else el.remove(); });
@@ -32152,9 +32157,10 @@ function c1uPrepareMinigameBg() {
   const src = c1uWindowUrl();
   const c = c1uBgCache[src] || (c1uBgCache[src] = { url: '', processed: false, promise: null });
   if (c.promise) return c.promise;
-  c.promise = new Promise(res => {
-    const img = new Image();
-    img.onload = () => {
+  c.promise = h2Load(c1uHomeWindowFor(c1uCurrentContinent())).then(record => new Promise(res => {
+    const img = record?.img;
+    if (!img || record.status !== 'ok') { c.promise = null; res({ url: src, processed: false, src }); return; }
+    {
       try {
         const W = img.naturalWidth, H = img.naturalHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const g = cv.getContext('2d'), pad = 24;
@@ -32164,13 +32170,8 @@ function c1uPrepareMinigameBg() {
         g.fillStyle = 'rgba(255,255,255,0.30)'; g.fillRect(0, 0, W, H);  // 淡化
         cv.toBlob(bl => { if (bl) { c.url = URL.createObjectURL(bl); c.processed = true; console.log('[C1U] 小遊戲背景（淡化＋模糊窗景）已準備好：' + src.split('/').pop().split('?')[0]); } res(c1uMinigameBg()); }, 'image/jpeg', 0.9);
       } catch (e) { console.warn('[C1U] 小遊戲背景處理失敗 → 用原圖', e); res(c1uMinigameBg()); }
-    };
-    img.onerror = () => res(c1uMinigameBg());
-    // Preview hosts serve the window art from another origin. Request it with CORS so the
-    // accepted fade + blur canvas can still be exported; same-origin hosts are unaffected.
-    try { if (new URL(src, location.href).origin !== location.origin) img.crossOrigin = 'anonymous'; } catch (e) {}
-    img.src = src;
-  });
+    }
+  }));
   return c.promise;
 }
 function c1uRunId() {
@@ -32351,7 +32352,7 @@ function c1uStarOrangeSeriesStep() {
     f._v401 = true; return f;
   })(globalThis.rpgSetSide);
 
-  try { if (document.readyState === 'complete') c1uPrepareMinigameBg(); else window.addEventListener('load', () => setTimeout(c1uPrepareMinigameBg, 300)); } catch (e) {}
+  // P1: the home prefetch prepares the minigame window when relevant, not during the cold launch.
   if (typeof window !== 'undefined') Object.assign(window, { c1uMinigameBg, c1uPrepareMinigameBg, achAwardTitle, debugStarOrange401: () => ({ star: v395StarActive(), log: c1uStarOrangeLog.slice(), spinning: spinningEnemies.filter(s => s.byStar).map(s => s.skinKey) }) });
   console.log('[v0.4.1] 每趟補次數、淡化小遊戲背景、九個新稱號、星星撞飛橘子怪系列、RPG 立繪不閃舊圖');
 })();

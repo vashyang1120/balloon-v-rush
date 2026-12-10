@@ -35,3 +35,5 @@
 
 Chromium 本機獨立解碼驗證：16/16 尺寸一致、透明 RGBA 原始像素解碼（Pillow）完全一致；Canvas 白底合成各通道差異最多 1/255（Chromium PNG/WebP alpha rounding 所致）；不透明背景 0 差異。Chrome 本機 PNG 單張約 9–17ms、WebP 約 14–29ms，解碼差異遠低於傳輸節省。原始 PNG 保留。
 固定 SHA 三版 CDP 基準測試記錄到 entry-screenshots/p1-cold-load.json；尚未完成。
+## 實測後定位的最後一個頻寬競爭點
+先前在開機 window.load+300ms 直接下載小遊戲窗景 2,585,872 bytes，即使尚未進之家。本次將小遊戲窗景移至既有小V之家預載流程（共用 h2Load 已解碼圖，共用排程與快取），保留同一個原有模糊/淡化處理。讀取遮罩關閉後，其尚待下載的裝飾影格降為背景優先，若再打開原畫面可提升回 INTERFACE；不刪除或縮短動畫。
