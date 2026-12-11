@@ -639,7 +639,8 @@ const FIRE_TORCH={x:3240,y:218,phase:0};
 const TORCH_SUPPORT_WIDTH=63;
 const TORCH_DRAW_HEIGHT=62;
 const TORCH_MOUNT_OFFSET=60;
-const TORCH_MOUNT_OVERLAP=18;
+// Official 288×218 torch: mounting plate occupies the first ~80 source pixels.
+const TORCH_MOUNT_OVERLAP=24;
 const TORCH_FLAME={
   cell:512, columns:3, fps:9, scale:69/512, anchorX:256, anchorY:442, bowlOffset:13,
   // Opaque flame body in each source cell. The separately drawn glow is outside these bounds.
