@@ -6,6 +6,7 @@ const wrapper=document.getElementById('game-wrapper');
 const ui=document.createElement('section');
 ui.id='c35-ui';ui.hidden=true;
 ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack"><i class="chargeStandard" aria-hidden="true"></i><i class="chargeMark"></i></div><div class="chargeLabels"><span data-band="burst">爆裂</span><span data-band="over">偏大</span><span data-band="good">大小剛好</span><span data-band="small">太小</span></div></div><output id="c35-gearStatus" class="c35-visually-hidden"></output><output id="c35-hint" class="c35-visually-hidden" aria-live="polite"></output><aside id="c35-equipment" class="hidden" aria-label="選擇裝備"><header>裝備 <button id="c35-closeEquip" aria-label="關閉裝備">×</button></header><div id="c35-cards" class="adv-gear-grid"></div></aside><button id="c35-interact" class="ctrl-btn switch-btn" type="button" hidden>互動</button>';
+ui.insertAdjacentHTML('beforeend','<div id="c35-climbControls" hidden><button type="button" class="ctrl-btn" data-climb="up" aria-label="向上爬梯">↑</button><button type="button" class="ctrl-btn" data-climb="down" aria-label="向下爬梯">↓</button></div>');
 wrapper.append(ui);
 let active=false;
 let chargePractice=false;
@@ -398,6 +399,8 @@ Object.assign(ASSETS,{
   temple_approved:'chapter3-temple-assets/temple-approved-art.webp'
 });
 const img={};
+img.p2RoundPickup=new Image();
+img.p2RoundPickup.src=resolveAdventureAssetSrc('assets/adventure/items/balloon_round_red.png');
 for(const [key,src] of Object.entries(ASSETS)){
   if(key==='tank_H'||key==='tank_He')continue;
   if(!src.startsWith('data:image')&&!/\.(png|webp|jpe?g)(?:[?#]|$)/i.test(src))continue;
@@ -645,11 +648,87 @@ function shaftFireContact(bounds,left,right,top,bottom){
   const l=Math.max(bounds.left,left),r=Math.min(bounds.right,right),t=Math.max(bounds.top,top),b=Math.min(bounds.bottom,bottom);
   return l<r&&t<b?{x:(l+r)/2,y:(t+b)/2}:null;
 }
+// A57–59 are in production. Fixed engineering coordinates/state hooks are ready for their final layers.
+const SHAFT_LADDER={x:5202,bottom:-730,top:-890,halfWidth:30,speed:2.8};
+// Phase-indexed visual anchors, relative to hero feet, replaced with A57's manifest on delivery.
+const SHAFT_CLIMB_ANCHORS=[{dogX:0,dogY:-39},{dogX:1,dogY:-41},{dogX:0,dogY:-39},{dogX:-1,dogY:-41}];
+const shaftPunchSites=[{id:'P1',x:5340,y:32,side:-1},{id:'P2',x:5070,y:-370,side:1}];
+const SHAFT_PUNCH={warning:30,extend:8,hold:10,retract:12,cooldown:100,reach:132,halfHeight:24};
+let shaftClimb=false,shaftClimbFrame=0,shaftClimbDogFollowing=false,shaftFallOrigin=null,shaftHurtFrames=0,shaftKnockFrames=0,shaftKnockDir=0,shaftExitTravel=0;
+const shaftPunchRuns=new Map();
+function shaftPunchState(age){
+  const {warning,extend,hold,retract,cooldown,reach}=SHAFT_PUNCH;
+  if(age<0)return {state:'idle',distance:0};
+  if(age<warning)return {state:'warning',distance:0};
+  age-=warning;
+  if(age<extend)return {state:'extend',distance:reach*(age+1)/extend};
+  age-=extend;
+  if(age<hold)return {state:'hold',distance:reach};
+  age-=hold;
+  if(age<retract)return {state:'retract',distance:reach*(1-(age+1)/retract)};
+  return {state:age<retract+cooldown?'cooldown':'idle',distance:0};
+}
+function shaftPunchBounds(site,distance){
+  const end=site.x+site.side*distance;
+  return {left:Math.min(site.x,end),right:Math.max(site.x,end),top:site.y-SHAFT_PUNCH.halfHeight,bottom:site.y+SHAFT_PUNCH.halfHeight};
+}
+function shaftPunchContactBounds(site,distance,previous){
+  const front=site.x+site.side*distance,rear=site.x+site.side*Math.max(0,Math.min(distance,previous)-26);
+  return {left:Math.min(front,rear),right:Math.max(front,rear),top:site.y-SHAFT_PUNCH.halfHeight,bottom:site.y+SHAFT_PUNCH.halfHeight};
+}
+function shaftFallHurt(origin,landing){return Number.isFinite(origin)&&landing>origin+12;}
+function shaftLadderNear(x,y){return Math.abs(x-SHAFT_LADDER.x)<=SHAFT_LADDER.halfWidth&&y>=SHAFT_LADDER.top-9&&y<=SHAFT_LADDER.bottom+9;}
+function shaftLadderStep(y,direction){return Math.max(SHAFT_LADDER.top,Math.min(SHAFT_LADDER.bottom,y+direction*SHAFT_LADDER.speed));}
+function shaftNoDamageHurt(message){
+  shaftHurtFrames=30;sound('player_hurt');if(message)notify(message);
+}
+function stopShaftClimb(){
+  if(!shaftClimb)return;
+  shaftClimb=false;shaftClimbDogFollowing=false;
+  dog.x=p.x-p.face*46;dog.y=p.y;shaftFallOrigin=p.y;
+}
+function updateShaftClimb(){
+  const direction=Number(Boolean(keys.ArrowDown||keys.KeyS))-Number(Boolean(keys.ArrowUp||keys.KeyW));
+  if(shaftClimb&&(horizontalInput()||pressed.Space||shaftKnockFrames)){stopShaftClimb();return false;}
+  if(!shaftClimb){
+    if(!direction||!shaftLadderNear(p.x,p.y)||shaftKnockFrames||attached)return false;
+    releaseAction();releaseFlight();shaftClimb=true;shaftClimbFrame=0;shaftClimbDogFollowing=Boolean(bringBalloonDog);
+  }
+  p.x=SHAFT_LADDER.x;p.vx=p.vy=0;p.run=false;p.ground=false;
+  if(direction){p.y=shaftLadderStep(p.y,direction);shaftClimbFrame++;}
+  if((direction<0&&p.y===SHAFT_LADDER.top)||(direction>0&&p.y===SHAFT_LADDER.bottom)){
+    stopShaftClimb();p.x=5210;p.ground=true;shaftFallOrigin=p.y;sound('player_land');
+    if(direction<0)notify('已爬到地面出口，向右前進！');
+  }
+  return true;
+}
+function stepShaftPunches(oldX,oldY){
+  for(const site of shaftPunchSites){
+    let run=shaftPunchRuns.get(site.id),phase=shaftPunchState(run?shaftFireClock-run.started:-1);
+    if(phase.state==='idle'&&Math.abs(p.x-site.x)<155&&Math.abs(p.y-player.h/2-site.y)<55){
+      run={started:shaftFireClock,hit:false};shaftPunchRuns.set(site.id,run);phase=shaftPunchState(0);
+    }
+    if(!run||run.hit||!['extend','hold'].includes(phase.state))continue;
+    const previous=shaftPunchState(shaftFireClock-run.started-1).distance;
+    const contact=shaftFireContact(shaftPunchContactBounds(site,phase.distance,previous),Math.min(oldX,p.x)-player.w/2,Math.max(oldX,p.x)+player.w/2,Math.min(oldY,p.y)-player.h,Math.max(oldY,p.y));
+    if(!contact)continue;
+    run.hit=true;stopShaftClimb();if(inflating)cancelInflation();releaseFlight();releaseAction();
+    shaftKnockFrames=24;shaftKnockDir=site.side;shaftNoDamageHurt('被彈簧拳套擊退！不扣生命');
+  }
+}
 const shaftRewards=[1,4,7,12,9,15].map(n=>{
   const deck=exitPlatforms[n-1],bag=n===9||n===15;
   return {x:deck.x+deck.w/2,y:deck.y-48,type:'coin',value:bag?10:1,coinBag:bag,saveX:'shaft-'+n,
     diceId:bag?'3-5:shaft-bag-'+n:undefined};
 });
+// Extra coins/ordinary round balloons use stable identifiers in the existing temple save.
+const hallExtraCoins=[420,970,2350,3010,4520,6010,7330].map((x,i)=>({x,y:420,type:'coin',saveX:'p2-hall-coin-'+i}));
+const dungeonExtraCoins=[330,810,1540,2080,3820,4785].map((x,i)=>({x,y:420,type:'coin',saveX:'p2-under-coin-'+i}));
+const templeRoundPickups=[
+  ...[540,2280,3030,4480,6120,7380].map((x,i)=>({id:'hall-'+i,scene:'hall',x,y:420,count:1})),
+  ...[230,840,1500,2060,3800,4800].map((x,i)=>({id:'under-'+i,scene:'under',x,y:420,count:1})),
+  ...[6,11].map(n=>{const d=exitPlatforms[n-1];return {id:'shaft-'+n,scene:'under',x:d.x+d.w/2,y:d.y-48,count:4,gas:'He'};})
+];
 const FIRE_START=2840, FIRE_END=3550, FIRE_RETRY=2750;
 const WALLS=[{x:2250,height:135},{x:2445,height:170},{x:2640,height:219}];
 const WALL_WIDTH=92;
@@ -677,7 +756,7 @@ const underground=[
   ...WALLS.map(({x,height})=>({x,y:floor-height,w:WALL_WIDTH})),
   ...exitPlatforms
 ];
-const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24,coinBag:true},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:floor-10,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'},...shaftRewards];
+const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24,coinBag:true},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:floor-10,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'},...shaftRewards,...dungeonExtraCoins];
 // A note is discoverable only after its catalog entry is registered.
 // Both routes use one collection ID so they cannot award duplicate copies.
 const templeNotePlaces=Object.freeze({
@@ -696,18 +775,42 @@ function drawTempleSupply(file,x,y,size){
   const scale=size/Math.max(art.naturalWidth,art.naturalHeight),w=art.naturalWidth*scale,h=art.naturalHeight*scale;
   g.drawImage(art,x-w/2,y-h/2,w,h);
 }
+function collectTempleRoundPickups(){
+  const picked=templeState().roundPickups??={};
+  for(const item of templeRoundPickups){
+    if(item.scene!==scene||picked[item.id]||Math.abs(p.x-item.x)>=32||Math.abs(p.y-30-item.y)>=46)continue;
+    if(item.gas){
+      sizes[item.gas].push(...Array(item.count).fill(1));stock[item.gas]=sizes[item.gas].length;
+    }else{
+      const room=v395Cap('roundBalloon')-(playerInventory.roundBalloon||0);
+      if(room<item.count)continue;
+      playerInventory.roundBalloon=(playerInventory.roundBalloon||0)+item.count;
+    }
+    picked[item.id]=true;sfxPlay('balloonPickup');persistTemple();
+    notify(item.gas?'氦氣球補給 +'+item.count:'圓氣球 +'+item.count);
+  }
+}
+function drawTempleRoundPickups(){
+  for(const item of templeRoundPickups){
+    if(item.scene!==scene||templeState().roundPickups?.[item.id]||item.x<cam-50||item.x>cam+W+50||item.y<camY-50||item.y>camY+H+50)continue;
+    if(item.gas){sprite('ball_He',item.x,item.y+22,47);txt('×'+item.count,item.x,item.y-29,13);}
+    else if(assetReady(img.p2RoundPickup))sprite('p2RoundPickup',item.x,item.y+21,42);
+  }
+}
 function collectHallHeartPatches(){
   const picked=(templeState().heartPatchPickups??={});
   for(const item of hallHeartPatches){
     if(picked[item.id]||!rectsOverlap(p.x-player.w/2,p.y-player.h,player.w,player.h,item.x-21,item.y-21,42,42))continue;
-    picked[item.id]=true;
     if(player.hp<player.maxHp){
-      const before=player.hp;player.hp=Math.min(player.maxHp,player.hp+1);
-      triggerAdventureHealFx(player.hp-before,false);notify('愛心貼布！恢復 '+(player.hp-before)+' HP');
+      const before=player.hp;player.hp=Math.min(player.maxHp,player.hp+.5);
+      triggerAdventureHealFx(player.hp-before,false);notify('繃帶！恢復 '+(player.hp-before)+' HP');
     }else{
-      ensureInventoryItems();playerInventory.items.heartPatch=(playerInventory.items.heartPatch||0)+1;
-      sfxPlay('balloonPickup');notify('愛心貼布已收進背包');
+      ensureInventoryItems();
+      if((playerInventory.items.bandage||0)>=v395Cap('bandage'))continue;
+      playerInventory.items.bandage=(playerInventory.items.bandage||0)+1;
+      sfxPlay('balloonPickup');notify('繃帶已收進背包');
     }
+    picked[item.id]=true;
     persistTemple();
   }
 }
@@ -898,7 +1001,7 @@ function selectGear(id){
   gas=currentGear()[4]||'';
   if(waitingForTank())controls.lessonEvent('cycle',id);
 }
-function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey}
+function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!shaftKnockFrames}
 function nextGear(){
   if(!canSwitch()&&!waitingForTank())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
@@ -1380,7 +1483,7 @@ function collectTempleNote(note){
   }))open();
 }
 function pressAction(){
-  if(gameState!=='playing'||mode!=='play'||scarabLesson==='guide'||actionKey)return;
+  if(gameState!=='playing'||mode!=='play'||scarabLesson==='guide'||actionKey||shaftClimb||shaftExitTravel||shaftKnockFrames)return;
   const [id,,,,type]=currentGear();
   gas=type||'';
   if(id.startsWith('tank'))actionKey='inflate';
@@ -1430,8 +1533,8 @@ function startFlight(){
     return;
   }
   wellFlying=scene==='under'&&nearWell()&&!horizontalInput()&&flight.enough(points,flight.well);
-  if(wellFlying)wellHeatSeen=new Set();
-  else if(scene==='under'&&nearWell()&&!horizontalInput())notify('這束氣球還飛不出古井，可查看井底告示牌');
+  if(scene==='under'&&nearWell())wellHeatSeen=new Set();
+  if(!wellFlying&&scene==='under'&&nearWell()&&!horizontalInput())notify('這束氣球還飛不出古井，可查看井底告示牌');
   airLeft=flight.flightFrames(points);
   shaftFlightOrigin=inFinalShaft()?p.y:null;
   attached=true;
@@ -1463,6 +1566,7 @@ function crossingWall(oldX,nextX,nextY){
   return nextX;
 }
 function moveToSafe(x,y=floor){
+  stopShaftClimb();shaftFallOrigin=scene==='under'&&x>=EXIT_SHAFT.left?y:null;shaftKnockFrames=shaftHurtFrames=0;
   releaseFlight();
   p.x=x;p.y=y;p.vy=0;p.ground=true;
   dog.x=x-45;dog.y=y;
@@ -1633,19 +1737,24 @@ function checkShaftFire(oldY,oldX){
   }
 }
 function heatCheck(oldY,oldX){
-  if(wellFlying){
+  if(attached&&nearWell()){
     for(const {level,side} of WELL_HEAT){
-      if(oldY>level&&p.y<=level&&!wellHeatSeen.has(level)){
+      const wx=START+side*WELL_TORCH_INSET,b= torchFlameBounds({x:wx,y:level-82,phase:side<0?1:4});
+      const bounds=side<0?b:{...b,left:2*wx-b.right,right:2*wx-b.left};
+      const half=flightCount>1?45:22;
+      const contact=wellFlying?(oldY>level&&p.y<=level?wellTorchContact(level,side):null):
+        shaftFireContact(bounds,Math.min(oldX,p.x)-half,Math.max(oldX,p.x)+half,Math.min(oldY,p.y)-153,Math.max(oldY,p.y)-101);
+      if(contact&&!wellHeatSeen.has(level)){
         wellHeatSeen.add(level);
-        if(flight.heatLoss[flightGas]==='accident'){injury(flightGas,wellTorchContact(level,side));return}
+        if(flight.heatLoss[flightGas]==='accident'){injury(flightGas,contact);return}
         popFlightBalloon();
-        if(!flight.enough(capacity('He',flightCount),flight.well)){
+        if(!flightCount){releaseFlight();return;}
+        if(wellFlying&&!flight.enough(capacity('He',flightCount),flight.well)){
           releaseFlight();notify('浮力不足，落回乾草區再準備');return;
         }
       }
     }
-    if(p.y<=75)wellReturn();
-    return;
+    if(wellFlying){if(p.y<=75)wellReturn();return;}
   }
   if(inFinalShaft()){checkShaftFire(oldY,oldX);return;}
   const firstContact=attached&&!fireSeen.has(FIRE_TORCH)&&balloonTorchContact(FIRE_TORCH,oldY,oldX);
@@ -1689,7 +1798,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){shaftFireClock=0;shaftFireHits.clear();surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -1728,6 +1837,7 @@ function dialog(title,text,buttons=[],kind='dialog',after=play,modeControlled=fa
 function play(){mode='play';keys={};pressed={}}
 function notify(message){toast=message;toastEnd=t+200}
 const GAME_KEYS=new Set(['ArrowLeft','ArrowRight','ArrowUp','KeyA','KeyD','Space','KeyE']);
+const CLIMB_KEYS=new Set(['ArrowDown','KeyW','KeyS']);
 addEventListener('keydown',e=>{
   if(!active)return;
   const code=e.code;
@@ -1774,7 +1884,7 @@ addEventListener('keydown',e=>{
     if(!e.repeat)pressAction();
     return;
   }
-  if(!GAME_KEYS.has(code))return;
+  if(!GAME_KEYS.has(code)&&!(inFinalShaft()&&CLIMB_KEYS.has(code)))return;
   e.stopImmediatePropagation();e.preventDefault();
   if(!keys[code]&&!e.repeat)pressed[code]=true;
   keys[code]=true;
@@ -2064,7 +2174,11 @@ function lose(reason){
   dog.y=p.y;
   notify(reason);
 }
+function beginShaftExit(){
+  stopShaftClimb();releaseFlight();releaseAction();keys={};pressed={};shaftExitTravel=1;shaftClimbDogFollowing=Boolean(bringBalloonDog);p.vx=p.vy=0;p.run=false;
+}
 function returnFromFinalShaft(){
+  shaftExitTravel=0;shaftClimbDogFollowing=false;shaftFallOrigin=null;
   // Surface end route is shared: only reaching surface.goal calls win().
   releaseFlight();releaseAction();sfxLoop('c35Torch',false);
   scene='hall';returned=true;trapTime=0;
@@ -2074,6 +2188,7 @@ function returnFromFinalShaft(){
   keys={};pressed={};
   prepareSurfaceArt();
   persistTemple();
+  notify('已回到地面神殿！');
 }
 function win(){
   if(done)return;
@@ -2127,7 +2242,13 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
-  if(inFinalShaft())shaftFireClock++;
+  if(shaftExitTravel){
+    shaftExitTravel++;shaftClimbFrame++;p.y=Math.max(EXIT_SHAFT.ledgeY-110,p.y-3.5);camY=shaftCameraY();
+    if(shaftExitTravel>=46)returnFromFinalShaft();
+    return;
+  }
+  if(inFinalShaft()){shaftFireClock++;if(shaftHurtFrames>0)shaftHurtFrames--;}
+  else{shaftFallOrigin=null;shaftKnockFrames=shaftHurtFrames=0;stopShaftClimb();}
   if(scarabLesson==='guide'){
     if(!pressed.ArrowLeft&&!pressed.KeyA&&!pressed.ArrowRight&&!pressed.KeyD){pressed={};return;}
     pressed={};
@@ -2179,6 +2300,7 @@ function update(){
   }
   if(inflating){
     if(scene==='hall'&&updateSurfaceSwarms())return;
+    if(inFinalShaft()){stepShaftPunches(p.x,p.y);if(!inflating){pressed={};return;}}
     updateInflate();pressed={};return;
   }
   if(swordVisual>0)swordVisual--;
@@ -2234,20 +2356,26 @@ function update(){
       return;
     }
   }
-  if(pressed.inflate&&keys.inflate){beginInflate();if(inflating){pressed={};return}}
-  if(pressed.float&&!attached)startFlight();
+  if(inFinalShaft()&&(shaftClimb||shaftLadderNear(p.x,p.y))&&updateShaftClimb()){
+    cam+=(templeCameraX()-cam)*.12;camY+=(shaftCameraY()-camY)*.16;pressed={};frameCount++;return;
+  }
+  if(inFinalShaft()&&p.ground)shaftFallOrigin=p.y;
+  if(pressed.inflate&&keys.inflate&&!shaftKnockFrames){beginInflate();if(inflating){pressed={};return}}
+  if(pressed.float&&!attached&&!shaftKnockFrames)startFlight();
   const checking=parasiteInspectFrames>0&&!!dungeonEncounter.parasite;
   if(checking&&--parasiteInspectFrames===0&&showScarabInfectionDetails())return;
   const blocking=umbrellaBlocking(), staggered=parasitePainFrames>0||checking;
-  p.vx=blocking||staggered?0:horizontalInput()*3.8;
+  const knocked=inFinalShaft()&&shaftKnockFrames>0;
+  p.vx=knocked?shaftKnockDir*(shaftKnockFrames>8?8.4:5.5):blocking||staggered?0:horizontalInput()*3.8;
+  if(knocked)shaftKnockFrames--;
   if(currentGear()[0]==='umbrella'&&p.ground&&p.vx)c2Umb.runStep++;
   else c2Umb.runStep=0;
   if(wellFlying&&p.vx&&p.y>=380)wellFlying=false;
   p.run=!!p.vx;
-  if(p.vx)p.face=Math.sign(p.vx);
+  if(p.vx&&!knocked)p.face=Math.sign(p.vx);
   const oldY=p.y, oldX=p.x;
   const escapeLeap=scene==='hall'&&scarabLesson==='chase'&&encounters.escapeJump(p,HALL_EXIT,p.vx<0);
-  if(!blocking&&!staggered&&(pressed.Space||pressed.ArrowUp||escapeLeap)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
+  if(!knocked&&!blocking&&!staggered&&(pressed.Space||pressed.ArrowUp||escapeLeap)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
   wear=attached&&keys.float&&airLeft>0;
   if(attached&&!wear)releaseFlight();
   if(wear){
@@ -2296,14 +2424,19 @@ function update(){
   for(const platform of p.ground?[]:platforms){
     const landingY=Math.max(oldDeckY.get(platform)??platform.y,platform.y);
     if(p.x>platform.x-9&&p.x<platform.x+platform.w+9&&oldY<=landingY+.5&&p.y>=platform.y&&p.vy>=0){
-      if(platform.y===WELL_HAY_TOP&&p.vy>.55)playHayLanding();
+      if(inFinalShaft()&&shaftFallHurt(shaftFallOrigin,platform.y)){
+        if(platform.y===floor)playHayLanding();
+        shaftNoDamageHurt(platform.y===floor?'乾草接住了小V！':'掉到下層平台，不扣生命');
+      }else if(platform.y===WELL_HAY_TOP&&p.vy>.55)playHayLanding();
       else if(p.vy>5)sound('player_land');
       p.y=platform.y;
       p.vy=0;
       p.ground=true;
+      if(inFinalShaft())shaftFallOrigin=p.y;
       break;
     }
   }
+  if(inFinalShaft())stepShaftPunches(oldX,oldY);
   if(scene==='hall'){
     const atWell=p.x>=HALL_TRAP-10&&p.x<=HALL_EXIT;
     if(scarabLesson==='chase'&&atWell&&p.y>floor+1&&p.vy>0){
@@ -2338,6 +2471,8 @@ function update(){
       return;
     }
     collectHallHydrogen();
+    collectTempleRoundPickups();
+    for(const a of hallExtraCoins)if(!seen.has(a)&&Math.abs(a.x-p.x)<32&&Math.abs(a.y-p.y+30)<56){seen.add(a);collectedCoins.set(a,1);score++;persistTemple();sound('coin');}
     collectHallHeartPatches();
     const treasures=bringBalloonDog?hallTreasures:hallNotes;
     const treasure=treasures.filter(availableTempleTreasure)
@@ -2366,6 +2501,7 @@ function update(){
       }
       heatCheck(oldY,oldX);
       if(mode!=='play'||scene!=='under')return;
+      collectTempleRoundPickups();
       if(tutorialTank&&!tutorialShown){
         tutorialShown=true;
         teachInflation();
@@ -2380,9 +2516,14 @@ function update(){
         if(a.coinBag){
           const remaining=coinValue(a);
           if(remaining){
-            offerDiceReward({id:a.diceId||'3-5:west-coin-bag',coin:a,coins:remaining,isClaimed:()=>seen.has(a),claimStageReward:amount=>{
+            offerDiceReward({id:a.diceId||'3-5:west-coin-bag',coin:a,coins:remaining,isClaimed:()=>seen.has(a),
+              pendingStageRoll:()=>templeState().pendingShaftDice?.[a.diceId||'3-5:west-coin-bag'],
+              saveStageRoll:rolls=>{(templeState().pendingShaftDice??={})[a.diceId||'3-5:west-coin-bag']=rolls;persistTemple();},
+              claimStageReward:amount=>{
               if(seen.has(a))return false;
-              seen.add(a);collectedCoins.set(a,amount);score+=amount;persistTemple();
+              seen.add(a);collectedCoins.set(a,amount);score+=amount;
+              if(templeState().pendingShaftDice)delete templeState().pendingShaftDice[a.diceId||'3-5:west-coin-bag'];
+              persistTemple();
               notify('金幣包！金幣 +'+amount);return true;
             }});
             if(rpgActive){keys={};pressed={};return;}
@@ -2415,13 +2556,11 @@ function update(){
         }],['繼續探索',play]]);
       }
       else if(p.x>=EXIT_SHAFT.goalX&&p.ground&&p.y===EXIT_SHAFT.ledgeY){
-        returnFromFinalShaft();return;
+        beginShaftExit();return;
       }
     }
   }
-  dog.x+=(p.x-p.face*46-dog.x)*.12;
-  dog.y+=(p.y-dog.y)*.17;
-  dog.face=p.face;
+  if(!shaftClimb&&!shaftExitTravel){dog.x+=(p.x-p.face*46-dog.x)*.12;dog.y+=(p.y-dog.y)*.17;dog.face=p.face;}
   cam+=(templeCameraX()-cam)*.12;
   camY+=(shaftCameraY()-camY)*.16;
   if(flash>0)flash--;
@@ -2951,12 +3090,63 @@ function drawAccidentEffects(){
 }
 // Reuse the approved flame atlas horizontally; dedicated jet/nozzle artwork is pending.
 // The exact same rectangle drives visible flames, warning telegraph and contact.
+// Temporary engineering visualization only; A57/A58/A59 will replace these layers.
+function drawShaftLadder(){
+  function ladder(x,top,bottom){
+    g.save();g.lineCap='round';
+    for(const side of [-1,1]){line(x+side*19,top,x+side*19,bottom,'#342d2d',9);line(x+side*19,top,x+side*19,bottom,'#bc984c',5);}
+    for(let y=top+8;y<bottom;y+=18){line(x-19,y,x+19,y,'#4b3931',8);line(x-19,y-2,x+19,y-2,'#e0bd73',4);}
+    g.restore();
+  }
+  ladder(SHAFT_LADDER.x,SHAFT_LADDER.top-12,SHAFT_LADDER.bottom);
+  ladder(EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-126,EXIT_SHAFT.ledgeY);
+  txt('↑ 往地面',EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-143,14,'#fff3c9');
+}
+function drawShaftClimber(){
+  // Awaiting A57 back-facing animation and carried-dog layer; the synchronized
+  // rear-view prototype uses four explicit local anchors, not ground following.
+  const frame=Math.floor(shaftClimbFrame/5)%SHAFT_CLIMB_ANCHORS.length,anchor=SHAFT_CLIMB_ANCHORS[frame];
+  const x=p.x,y=p.y,step=frame%2?4:-4;
+  g.save();g.lineCap='round';
+  line(x-12,y-38,x-20,y-53-step,'#fff9ef',9);line(x+12,y-38,x+20,y-53+step,'#fff9ef',9);
+  line(x-7,y-22,x-12,y-3+step,'#c4a3e1',10);line(x+7,y-22,x+12,y-3-step,'#c4a3e1',10);
+  ellipse(x-12,y-3+step,7,4,'#63492f');ellipse(x+12,y-3-step,7,4,'#63492f');
+  rect(x-13,y-44,26,24,'#c5a0df');line(x-10,y-39,x+10,y-39,'#eadbfc',2);
+  ellipse(x,y-57,13,13,'#3b2b28');
+  if(shaftClimbDogFollowing&&assetReady(img.dog_idle))sprite('dog_idle',x+anchor.dogX,y+anchor.dogY+12,26);
+  g.restore();
+}
+function drawShaftPunches(){
+  for(const site of shaftPunchSites){
+    if(site.y<camY-80||site.y>camY+H+80)continue;
+    const run=shaftPunchRuns.get(site.id),phase=shaftPunchState(run?shaftFireClock-run.started:-1);
+    const end=site.x+site.side*phase.distance;
+    const mountX=site.side===1?site.x-20:site.x;
+    rect(mountX,site.y-30,20,60,'#675141');rect(mountX+3,site.y-24,14,48,'#2b2326');
+    if(phase.state==='warning'){
+      const b=shaftPunchBounds(site,SHAFT_PUNCH.reach);
+      rect(b.left,b.top,b.right-b.left,b.bottom-b.top,'#d9a15430');
+      g.save();g.setLineDash([5,4]);g.strokeStyle='#ffd08d';g.strokeRect(b.left,b.top,b.right-b.left,b.bottom-b.top);g.restore();
+      txt('拳套預警',(b.left+b.right)/2,b.top-6,12,'#ffe3a5');
+    }
+    if(phase.distance>0){
+      g.save();g.strokeStyle='#a9a7a0';g.lineWidth=4;g.beginPath();g.moveTo(site.x,site.y);
+      for(let i=1;i<=12;i++)g.lineTo(site.x+(end-site.x)*i/12,site.y+(i%2?10:-10));
+      g.lineTo(end,site.y);g.stroke();g.restore();
+      ellipse(end-site.side*12,site.y,13,24,'#9f4052');ellipse(end-site.side*16,site.y-12,6,7,'#da8490');
+    }
+  }
+}
 function drawShaftFire(){
   for(const site of shaftFireSites){
     if(site.y<camY-80||site.y>camY+H+80)continue;
     const bounds=shaftFireBounds(site),{state,phase}=shaftFireState(site);
     const w=bounds.right-bounds.left,h=bounds.bottom-bounds.top;
     g.save();
+    // A58 placeholder housing fitted to the existing wall support; final nozzle art pending.
+    const hx=site.side===1?site.x-17:site.x;
+    rect(hx,site.y-27,17,54,'#665143');rect(hx+3,site.y-18,11,36,'#33282a');
+    ellipse(hx+8.5,site.y-21,3,3,state==='burning'?'#ff683d':state==='warning'?'#ffc153':'#759189');
     if(state==='warning'){
       rect(bounds.left,bounds.top,w,h,'#ffbd3040');
       g.strokeStyle='#ffcb65';g.lineWidth=2;g.setLineDash([6,4]);g.strokeRect(bounds.left,bounds.top,w,h);g.setLineDash([]);
@@ -3004,6 +3194,10 @@ function drawExitShaft(){
   rect(left,top,right-left,floor-top,light);
   drawTorchSupport(left,floor-top,top);
   drawTorchSupport(right-TORCH_SUPPORT_WIDTH,floor-top,top);
+  // Open, bright upper aperture and stone landing make the surface transition legible.
+  const sky=g.createLinearGradient(0,top,0,EXIT_SHAFT.ledgeY-50);
+  sky.addColorStop(0,'#99d7f5');sky.addColorStop(.55,'#f9e7a8');sky.addColorStop(1,'#ffe1a000');
+  rect(left+TORCH_SUPPORT_WIDTH,top,right-left-2*TORCH_SUPPORT_WIDTH,EXIT_SHAFT.ledgeY-50-top,sky);
   const ray=g.createLinearGradient(0,top,0,floor);
   ray.addColorStop(0,'#fff2b58c');ray.addColorStop(1,'#ffee9500');
   g.fillStyle=ray;
@@ -3487,8 +3681,10 @@ if(scene==='hall'){
   }
   for(const item of hallHeartPatches){
     if(!templeState().heartPatchPickups?.[item.id]&&item.x>=cam-40&&item.x<=cam+W+40)
-      drawTempleSupply('item_heart_patch.png',item.x,item.y,42);
+      drawTempleSupply('item_bandage.png',item.x,item.y,42);
   }
+  for(const a of hallExtraCoins)if(!seen.has(a)&&a.x>=cam-40&&a.x<=cam+W+40)drawCoin(a.x,a.y);
+  drawTempleRoundPickups();
   const flag=ADVENTURE_ITEM_ICON;
   drawAdventureItemIcon('goalFlag',surface.goal+65+flag.goalFlagOffsetX,floor+flag.goalFlagOffsetY,flag.goalFlagScale,flag.goalFlagAlpha);
   if(qaDebug)txt('古老神殿',360,440,18,'#815a32');
@@ -3512,6 +3708,11 @@ else{
     }
   }
   drawUndergroundProps();stall(SHOP,floor);
+  if(cam+W>=EXIT_SHAFT.left){
+    for(const x of [5098,5205,5312])sprite('well_landing_hay',x,floor+5,38);
+    drawShaftLadder();drawShaftPunches();
+  }
+  drawTempleRoundPickups();
 for(const a of items){
   if(seen.has(a)||a.found||(a.onDiscover&&!availableTempleTreasure(a)))continue;
   if(a.noteId){
@@ -3570,10 +3771,14 @@ let parasiteRunDrawn=false;
 g.save();g.filter=parasiteHeroFilter();
 if(accidentShot){
   drawAccidentHero();
+}else if(shaftClimb||shaftExitTravel){
+  drawShaftClimber();
 }else if(inflating){
   if(!drawHeroPose('inflatePose',p.x,p.y,p.face))withNativePose(()=>drawPlayer(0));
 }else if(attached){
   drawFloatPose(p.x,p.y,p.face);
+}else if(inFinalShaft()&&shaftHurtFrames>0){
+  if(!drawHeroPose('hero_hurt',p.x,p.y,p.face))withNativePose(()=>drawPlayer(0));
 }else if(drawParasitePose()){
   // A51 art aligns with the same standing sole as the normal poses.
 }else if(flash>26){
@@ -3591,7 +3796,7 @@ if(!parasiteRunDrawn)drawParasiteOverlay();
 drawParasitePulse();
 drawShrineRescue();
 drawScarabGuide();
-if(scene!=='hall')drawTempleDog(p,p.ground);
+if(scene!=='hall'&&!shaftClimb&&!shaftExitTravel)drawTempleDog(p,p.ground);
 g.filter='none';
 drawAccidentEffects();
 if(!accidentShot&&!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,currentGear()[4],p.face);
@@ -3604,6 +3809,11 @@ if(finishedBalloon){
 }
 if(scene==='hall')surface.drawGateForeground(g,img,surfaceState,cam,W);
 if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}if(scene==='hall')hallArt.foreground(g,img,surface.end,cam,W);g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
+if(shaftExitTravel){
+  const alpha=Math.min(1,shaftExitTravel/45);
+  rect(0,0,W,H,'rgba(255,243,199,'+(alpha*.82)+')');
+  txt('往上爬，重返地面神殿',W/2,H*.28,26,'#634b32');
+}
 const [id,label,,action,k]=currentGear();
 const status=$('gearStatus');
 const gearText=id.startsWith('tank')?label+' · '+Math.round(tankGas[k]/TANK_MAX*100)+'% · 約 '+Math.floor(tankGas[k]/FULL_CHARGE)+' 顆':
@@ -3616,9 +3826,11 @@ document.getElementById('btn-attack').textContent=action;
 const context=mode==='play'&&!wellTravel&&contextualInteract();
 const guardContext=context&&nearWeakGuard();
 const touch=isTouchPlayDevice()||lastInputTouch;
-$('interact').hidden=!context||!touch;
+const ladderContext=mode==='play'&&!shaftExitTravel&&inFinalShaft()&&(shaftClimb||shaftLadderNear(p.x,p.y));
+$('climbControls').hidden=!touch||!ladderContext;
+$('interact').hidden=!context||!touch||ladderContext;
 const message=scarabLesson==='guide'?(touch?'按方向鍵逃跑':'按 ← / → 或 A / D 逃跑'):
-  t<toastEnd?toast:attached?
+  t<toastEnd?toast:ladderContext?(touch?'按住 ↑／↓ 爬梯，方向鍵離開':'↑／↓（W／S）爬梯，左右離開'):attached?
   (touch?'按住「浮」，同時按左／右移動':'按住 Z 浮空，同時按左／右移動'):
   guardContext?guardInteractHint(touch):context&&!touch?'互動（E）':'';
 const hint=$('hint');
@@ -3716,7 +3928,7 @@ function begin(fresh=false,resetBattle=false){
   chargePractice=false;swordVisual=0;hammerVisual=0;
   elapsedSec=0;
   freeRounds=Number(saved.freeRounds)||0;
-  for(const item of items){
+  for(const item of [...items,...hallExtraCoins]){
     if(item.type!=='coin'||!Object.hasOwn(saved.pendingStageCoins||{},item.saveX??item.x))continue;
     seen.add(item);
     collectedCoins.set(item,saved.pendingStageCoins[item.saveX??item.x]);
@@ -3832,6 +4044,11 @@ for(const type of ['touchstart','mousedown','click']){
 }
 $('interact').addEventListener('pointerup',event=>{if(event.pointerType==='touch'){event.preventDefault();if(active&&gameState==='playing'&&mode==='play')pressed.KeyE=true}});
 $('interact').onclick=()=>{if(active&&gameState==='playing'&&mode==='play')pressed.KeyE=true};
+for(const button of $('climbControls').querySelectorAll('button')){
+  const code=button.dataset.climb==='up'?'ArrowUp':'ArrowDown';
+  button.addEventListener('pointerdown',event=>{if(!active||mode!=='play')return;event.preventDefault();button.setPointerCapture(event.pointerId);keys[code]=true;});
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,event=>{event.preventDefault();keys[code]=false;});
+}
 
 native('update',base=>function(dt,dtMs){
   if(!active)return base.apply(this,arguments);
@@ -4055,6 +4272,12 @@ if(advDevMode()&&window.c35LaunchQa){
       playerInventory.craftedItems.basicHammer=Math.max(1,playerInventory.craftedItems.basicHammer||0);
       initEquippedHammer();gear='hammer';return;
     }
+    if(scenario==='m04-p2-bandage'||scenario==='m04-p2-bandage-full'){
+      scarabLesson=null;templeState().scarabEscapeComplete=true;
+      moveToSafe(6028);cam=Math.max(0,Math.min(HALL_END-W,p.x-380));
+      player.hp=scenario.endsWith('-full')?player.maxHp:Math.max(.5,player.maxHp-1);
+      return;
+    }
     if(scenario.startsWith('p1-')){
       const save=templeState(),[west,east]=dungeonEncounter.swarms;
       const at=(x,y=floor)=>{moveToSafe(x,y);cam=Math.max(0,Math.min(HALL_END-W,x-380));};
@@ -4183,16 +4406,19 @@ if(advDevMode()&&window.c35LaunchQa){
       'inflate-art':START+185,'float-hydrogen':SHOP+50,'float-helium':SHOP+50,'float-foil':SHOP+50,
       'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290,
       'dungeon-start':START,'vendor-notes':gasNotePlaces.under.x-185,'fire-route':FIRE_RETRY,
-      'exit-shaft':EXIT_SHAFT.left+32,'m04-exit-top':EXIT_SHAFT.goalX-30};
+      'exit-shaft':EXIT_SHAFT.left+32,'m04-exit-top':EXIT_SHAFT.goalX-30,'m04-p2-well-low':START};
     moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:scenario==='dungeon-start'?WELL_HAY_TOP:scenario==='m04-exit-top'?EXIT_SHAFT.ledgeY:floor);
     const shaftQa={
       'm04-shaft-jump':{x:5277,y:floor},'m04-shaft-fire-a':{deck:3,fire:0},
       'm04-shaft-fire-b':{deck:8,fire:1},'m04-shaft-fire-c':{deck:13,fire:2},
       'm04-shaft-bag-9':{deck:9,bag:true},'m04-shaft-bag-15':{deck:15,bag:true},
+      'm04-p2-punch-right':{deck:5},'m04-p2-punch-left':{deck:10},'m04-p2-fall':{deck:7},
+      'm04-p2-ladder':{x:5202,y:-810},'m04-p2-ladder-no-dog':{x:5202,y:-810},'m04-p2-supply':{deck:6},
     }[scenario];
     if(shaftQa){
       const deck=shaftQa.deck&&exitPlatforms[shaftQa.deck-1];
       moveToSafe(shaftQa.x??(deck.x+deck.w/2-(shaftQa.bag?50:0)),shaftQa.y??deck.y);
+      if(scenario==='m04-p2-ladder-no-dog')bringBalloonDog=false;
       if(shaftQa.fire!==undefined)shaftFireClock=(SHAFT_FIRE.cycle-shaftFireSites[shaftQa.fire].offset)%SHAFT_FIRE.cycle;
       if(shaftQa.bag){playerInventory.unlockedRecipes.balloonDice=true;playerInventory.craftedItems.balloonDice=Math.max(1,v395Count('balloonDice'));}
     }
@@ -4225,6 +4451,9 @@ if(advDevMode()&&window.c35LaunchQa){
       gear=scenario==='m04-shaft-jump'?'sword':'ballHe';
       if(scenario==='m04-shaft-jump'){sizes.H=[];sizes.U=[];stock.H=stock.U=0;tankGas.He=0;}
       checkpoint=shaftQa?{x:5277,y:floor}:{x:p.x,y:p.y};
+    }
+    if(scenario==='m04-p2-well-low'){
+      moveToSafe(START,WELL_HAY_TOP);unlocked.H=true;sizes.H=[1,1,1];stock.H=3;gear='ballH';templeState().vendorMet=true;
     }
     if(scenario==='inflate-art'){
       unlocked.H=true;
