@@ -13,19 +13,19 @@ test('crusher impact occurs on the floor crossing only',()=>{
     step({crusher:previous},{crusher:{bottom}},470,()=>count++);
   assert.equal(count,1);
 });
-test('heart patch heals up to max, otherwise stores once and persists',()=>{
+test('guard bandage heals half a heart, otherwise stores once and persists',()=>{
   const code=temple.slice(temple.indexOf('const hallHeartPatches='),temple.indexOf('for(const item of [hallCylinder'));
-  const saved={}, inventory={items:{}}, player={hp:2.5,maxHp:3,w:40,h:64};
+  const saved={}, inventory={items:{}}, player={hp:2,maxHp:3,w:40,h:64};
   let saves=0,heals=0;
   const env={player,playerInventory:inventory,p:{x:6070,y:470},templeState:()=>saved,
     rectsOverlap:(x,y,w,h,a,b,c,d)=>x<a+c&&x+w>a&&y<b+d&&y+h>b,
-    triggerAdventureHealFx:n=>heals+=n,notify:()=>{},ensureInventoryItems:()=>{},sfxPlay:()=>{},persistTemple:()=>saves++};
+    triggerAdventureHealFx:n=>heals+=n,notify:()=>{},ensureInventoryItems:()=>{},v395Cap:()=>5,sfxPlay:()=>{},persistTemple:()=>saves++};
   vm.createContext(env);
   vm.runInContext(code+'\nglobalThis.collect=collectHallHeartPatches;',env);
   env.collect(); env.collect();
-  assert.equal(player.hp,3); assert.equal(heals,.5);assert.equal(saves,1);
-  env.p.x=6620;env.collect();env.collect();
-  assert.equal(inventory.items.heartPatch,1);assert.equal(saves,2);
+  assert.equal(player.hp,2.5); assert.equal(heals,.5);assert.equal(saves,1);
+  player.hp=3;env.p.x=6620;env.collect();env.collect();
+  assert.equal(inventory.items.bandage,1);assert.equal(saves,2);
   assert.deepEqual({...saved.heartPatchPickups},{sword:true,hammer:true});
 });
 test('temple bag shares existing dice payout and uses stage ledger, not prior-stage snapshot',()=>{
