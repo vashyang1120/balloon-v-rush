@@ -57,10 +57,10 @@ const shaftSource=source.slice(source.indexOf('const WELL_DEPTH=980;'),source.in
 const platformSource=source.slice(source.indexOf('const exitPlatforms='),source.indexOf('const FIRE_START='));
 const setup=()=>{const env={floor:470,W:960,HALL_END:8085,surface:{goal:7935},
   scene:'under',p:{x:5032,y:470}};vm.createContext(env);
-  vm.runInContext(shaftSource+platformSource+'\nglobalThis.shaft=EXIT_SHAFT;globalThis.decks=exitPlatforms;globalThis.cy=shaftCameraY;globalThis.cx=templeCameraX;',env);return env;};
-test('shaft matches the actual well depth and is traversable by ordinary jumps',()=>{
+  vm.runInContext(shaftSource+platformSource+'\nglobalThis.shaft=EXIT_SHAFT;globalThis.decks=exitPlatforms;globalThis.cy=shaftCameraY;globalThis.cx=templeCameraX;globalThis.well=WELL_DEPTH;globalThis.rewards=shaftRewards;globalThis.sites=shaftFireSites;globalThis.phase=shaftFireState;globalThis.bounds=shaftFireBounds;globalThis.contact=shaftFireContact;',env);return env;};
+test('shaft follows approved 1360px layout while the well stays 980px',()=>{
   const e=setup(),d=e.decks;
-  assert.equal(470-e.shaft.ledgeY,980);assert.equal(d.length,18);
+  assert.equal(e.well,980);assert.equal(470-e.shaft.ledgeY,1360);assert.equal(d.length,17);assert.equal(e.shaft.ledgeY,-890);assert.equal(e.shaft.returnX,7725);
   assert.equal(d.at(-1).y,e.shaft.ledgeY);
   // Use the existing jump speed, gravity and horizontal speed to verify
   // that each successive deck can be reached without any balloon.
@@ -70,7 +70,8 @@ test('shaft matches the actual well depth and is traversable by ordinary jumps',
     let y=0,vy=-11.4,t=0;
     for(;t<60;t++){vy+=.55;y+=vy;if(vy>=0&&y>=next.y-prev.y)break;}
     assert.ok(t<60&&(t+1)*3.8>=gap+18);
-    assert.ok(prev.y-next.y>0&&prev.y-next.y<=56);
+    assert.ok(prev.y-next.y>=76&&prev.y-next.y<=84);
+    if(prev.y!==470)assert.equal(gap,12);
     prev=next;
   }
   assert.ok(e.shaft.goalX>=prev.x&&e.shaft.goalX<prev.x+prev.w);
@@ -84,4 +85,89 @@ test('shaft camera covers base and top; return point precedes the shared surface
   assert.equal(e.cy(),0);
   assert.ok(source.includes('returnFromFinalShaft();return;'));
   assert.ok(source.includes('if(p.ground&&p.x>=surface.goal)win();'));
+});
+
+test('shaft fire sites alternate warning, burning and cooldown with an opposite safe lane',()=>{
+  const e=setup();
+  for(const site of e.sites){
+    const origin=(240-site.offset)%240;
+    assert.equal(e.phase(site,origin).state,'warning');
+    assert.equal(e.phase(site,origin+47).state,'warning');
+    assert.equal(e.phase(site,origin+48).state,'burning');
+    assert.equal(e.phase(site,origin+107).state,'burning');
+    assert.equal(e.phase(site,origin+108).state,'cooldown');
+    assert.equal(e.phase(site,origin+239).state,'cooldown');
+    assert.equal(e.phase(site,origin+240).state,'warning');
+    const b=e.bounds(site);assert.equal(b.right-b.left,89);assert.equal(b.bottom-b.top,48);
+    const safe=site.side===1?5277:5130;
+    assert.equal(e.contact(b,safe-45,safe+45,b.top,b.bottom),null);
+    assert.ok(e.contact(b,b.left+1,b.right-1,b.top+1,b.bottom-1));
+    assert.ok(site.side===1?5347-b.right>=110:b.left-5063>=110);
+  }
+  for(let clock=0;clock<240;clock++)assert.ok(e.sites.filter(site=>e.phase(site,clock).state==='burning').length<=1);
+});
+test('shaft stage reward identities are distinct and use existing coin/dice collection',()=>{
+  const e=setup(),r=e.rewards;
+  assert.equal(r.length,6);assert.equal(new Set(r.map(a=>a.saveX)).size,6);
+  assert.deepEqual(Array.from(r.filter(a=>!a.coinBag),a=>a.saveX),['shaft-1','shaft-4','shaft-7','shaft-12']);
+  assert.deepEqual(Array.from(r.filter(a=>a.coinBag),a=>[a.saveX,a.value,a.diceId]),[
+    ['shaft-9',10,'3-5:shaft-bag-9'],['shaft-15',10,'3-5:shaft-bag-15']]);
+  for(const a of r){
+    const deck=e.decks[Number(a.saveX.split('-')[1])-1];
+    assert.equal(a.y,deck.y-48);assert.ok(a.x>deck.x&&a.x<deck.x+deck.w);
+  }
+  assert.ok(source.includes("id:a.diceId||'3-5:west-coin-bag'"));
+  assert.ok(source.includes('item.saveX??item.x'));
+});
+test('shaft adjacent decks can be landed on by local jumps and unchanged helium float',()=>{
+  const e=setup(),flight=require('../chapter3-temple-flight.js');
+  // Test each pair independently using the current runtime movement and one-way
+  // landing inequalities, not an automated whole-stage playthrough.
+  for(let i=1;i<e.decks.length;i++){
+    const from=e.decks[i-1],to=e.decks[i],dir=Math.sign(to.x-from.x);
+    const start=dir>0?from.x+from.w-16:from.x+16;
+    const target=dir>0?to.x+20:to.x+to.w-20;
+    let x=start,y=from.y,vy=-11.4,land=false;
+    for(let frame=0;frame<60;frame++){
+      const oldY=y;vy=Math.min(12,vy+.55);y+=vy;
+      x+=dir*Math.min(3.8,Math.abs(target-x));
+      if(x>to.x-9&&x<to.x+to.w+9&&oldY<=to.y+.5&&y>=to.y&&vy>=0){land=true;break;}
+    }
+    assert.ok(land,'jump between decks '+i+' and '+(i+1));
+    const points=flight.lift('He',[1,1,1,1],4);
+    const limit=from.y-flight.normalHeight(points);
+    assert.ok(limit<to.y-25);
+    x=start;y=from.y;vy=0;land=false;
+    let holding=true;
+    for(let frame=0;frame<200;frame++){
+      const oldY=y;
+      if(holding&&y<=to.y-28&&Math.abs(x-target)<.1)holding=false;
+      vy=holding?Math.max(-2.9,vy-.78):Math.min(12,vy+.55);
+      y=holding?Math.max(limit,y+vy):y+vy;
+      x+=dir*Math.min(3.8,Math.abs(target-x));
+      if(x>to.x-9&&x<to.x+to.w+9&&oldY<=to.y+.5&&y>=to.y&&vy>=0){land=true;break;}
+    }
+    assert.ok(land,'float between decks '+i+' and '+(i+1));
+  }
+});
+test('shaft fire contacts use per-burst body and balloon gates and existing gas rules',()=>{
+  const e=setup(),events=[];
+  const code=source.slice(source.indexOf('function checkShaftFire('),source.indexOf('function heatCheck('));
+  Object.assign(e,{player:{w:40,h:64},attached:false,flightCount:4,flightGas:'He',
+    flight:require('../chapter3-temple-flight.js'),encounterHurt:()=>{events.push('body');return false;},
+    notify:()=>{},popFlightBalloon:()=>events.push('pop'),releaseFlight:()=>{},injury:gas=>events.push(gas)});
+  vm.runInContext(code+'\nglobalThis.check=checkShaftFire;globalThis.setClock=t=>{shaftFireClock=t;};',e);
+  e.p.x=5100;e.p.y=230;
+  e.setClock(0);e.check(230,5100);assert.equal(events.length,0);
+  e.setClock(48);e.check(230,5100);e.check(230,5100);assert.deepEqual(events,['body']);
+  e.p.x=5277;e.check(230,5277);assert.deepEqual(events,['body']);
+  e.p.x=5100;e.p.y=320;e.attached=true;
+  e.check(320,5100);e.check(320,5100);assert.deepEqual(events,['body','pop']);
+  e.setClock(108);e.check(320,5100);assert.deepEqual(events,['body','pop']);
+  e.setClock(288);e.flightGas='H';e.check(320,5100);assert.deepEqual(events,['body','pop','H']);
+});
+test('shaft patch removes the four tiny 66px platforms and no eastern main ledges',()=>{
+  const terrain=source.slice(source.indexOf('const underground=['),source.indexOf('const items='));
+  assert.doesNotMatch(terrain,/w:66|\[3910,454\]|\[4140,397\]|\[4390,341\]|\[4620,410\]/);
+  for(const x of [3970,4220,4460,4690])assert.ok(terrain.includes('x:'+x+','));
 });
