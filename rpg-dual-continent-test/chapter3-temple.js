@@ -399,6 +399,7 @@ Object.assign(ASSETS,{
 });
 const img={};
 for(const [key,src] of Object.entries(ASSETS)){
+  if(key==='tank_H'||key==='tank_He')continue;
   if(!src.startsWith('data:image')&&!/\.(png|webp|jpe?g)(?:[?#]|$)/i.test(src))continue;
   const image=new Image();
   img[key]=image;
@@ -406,6 +407,7 @@ for(const [key,src] of Object.entries(ASSETS)){
 }
 const officialArt={
   ...accidentModel.files,
+  tank_H:'tank_H.webp',tank_He:'tank_He.webp',
   ...hallArt.files,
   ...surface.files,
   mysteryBalloon:'item_mystery_floating_balloon.png',
@@ -477,7 +479,7 @@ const encounterArt={
 };
 // These images are also assigned to DOM <img> elements after decoding.
 const templeDomArt=new Set([
-  'mysteryBalloon','hydrogenBalloon','heliumBalloon',
+  'mysteryBalloon','hydrogenBalloon','heliumBalloon','tank_H','tank_He',
   'merchantPortrait','concernedPortrait','disguisedPortrait','hurtPortrait','gasNoteArt','transportArt','recoveryArt',
   'parasitePortrait'
 ]);
@@ -637,6 +639,7 @@ const FIRE_TORCH={x:3240,y:218,phase:0};
 const TORCH_SUPPORT_WIDTH=63;
 const TORCH_DRAW_HEIGHT=62;
 const TORCH_MOUNT_OFFSET=60;
+const TORCH_MOUNT_OVERLAP=18;
 const TORCH_FLAME={
   cell:512, columns:3, fps:9, scale:69/512, anchorX:256, anchorY:442, bowlOffset:13,
   // Opaque flame body in each source cell. The separately drawn glow is outside these bounds.
@@ -652,7 +655,7 @@ const underground=[
   ...exitPlatforms,
   ...[[3910,454],[4140,397],[4390,341],[4620,410]].map(([x,y])=>({x,y,w:66}))
 ];
-const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:floor-10,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
+const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24,coinBag:true},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:floor-10,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
 // A note is discoverable only after its catalog entry is registered.
 // Both routes use one collection ID so they cannot award duplicate copies.
 const templeNotePlaces=Object.freeze({
@@ -664,6 +667,28 @@ const gasNoteId=gasNotePlaces.id;
 const WELL_BOARD_X=900;
 const hallCylinder={x:surface.hydrogenSupply.x,y:surface.hydrogenSupply.y,type:'H'};
 const hallHydrogen=surface.hydrogenSupply.balloons;
+const hallHeartPatches=[{id:'sword',x:6070,y:435},{id:'hammer',x:6620,y:435}];
+function drawTempleSupply(file,x,y,size){
+  const art=ch3TreasureImage(file);
+  if(!art)return;
+  const scale=size/Math.max(art.naturalWidth,art.naturalHeight),w=art.naturalWidth*scale,h=art.naturalHeight*scale;
+  g.drawImage(art,x-w/2,y-h/2,w,h);
+}
+function collectHallHeartPatches(){
+  const picked=(templeState().heartPatchPickups??={});
+  for(const item of hallHeartPatches){
+    if(picked[item.id]||!rectsOverlap(p.x-player.w/2,p.y-player.h,player.w,player.h,item.x-21,item.y-21,42,42))continue;
+    picked[item.id]=true;
+    if(player.hp<player.maxHp){
+      const before=player.hp;player.hp=Math.min(player.maxHp,player.hp+1);
+      triggerAdventureHealFx(player.hp-before,false);notify('愛心貼布！恢復 '+(player.hp-before)+' HP');
+    }else{
+      ensureInventoryItems();playerInventory.items.heartPatch=(playerInventory.items.heartPatch||0)+1;
+      sfxPlay('balloonPickup');notify('愛心貼布已收進背包');
+    }
+    persistTemple();
+  }
+}
 for(const item of [hallCylinder,...items.filter(item=>item.type!=='coin')]){
   item.name=item.type==='H'?'氫氣瓶':'氦氣瓶';
   item.onDiscover=()=>cylinder(item.type);
@@ -732,7 +757,9 @@ function saveSpentRound(){
   persistTemple();
 }
 function beginInflate(){
-  if(!currentGear()[0].startsWith('tank')||!unlocked[gas]){notify('請先選擇氣瓶');return}
+  const selected=currentGear();
+  gas=selected[4]||'';
+  if(!selected[0].startsWith('tank')||!unlocked[gas]){notify('請先選擇氣瓶');return}
   if(!p.ground){notify('請站在地面充氣');return}
   if(!chargePractice&&!availableRounds()){notify('圓氣球用完了，可向攤販補給');return}
   if(tankGas[gas]<=0){notify('氣瓶沒氣了，可向攤販補充');return}
@@ -836,7 +863,7 @@ function waitingForTank(){
   return tutorialTank&&rpgActive?.id==='c35:inflation'&&controls.lessonStep()?.event==='cycle';
 }
 function gearSource(art){
-  if(art.startsWith('ball_')&&assetReady(img[art]))return img[art].src;
+  if((art.startsWith('ball_')||art.startsWith('tank_'))&&assetReady(img[art]))return img[art].src;
   return ASSETS[art]||controls.iconSource(art);
 }
 function selectGear(id){
@@ -1798,7 +1825,7 @@ function openShop(message=''){
     if(!unlocked[kind])continue;
     entries.push({name:'補充 '+GAS_NAMES[kind],price,pack:3,held:Math.floor(tankGas[kind]/FULL_CHARGE),
       room:Math.ceil((TANK_MAX-tankGas[kind])/(FULL_CHARGE*3)),
-      icon:'<img class="h2-ico" alt="" src="'+ASSETS['tank_'+kind]+'">',apply:n=>{tankGas[kind]=Math.min(TANK_MAX,tankGas[kind]+FULL_CHARGE*3*n);}});
+      icon:'<img class="h2-ico" alt="" src="'+gearSource('tank_'+kind)+'">',apply:n=>{tankGas[kind]=Math.min(TANK_MAX,tankGas[kind]+FULL_CHARGE*3*n);}});
   }
   const free=needsPracticeSupplies();
   const scroll=shopBody.scrollTop;
@@ -2122,6 +2149,8 @@ function update(){
     surface.step(surfaceState,{x:p.x,y:p.y,height:player.h,halfWidth:player.w/2},
       east.defeated?null:{x:east.x,y:east.y,height:scarabHitHeight,halfWidth:encounters.swarmHalfWidth});
     syncMechanismMotion(previousMechanism,mechanismPositions());
+    if(previousMechanism.crusher<floor&&surfaceState.crusher.bottom>=floor)
+      sfxPlay('bossWallImpact',{vol:.85});
     const crusherDeck=surface.crusherDeck(surfaceState);
     oldDeckY.set(platform,previousPlatformY);
     oldDeckY.set(crusherDeck,previousCrusherY);
@@ -2261,6 +2290,7 @@ function update(){
       return;
     }
     collectHallHydrogen();
+    collectHallHeartPatches();
     const treasures=bringBalloonDog?hallTreasures:hallNotes;
     const treasure=treasures.filter(availableTempleTreasure)
       .sort((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]||null;
@@ -2299,6 +2329,18 @@ function update(){
       if(treasure&&!treasure.noteId&&dogNoseLevel>0&&!discoveries.has(treasure))discoveries.set(treasure,t+30);
       for(const a of items){
         if(a.type!=='coin'||seen.has(a)||Math.abs(a.x-p.x)>=32||Math.abs(a.y-p.y+30)>=56)continue;
+        if(a.coinBag){
+          const remaining=coinValue(a);
+          if(remaining){
+            offerDiceReward({id:'3-5:west-coin-bag',coin:a,coins:remaining,isClaimed:()=>seen.has(a),claimStageReward:amount=>{
+              if(seen.has(a))return false;
+              seen.add(a);collectedCoins.set(a,amount);score+=amount;persistTemple();
+              notify('金幣包！金幣 +'+amount);return true;
+            }});
+            if(rpgActive){keys={};pressed={};return;}
+          }else seen.add(a);
+          continue;
+        }
         seen.add(a);
         const remaining = coinValue(a);
         if (!remaining) continue;
@@ -2609,7 +2651,11 @@ function mysteryBalloon(x,y){
 // The two tank soles were measured on their opaque pixels, not their canvas edges.
 const tankSole={H:282/287,He:241/243};
 function undergroundTankOffset(){return scene==='under'&&!wellTravel&&p.ground?standingSoleOffset():0;}
-function tank(x,y,type,face){y+=undergroundTankOffset();if(assetReady(img['tank_'+type])){sprite('tank_'+type,x,y+59*(1-tankSole[type]),59,face);return}let col=type==='H'?'#b95735':'#477ca9';let gr=g.createLinearGradient(x-14,y,x+14,y);gr.addColorStop(0,'#292d36');gr.addColorStop(.35,col);gr.addColorStop(.67,col);gr.addColorStop(1,'#24313c');g.fillStyle=gr;g.beginPath();g.roundRect(x-15,y-48,30,53,13);g.fill();rect(x-7,y-56,14,10,'#d1b16c');rect(x-11,y-60,22,5,'#a28755');rect(x-15,y-26,30,17,'#e7dcc5');txt(type==='H'?'H₂':'He',x,y-13,13,'#303841');ellipse(x,y+5,19,3,'#10162088')}
+function tank(x,y,type,face){
+  if(type!=='H'&&type!=='He')return;
+  y+=undergroundTankOffset();
+  if(assetReady(img['tank_'+type]))sprite('tank_'+type,x,y+59*(1-tankSole[type]),59,face);
+}
 function drawInflationBalloon(x,y,type,scale){
   sprite('ball_'+type,x,y,50*scale);
 }
@@ -3057,7 +3103,10 @@ function drawSurfaceGuards(){
   for(const guard of dungeonEncounter.guards){
     if(Math.abs(guard.x-(cam+W/2))>W/2+350)continue;
     const {x,y,phase}=guard.torch;
-    if(assetReady(img.wallTorch)&&assetReady(img.torchFlame))wallTorch(x,y,1,phase);
+    if(assetReady(img.wallTorch)&&assetReady(img.torchFlame)){
+      drawTorchSupport(x-TORCH_MOUNT_OFFSET+TORCH_MOUNT_OVERLAP-TORCH_SUPPORT_WIDTH,y+45);
+      wallTorch(x,y,1,phase);
+    }
     for(const mark of guard.cracks??[])drawGuardGroundMark(guard.id,'crack',mark);
     if(!guard.defeated){
       const frame=guardFrame(guard);
@@ -3357,6 +3406,10 @@ if(scene==='hall'){
       g.drawImage(img.ball_H,frame.left,frame.top,img.ball_H.naturalWidth*frame.k,img.ball_H.naturalHeight*frame.k);
     }
   }
+  for(const item of hallHeartPatches){
+    if(!templeState().heartPatchPickups?.[item.id]&&item.x>=cam-40&&item.x<=cam+W+40)
+      drawTempleSupply('item_heart_patch.png',item.x,item.y,42);
+  }
   const flag=ADVENTURE_ITEM_ICON;
   drawAdventureItemIcon('goalFlag',surface.goal+65+flag.goalFlagOffsetX,floor+flag.goalFlagOffsetY,flag.goalFlagScale,flag.goalFlagAlpha);
   if(qaDebug)txt('古老神殿',360,440,18,'#815a32');
@@ -3388,7 +3441,10 @@ for(const a of items){
   }
   if(a.type==='coin'){
     const amount=coinValue(a);
-    if(amount){drawCoin(a.x,a.y);if(amount>1)txt('+'+amount,a.x,a.y-19,12)}
+    if(amount){
+      if(a.coinBag){drawTempleSupply('item_coin_bag.png',a.x,a.y,54);txt('+'+amount,a.x,a.y-29,13);}
+      else{drawCoin(a.x,a.y);if(amount>1)txt('+'+amount,a.x,a.y-19,12);}
+    }
   }
   else if(discoveries.has(a)){
     const elapsed=t-(discoveries.get(a)-30);
@@ -3408,7 +3464,7 @@ if(cam+W>EXIT_SHAFT.left){
 for(const {x,height} of WALLS)drawPracticeWall(x,height);
 for(const {left,right} of FIRE_PITS)drawGroundFire(left,right);
 for(const flame of [FIRE_TORCH,...flames]){
-  const wallEdge=flame.x-TORCH_MOUNT_OFFSET+5;
+  const wallEdge=flame.x-TORCH_MOUNT_OFFSET+TORCH_MOUNT_OVERLAP;
   drawTorchSupport(wallEdge-TORCH_SUPPORT_WIDTH,flame.y+45);
   rect(wallEdge-TORCH_SUPPORT_WIDTH,0,TORCH_SUPPORT_WIDTH,flame.y+45,'#42291838');
   wallTorch(flame.x,flame.y,1,flame.phase);
@@ -3458,7 +3514,7 @@ drawScarabGuide();
 if(scene!=='hall')drawTempleDog(p,p.ground);
 g.filter='none';
 drawAccidentEffects();
-if(!accidentShot&&!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,gas,p.face);
+if(!accidentShot&&!inflating&&currentGear()[0].startsWith('tank'))tank(p.x+p.face*42,p.y,currentGear()[4],p.face);
 if(inflating){let k=inflateGas;const outlet=inflateOutlet();tank(p.x+p.face*42,p.y,k,p.face);drawInflationBalloon(outlet.x,outlet.y,k,.22+.78*charge/FULL_CHARGE);txt(charge>GOOD_MAX?'偏大，現在可放開！':charge>=GOOD_MIN?'大小剛好，放開！':'充氣中…',p.x,p.y-115,14)}
 if(finishedBalloon){
   const {x,y,type,age,size}=finishedBalloon;
