@@ -165,7 +165,10 @@
     return control.mounted?state.platform.y:control.y;
   }
   // ART-A43 V1.1 uses a common 1200 × 1200 canvas for all four top layers.
-  const strikeArt={x:600,y:1100,scale:.093,standingY:63,pressTravel:46};
+  // A43 base alpha bounds x134..1064 inclusive on the 1200px source canvas.
+  const strikeArt={x:600,y:1100,scale:.093,standingY:63,pressTravel:46,bodyLeft:134,bodyRight:1065};
+  const strikeBody=control=>({left:control.x+(strikeArt.bodyLeft-strikeArt.x)*strikeArt.scale,
+    right:control.x+(strikeArt.bodyRight-strikeArt.x)*strikeArt.scale});
   function strikeFoot(control,state){
     // A43's anchor is the pedestal's front bottom edge. Seat it on
     // the middle of the static paving, or between A44's standing
@@ -176,11 +179,11 @@
   function strike(state,hit){
     const control=controls.find(item=>{
       const y=strikeFoot(item,state)-(strikeArt.y-479)*strikeArt.scale;
-      return hit.x<item.x+26&&hit.x+hit.w>item.x-26&&hit.y<y+23&&hit.y+hit.h>y-23;
+      const bounds=strikeBody(item);
+      return hit.x<bounds.right&&hit.x+hit.w>bounds.left&&hit.y<y+23&&hit.y+hit.h>y-23;
     });
     return control ? activate(state,control) : false;
   }
-  const buttonHalfWidth=19;
   function buttonOffset(control,state){
     return state.impact?.id===control.id&&state.impact.frames>12?strikeArt.pressTravel:0;
   }
@@ -191,7 +194,8 @@
     if(hero.vy<0)return null;
     for(const [index,control] of controls.entries()){
       const top=buttonY(control,state);
-      if(Math.abs(hero.x-control.x)>=buttonHalfWidth||oldY>Math.max(top,previousButtonY[index])+.5||hero.y<top)continue;
+      const bounds=strikeBody(control);
+      if(hero.x<bounds.left||hero.x>=bounds.right||oldY>Math.max(top,previousButtonY[index])+.5||hero.y<top)continue;
       const entered=state.standingOn!==control.id;
       state.standingOn=control.id;
       return {y:entered&&activate(state,control)?buttonY(control,state):top,entered};

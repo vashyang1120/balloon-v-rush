@@ -99,7 +99,7 @@ test('shaft fire sites alternate warning, burning and cooldown with an opposite 
     assert.equal(e.phase(site,origin+108).state,'cooldown');
     assert.equal(e.phase(site,origin+239).state,'cooldown');
     assert.equal(e.phase(site,origin+240).state,'warning');
-    const b=e.bounds(site);assert.equal(b.right-b.left,89);assert.equal(b.bottom-b.top,48);
+    const b=e.bounds(site);assert.ok(Math.abs(b.right-b.left-89)<1e-6);assert.ok(Math.abs(b.bottom-b.top-263*89/643)<1e-6);
     const safe=site.side===1?5277:5130;
     assert.equal(e.contact(b,safe-45,safe+45,b.top,b.bottom),null);
     assert.ok(e.contact(b,b.left+1,b.right-1,b.top+1,b.bottom-1));
@@ -158,14 +158,14 @@ test('shaft fire contacts use per-burst body and balloon gates and existing gas 
     flight:require('../chapter3-temple-flight.js'),encounterHurt:()=>{events.push('body');return false;},
     notify:()=>{},popFlightBalloon:()=>events.push('pop'),releaseFlight:()=>{},injury:gas=>events.push(gas)});
   vm.runInContext(code+'\nglobalThis.check=checkShaftFire;globalThis.setClock=t=>{shaftFireClock=t;};',e);
-  e.p.x=5100;e.p.y=230;
-  e.setClock(0);e.check(230,5100);assert.equal(events.length,0);
-  e.setClock(48);e.check(230,5100);e.check(230,5100);assert.deepEqual(events,['body']);
+  e.p.x=5160;e.p.y=230;
+  e.setClock(0);e.check(230,5160);assert.equal(events.length,0);
+  e.setClock(48);e.check(230,5160);e.check(230,5160);assert.deepEqual(events,['body']);
   e.p.x=5277;e.check(230,5277);assert.deepEqual(events,['body']);
-  e.p.x=5100;e.p.y=320;e.attached=true;
-  e.check(320,5100);e.check(320,5100);assert.deepEqual(events,['body','pop']);
-  e.setClock(108);e.check(320,5100);assert.deepEqual(events,['body','pop']);
-  e.setClock(288);e.flightGas='H';e.check(320,5100);assert.deepEqual(events,['body','pop','H']);
+  e.p.x=5160;e.p.y=320;e.attached=true;
+  e.check(320,5160);e.check(320,5160);assert.deepEqual(events,['body','pop']);
+  e.setClock(108);e.check(320,5160);assert.deepEqual(events,['body','pop']);
+  e.setClock(288);e.flightGas='H';e.check(320,5160);assert.deepEqual(events,['body','pop','H']);
 });
 test('shaft patch removes the four tiny 66px platforms and no eastern main ledges',()=>{
   const terrain=source.slice(source.indexOf('const underground=['),source.indexOf('const items='));

@@ -410,6 +410,10 @@ for(const [key,src] of Object.entries(ASSETS)){
 }
 const officialArt={
   ...accidentModel.files,
+  a57Climb:'shaft/A57/climb-sheet.png',a57Dog:'shaft/A57/dog-fixed.png',
+  a58Idle:'shaft/A58/idle.png',a58Warning:'shaft/A58/warning.png',a58Cooldown:'shaft/A58/cooldown.png',
+  a58Flame:'shaft/A58/flame.png',a58Sparks:'shaft/A58/sparks.png',a58Smoke:'shaft/A58/smoke.png',
+  a59Base:'shaft/A59/base.png',a59Glove:'shaft/A59/glove.png',a59SpringLong:'shaft/A59/spring-long.png',a59SpringShort:'shaft/A59/spring-short.png',
   tank_H:'tank_H.webp',tank_He:'tank_He.webp',
   ...hallArt.files,
   ...surface.files,
@@ -595,7 +599,11 @@ const {left:HALL_TRAP,right:HALL_EXIT}=surface.well;
 const HALL_RETURN=1445, HALL_END=surface.end;
 const ORIGINAL_WELL_OPENING=170;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
-const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.lift.x-HALL_EXIT},...surface.ledges,...surface.decks];
+const HALL_SHAFT={x:surface.goal-210,left:surface.goal-268,right:surface.goal-152};
+// Split only the final ground ledge; the other platforms and art anchors remain locked.
+const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.lift.x-HALL_EXIT},
+  ...surface.ledges.flatMap(deck=>deck.y===floor&&deck.x<HALL_SHAFT.left&&deck.x+deck.w>HALL_SHAFT.right?
+    [{...deck,w:HALL_SHAFT.left-deck.x},{...deck,x:HALL_SHAFT.right,w:deck.x+deck.w-HALL_SHAFT.right}]:[deck]),...surface.decks];
 const START=1050, SHOP=1880, WELL_HAY_TOP=floor-25;
 // The old well stays at 980 px. The approved final shaft is independent.
 const WELL_DEPTH=980;
@@ -632,7 +640,9 @@ const exitPlatforms=[394,314,230,154,70,-10,-90,-166,-250,-330,-414,-490,-570,-6
   .map((y,i)=>({x:i%2?5064:5208,y,w:i%2?132:138}));
 const shaftFireSites=[{id:'A',x:5070,y:195,side:1,offset:0},
   {id:'B',x:5340,y:-205,side:-1,offset:80},{id:'C',x:5070,y:-605,side:1,offset:160}];
-const SHAFT_FIRE={cycle:240,warning:48,burning:60,length:89,halfHeight:24};
+const SHAFT_FIRE={cycle:240,warning:48,burning:60,length:89};
+// A58 manifest: preserve uniform scale and align mount (22,285) to the stone face.
+const A58={scale:89/(663-20),mount:[22,285],flame:[420,130],spark:[420,168],smoke:[420,163],alpha:[20,25,663,288]};
 let shaftFireClock=0;
 const shaftFireHits=new Map();
 function shaftFireState(site,clock=shaftFireClock){
@@ -641,20 +651,34 @@ function shaftFireState(site,clock=shaftFireClock){
     state:phase<SHAFT_FIRE.warning?'warning':phase<SHAFT_FIRE.warning+SHAFT_FIRE.burning?'burning':'cooldown'};
 }
 function shaftFireBounds(site){
-  const end=site.x+site.side*SHAFT_FIRE.length;
-  return {left:Math.min(site.x,end),right:Math.max(site.x,end),top:site.y-SHAFT_FIRE.halfHeight,bottom:site.y+SHAFT_FIRE.halfHeight};
+  const k=A58.scale,wall=site.x-site.side*7,[x0,y0,x1,y1]=A58.alpha;
+  const a=wall+site.side*(A58.flame[0]+x0-A58.mount[0])*k;
+  const b=wall+site.side*(A58.flame[0]+x1-A58.mount[0])*k;
+  return {left:Math.min(a,b),right:Math.max(a,b),top:site.y+(A58.flame[1]+y0-A58.mount[1])*k,
+    bottom:site.y+(A58.flame[1]+y1-A58.mount[1])*k};
 }
 function shaftFireContact(bounds,left,right,top,bottom){
   const l=Math.max(bounds.left,left),r=Math.min(bounds.right,right),t=Math.max(bounds.top,top),b=Math.min(bounds.bottom,bottom);
   return l<r&&t<b?{x:(l+r)/2,y:(t+b)/2}:null;
 }
-// A57–59 are in production. Fixed engineering coordinates/state hooks are ready for their final layers.
+// A57/A58/A59 approved source layers; ladder parts remain the existing engineering version.
 const SHAFT_LADDER={x:5202,bottom:-730,top:-890,halfWidth:30,speed:2.8};
-// Phase-indexed visual anchors, relative to hero feet, replaced with A57's manifest on delivery.
-const SHAFT_CLIMB_ANCHORS=[{dogX:0,dogY:-39},{dogX:1,dogY:-41},{dogX:0,dogY:-39},{dogX:-1,dogY:-41}];
+// Original A57 manifest: 310×625 cell, 4 columns × 2 rows, each frame 140ms.
+const A57={width:310,height:625,columns:4,frameMs:140,root:[155,607],dogSize:[97,125],dogAnchor:[48,45],
+  backAnchors:[[154,223],[158,223],[164,228],[172,230],[180,228],[180,224],[180,224],[173,226]]};
+function shaftClimbArtFrame(ticks){
+  const frame=Math.floor(ticks*1000/60/A57.frameMs)%A57.backAnchors.length;
+  const [x,y]=A57.backAnchors[frame];
+  return {frame,sx:frame%A57.columns*A57.width,sy:Math.floor(frame/A57.columns)*A57.height,
+    dogX:x-A57.dogAnchor[0],dogY:y-A57.dogAnchor[1]};
+}
 const shaftPunchSites=[{id:'P1',x:5340,y:32,side:-1},{id:'P2',x:5070,y:-370,side:1}];
-const SHAFT_PUNCH={warning:30,extend:8,hold:10,retract:12,cooldown:100,reach:132,halfHeight:24};
-let shaftClimb=false,shaftClimbFrame=0,shaftClimbDogFollowing=false,shaftFallOrigin=null,shaftHurtFrames=0,shaftKnockFrames=0,shaftKnockDir=0,shaftExitTravel=0;
+const SHAFT_PUNCH={warning:30,extend:8,hold:10,retract:12,cooldown:100,reach:132};
+// A59 parts share the manifest assembly canvas. Scale base & glove uniformly;
+// only the spring length changes. Full extension preserves prior 132px reach.
+const A59={scale:(132+7)/(1146-21),mount:[21,170],base:[0,15],springX:310,gloveGrip:25,gloveY:43,
+  stored:70,warning:135,max:570,gloveAlpha:[18,21,291,234]};
+let shaftClimb=false,shaftClimbFrame=0,shaftClimbDogFollowing=false,shaftFallOrigin=null,shaftHurtFrames=0,shaftKnockFrames=0,shaftKnockDir=0,shaftExitTravel=0,hallExitTravel=0;
 const shaftPunchRuns=new Map();
 function shaftPunchState(age){
   const {warning,extend,hold,retract,cooldown,reach}=SHAFT_PUNCH;
@@ -668,19 +692,25 @@ function shaftPunchState(age){
   if(age<retract)return {state:'retract',distance:reach*(1-(age+1)/retract)};
   return {state:age<retract+cooldown?'cooldown':'idle',distance:0};
 }
-function shaftPunchBounds(site,distance){
-  const end=site.x+site.side*distance;
-  return {left:Math.min(site.x,end),right:Math.max(site.x,end),top:site.y-SHAFT_PUNCH.halfHeight,bottom:site.y+SHAFT_PUNCH.halfHeight};
+function shaftPunchPose(distance,warning=false){
+  const length=warning?A59.warning:A59.stored+(A59.max-A59.stored)*Math.max(0,Math.min(1,distance/SHAFT_PUNCH.reach));
+  return {length,gloveX:A59.springX+length-A59.gloveGrip};
 }
-function shaftPunchContactBounds(site,distance,previous){
-  const front=site.x+site.side*distance,rear=site.x+site.side*Math.max(0,Math.min(distance,previous)-26);
-  return {left:Math.min(front,rear),right:Math.max(front,rear),top:site.y-SHAFT_PUNCH.halfHeight,bottom:site.y+SHAFT_PUNCH.halfHeight};
+function shaftPunchContactBounds(site,distance,previous,previousWarning=false){
+  const current=shaftPunchPose(distance),prior=shaftPunchPose(previous,previousWarning),k=A59.scale;
+  const wall=site.x-site.side*7,[x0,y0,x1,y1]=A59.gloveAlpha;
+  const a=wall+site.side*(Math.min(current.gloveX,prior.gloveX)+x0-A59.mount[0])*k;
+  const b=wall+site.side*(Math.max(current.gloveX,prior.gloveX)+x1-A59.mount[0])*k;
+  return {left:Math.min(a,b),right:Math.max(a,b),top:site.y+(A59.gloveY+y0-A59.mount[1])*k,bottom:site.y+(A59.gloveY+y1-A59.mount[1])*k};
 }
-function shaftFallHurt(origin,landing){return Number.isFinite(origin)&&landing>origin+12;}
+function shaftPunchBounds(site,distance){return shaftPunchContactBounds(site,distance,0);}
+// Only a substantial direct drop to the bottom hay triggers the non-HP Hurt.
+const SHAFT_HAY_DROP=150;
+function shaftFallHurt(origin,landing){return Number.isFinite(origin)&&landing===floor&&landing-origin>=SHAFT_HAY_DROP;}
 function shaftLadderNear(x,y){return Math.abs(x-SHAFT_LADDER.x)<=SHAFT_LADDER.halfWidth&&y>=SHAFT_LADDER.top-9&&y<=SHAFT_LADDER.bottom+9;}
 function shaftLadderStep(y,direction){return Math.max(SHAFT_LADDER.top,Math.min(SHAFT_LADDER.bottom,y+direction*SHAFT_LADDER.speed));}
-function shaftNoDamageHurt(message){
-  shaftHurtFrames=30;sound('player_hurt');if(message)notify(message);
+function shaftNoDamageHurt(message,playSound=true){
+  shaftHurtFrames=30;if(playSound)sound('player_hurt');if(message)notify(message);
 }
 function stopShaftClimb(){
   if(!shaftClimb)return;
@@ -709,8 +739,8 @@ function stepShaftPunches(oldX,oldY){
       run={started:shaftFireClock,hit:false};shaftPunchRuns.set(site.id,run);phase=shaftPunchState(0);
     }
     if(!run||run.hit||!['extend','hold'].includes(phase.state))continue;
-    const previous=shaftPunchState(shaftFireClock-run.started-1).distance;
-    const contact=shaftFireContact(shaftPunchContactBounds(site,phase.distance,previous),Math.min(oldX,p.x)-player.w/2,Math.max(oldX,p.x)+player.w/2,Math.min(oldY,p.y)-player.h,Math.max(oldY,p.y));
+    const previous=shaftPunchState(shaftFireClock-run.started-1);
+    const contact=shaftFireContact(shaftPunchContactBounds(site,phase.distance,previous.distance,previous.state==='warning'),Math.min(oldX,p.x)-player.w/2,Math.max(oldX,p.x)+player.w/2,Math.min(oldY,p.y)-player.h,Math.max(oldY,p.y));
     if(!contact)continue;
     run.hit=true;stopShaftClimb();if(inflating)cancelInflation();releaseFlight();releaseAction();
     shaftKnockFrames=24;shaftKnockDir=site.side;shaftNoDamageHurt('被彈簧拳套擊退！不扣生命');
@@ -778,22 +808,26 @@ function drawTempleSupply(file,x,y,size){
 function collectTempleRoundPickups(){
   const picked=templeState().roundPickups??={};
   for(const item of templeRoundPickups){
-    if(item.scene!==scene||picked[item.id]||Math.abs(p.x-item.x)>=32||Math.abs(p.y-30-item.y)>=46)continue;
+    if(item.scene!==scene||picked[item.id])continue;
     if(item.gas){
+      const frame=groundedFloatPickupGeometry({x:item.x,deckY:item.y+48},item.gas);
+      if(!frame||!rectsOverlap(p.x-player.w/2,p.y-player.h,player.w,player.h,frame.hit.x,frame.hit.y,frame.hit.w,frame.hit.h))continue;
       sizes[item.gas].push(...Array(item.count).fill(1));stock[item.gas]=sizes[item.gas].length;
     }else{
+      if(Math.abs(p.x-item.x)>=32||Math.abs(p.y-30-item.y)>=46)continue;
       const room=v395Cap('roundBalloon')-(playerInventory.roundBalloon||0);
       if(room<item.count)continue;
       playerInventory.roundBalloon=(playerInventory.roundBalloon||0)+item.count;
     }
     picked[item.id]=true;sfxPlay('balloonPickup');persistTemple();
-    notify(item.gas?'氦氣球補給 +'+item.count:'圓氣球 +'+item.count);
+    if(item.gas)notify('氦氣球補給 +'+item.count);
   }
 }
 function drawTempleRoundPickups(){
   for(const item of templeRoundPickups){
     if(item.scene!==scene||templeState().roundPickups?.[item.id]||item.x<cam-50||item.x>cam+W+50||item.y<camY-50||item.y>camY+H+50)continue;
-    if(item.gas){sprite('ball_He',item.x,item.y+22,47);txt('×'+item.count,item.x,item.y-29,13);}
+    if(item.gas){const frame=groundedFloatPickupGeometry({x:item.x,deckY:item.y+48},item.gas);
+      if(frame){drawGroundedFloatPickup(frame);txt('×'+item.count,frame.x,frame.top-7,13);}}
     else if(assetReady(img.p2RoundPickup))sprite('p2RoundPickup',item.x,item.y+21,42);
   }
 }
@@ -1001,7 +1035,7 @@ function selectGear(id){
   gas=currentGear()[4]||'';
   if(waitingForTank())controls.lessonEvent('cycle',id);
 }
-function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!shaftKnockFrames}
+function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!hallExitTravel&&!shaftKnockFrames}
 function nextGear(){
   if(!canSwitch()&&!waitingForTank())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
@@ -1483,7 +1517,7 @@ function collectTempleNote(note){
   }))open();
 }
 function pressAction(){
-  if(gameState!=='playing'||mode!=='play'||scarabLesson==='guide'||actionKey||shaftClimb||shaftExitTravel||shaftKnockFrames)return;
+  if(gameState!=='playing'||mode!=='play'||scarabLesson==='guide'||actionKey||shaftClimb||shaftExitTravel||hallExitTravel||shaftKnockFrames)return;
   const [id,,,,type]=currentGear();
   gas=type||'';
   if(id.startsWith('tank'))actionKey='inflate';
@@ -1798,7 +1832,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=hallExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -2097,11 +2131,19 @@ function checkTempleTreasure(treasure){
     });
   }finally{currentHiddenTreasure=prior;}
 }
-function hallHydrogenGeometry(pickup){
-  const k=.48,knotX=77,knotY=144;
-  const x=pickup.x,y=pickup.deckY-52;
-  const left=x-knotX*k,top=y-knotY*k;
-  return {x,y,left,top,k,hit:{x:left+11*k,y:top+10*k,w:112*k,h:116*k}};
+// Same 45px formal image height, 9px sway and 3px vertical bob as guard balloons.
+function groundedFloatPickupGeometry(pickup,gas){
+  const image=img['ball_'+gas];if(!assetReady(image))return null;
+  const w=image.naturalWidth,h=image.naturalHeight,k=45/h,anchorX=pickup.x,anchorY=pickup.deckY;
+  const x=anchorX+9*Math.sin(t*.085+anchorX*.06),y=anchorY-52+3*Math.cos(t*.1+anchorX*.06);
+  const left=x-77*k,top=y-144*k;
+  return {image,x,y,left,top,k,w,h,anchorX,anchorY,hit:{x:left+11*k,y:top+10*k,w:112*k,h:116*k}};
+}
+function hallHydrogenGeometry(pickup){return groundedFloatPickupGeometry(pickup,'H');}
+function drawGroundedFloatPickup(frame){
+  g.save();g.strokeStyle='#e6d8bb';g.lineWidth=1.3;g.beginPath();g.moveTo(frame.x,frame.y);
+  g.quadraticCurveTo(frame.x+(frame.anchorX-frame.x)*.65,frame.y+25,frame.anchorX,frame.anchorY);g.stroke();
+  g.drawImage(frame.image,frame.left,frame.top,frame.w*frame.k,frame.h*frame.k);g.restore();
 }
 function collectHallHydrogen(){
   if(!assetReady(img.ball_H))return;
@@ -2178,17 +2220,23 @@ function beginShaftExit(){
   stopShaftClimb();releaseFlight();releaseAction();keys={};pressed={};shaftExitTravel=1;shaftClimbDogFollowing=Boolean(bringBalloonDog);p.vx=p.vy=0;p.run=false;
 }
 function returnFromFinalShaft(){
-  shaftExitTravel=0;shaftClimbDogFollowing=false;shaftFallOrigin=null;
-  // Surface end route is shared: only reaching surface.goal calls win().
+  shaftExitTravel=0;shaftFallOrigin=null;
+  // The player physically emerges through the new X7725 aperture.
   releaseFlight();releaseAction();sfxLoop('c35Torch',false);
-  scene='hall';returned=true;trapTime=0;
-  moveToSafe(EXIT_SHAFT.returnX,floor);
-  p.face=1;p.vx=0;p.run=false;dog.face=1;
-  cam=templeCameraX();camY=0;
-  keys={};pressed={};
-  prepareSurfaceArt();
-  persistTemple();
-  notify('已回到地面神殿！');
+  scene='hall';returned=true;trapTime=0;hallExitTravel=1;
+  shaftClimbDogFollowing=Boolean(bringBalloonDog);
+  p.x=HALL_SHAFT.x;p.y=floor+65;p.ground=false;p.face=1;p.vx=p.vy=0;p.run=false;
+  cam=templeCameraX();camY=0;keys={};pressed={};prepareSurfaceArt();
+}
+function finishHallShaftExit(){
+  hallExitTravel=0;shaftClimbDogFollowing=false;
+  moveToSafe(HALL_SHAFT.right+12,floor);p.face=1;p.vx=0;p.run=false;dog.face=1;
+  cam=templeCameraX();camY=0;keys={};pressed={};persistTemple();notify('已回到地面神殿！');
+}
+function enterFinalShaftFromHall(){
+  releaseFlight();releaseAction();scene='under';landed=true;
+  moveToSafe(EXIT_SHAFT.goalX-55,EXIT_SHAFT.ledgeY);cam=templeCameraX();camY=shaftCameraY();
+  keys={};pressed={};notify('返回天井上層');
 }
 function win(){
   if(done)return;
@@ -2242,6 +2290,10 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
+  if(hallExitTravel){
+    hallExitTravel++;shaftClimbFrame++;p.y=Math.max(floor-18,p.y-3.5);
+    if(hallExitTravel>=31)finishHallShaftExit();return;
+  }
   if(shaftExitTravel){
     shaftExitTravel++;shaftClimbFrame++;p.y=Math.max(EXIT_SHAFT.ledgeY-110,p.y-3.5);camY=shaftCameraY();
     if(shaftExitTravel>=46)returnFromFinalShaft();
@@ -2425,8 +2477,8 @@ function update(){
     const landingY=Math.max(oldDeckY.get(platform)??platform.y,platform.y);
     if(p.x>platform.x-9&&p.x<platform.x+platform.w+9&&oldY<=landingY+.5&&p.y>=platform.y&&p.vy>=0){
       if(inFinalShaft()&&shaftFallHurt(shaftFallOrigin,platform.y)){
-        if(platform.y===floor)playHayLanding();
-        shaftNoDamageHurt(platform.y===floor?'乾草接住了小V！':'掉到下層平台，不扣生命');
+        playHayLanding();
+        shaftNoDamageHurt('乾草接住了小V！',false);
       }else if(platform.y===WELL_HAY_TOP&&p.vy>.55)playHayLanding();
       else if(p.vy>5)sound('player_land');
       p.y=platform.y;
@@ -2438,6 +2490,7 @@ function update(){
   }
   if(inFinalShaft())stepShaftPunches(oldX,oldY);
   if(scene==='hall'){
+    if(p.x>=HALL_SHAFT.left&&p.x<=HALL_SHAFT.right&&p.y>floor+30){enterFinalShaftFromHall();return;}
     const atWell=p.x>=HALL_TRAP-10&&p.x<=HALL_EXIT;
     if(scarabLesson==='chase'&&atWell&&p.y>floor+1&&p.vy>0){
       p.x=HALL_EXIT+14;p.y=floor;p.vy=0;p.ground=true;
@@ -2560,7 +2613,7 @@ function update(){
       }
     }
   }
-  if(!shaftClimb&&!shaftExitTravel){dog.x+=(p.x-p.face*46-dog.x)*.12;dog.y+=(p.y-dog.y)*.17;dog.face=p.face;}
+  if(!shaftClimb&&!shaftExitTravel&&!hallExitTravel){dog.x+=(p.x-p.face*46-dog.x)*.12;dog.y+=(p.y-dog.y)*.17;dog.face=p.face;}
   cam+=(templeCameraX()-cam)*.12;
   camY+=(shaftCameraY()-camY)*.16;
   if(flash>0)flash--;
@@ -3091,79 +3144,68 @@ function drawAccidentEffects(){
 // Reuse the approved flame atlas horizontally; dedicated jet/nozzle artwork is pending.
 // The exact same rectangle drives visible flames, warning telegraph and contact.
 // Temporary engineering visualization only; A57/A58/A59 will replace these layers.
-function drawShaftLadder(){
-  function ladder(x,top,bottom){
+function drawEngineeringLadder(x,top,bottom){
     g.save();g.lineCap='round';
     for(const side of [-1,1]){line(x+side*19,top,x+side*19,bottom,'#342d2d',9);line(x+side*19,top,x+side*19,bottom,'#bc984c',5);}
     for(let y=top+8;y<bottom;y+=18){line(x-19,y,x+19,y,'#4b3931',8);line(x-19,y-2,x+19,y-2,'#e0bd73',4);}
     g.restore();
-  }
-  ladder(SHAFT_LADDER.x,SHAFT_LADDER.top-12,SHAFT_LADDER.bottom);
-  ladder(EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-126,EXIT_SHAFT.ledgeY);
+}
+function drawShaftLadder(){
+  drawEngineeringLadder(SHAFT_LADDER.x,SHAFT_LADDER.top-12,SHAFT_LADDER.bottom);
+  drawEngineeringLadder(EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-126,EXIT_SHAFT.ledgeY);
   txt('↑ 往地面',EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-143,14,'#fff3c9');
 }
 function drawShaftClimber(){
-  // Awaiting A57 back-facing animation and carried-dog layer; the synchronized
-  // rear-view prototype uses four explicit local anchors, not ground following.
-  const frame=Math.floor(shaftClimbFrame/5)%SHAFT_CLIMB_ANCHORS.length,anchor=SHAFT_CLIMB_ANCHORS[frame];
-  const x=p.x,y=p.y,step=frame%2?4:-4;
-  g.save();g.lineCap='round';
-  line(x-12,y-38,x-20,y-53-step,'#fff9ef',9);line(x+12,y-38,x+20,y-53+step,'#fff9ef',9);
-  line(x-7,y-22,x-12,y-3+step,'#c4a3e1',10);line(x+7,y-22,x+12,y-3-step,'#c4a3e1',10);
-  ellipse(x-12,y-3+step,7,4,'#63492f');ellipse(x+12,y-3-step,7,4,'#63492f');
-  rect(x-13,y-44,26,24,'#c5a0df');line(x-10,y-39,x+10,y-39,'#eadbfc',2);
-  ellipse(x,y-57,13,13,'#3b2b28');
-  if(shaftClimbDogFollowing&&assetReady(img.dog_idle))sprite('dog_idle',x+anchor.dogX,y+anchor.dogY+12,26);
-  g.restore();
+  const art=img.a57Climb,carried=img.a57Dog;
+  if(!assetReady(art))return;
+  const frame=shaftClimbArtFrame(shaftClimbFrame);
+  const k=player.w*HERO_DRAW_SCALE*(standingHeroArt.sole-standingHeroArt.top)/standingHeroArt.size/588;
+  const left=p.x-A57.root[0]*k,top=p.y+standingSoleOffset()-A57.root[1]*k;
+  g.drawImage(art,frame.sx,frame.sy,A57.width,A57.height,left,top,A57.width*k,A57.height*k);
+  if(shaftClimbDogFollowing&&assetReady(carried)){
+    g.drawImage(carried,left+frame.dogX*k,top+frame.dogY*k,A57.dogSize[0]*k,A57.dogSize[1]*k);
+  }
 }
 function drawShaftPunches(){
   for(const site of shaftPunchSites){
     if(site.y<camY-80||site.y>camY+H+80)continue;
     const run=shaftPunchRuns.get(site.id),phase=shaftPunchState(run?shaftFireClock-run.started:-1);
-    const end=site.x+site.side*phase.distance;
-    const mountX=site.side===1?site.x-20:site.x;
-    rect(mountX,site.y-30,20,60,'#675141');rect(mountX+3,site.y-24,14,48,'#2b2326');
+    const pose=shaftPunchPose(phase.distance,phase.state==='warning'),k=A59.scale;
     if(phase.state==='warning'){
       const b=shaftPunchBounds(site,SHAFT_PUNCH.reach);
       rect(b.left,b.top,b.right-b.left,b.bottom-b.top,'#d9a15430');
       g.save();g.setLineDash([5,4]);g.strokeStyle='#ffd08d';g.strokeRect(b.left,b.top,b.right-b.left,b.bottom-b.top);g.restore();
       txt('拳套預警',(b.left+b.right)/2,b.top-6,12,'#ffe3a5');
     }
-    if(phase.distance>0){
-      g.save();g.strokeStyle='#a9a7a0';g.lineWidth=4;g.beginPath();g.moveTo(site.x,site.y);
-      for(let i=1;i<=12;i++)g.lineTo(site.x+(end-site.x)*i/12,site.y+(i%2?10:-10));
-      g.lineTo(end,site.y);g.stroke();g.restore();
-      ellipse(end-site.side*12,site.y,13,24,'#9f4052');ellipse(end-site.side*16,site.y-12,6,7,'#da8490');
+    g.save();g.translate(site.x-site.side*7,site.y);g.scale(site.side*k,k);g.translate(-A59.mount[0],-A59.mount[1]);
+    if(assetReady(img.a59Base))g.drawImage(img.a59Base,...A59.base);
+    const short=pose.length<=A59.warning,spring=short?img.a59SpringShort:img.a59SpringLong;
+    if(assetReady(spring))g.drawImage(spring,A59.springX,short?80:70,pose.length,short?180:200);
+    if(assetReady(img.a59Glove))g.drawImage(img.a59Glove,pose.gloveX,A59.gloveY);
+    g.restore();
+    if(qaDebug&&['extend','hold'].includes(phase.state)){
+      const b=shaftPunchContactBounds(site,phase.distance,phase.distance);g.strokeStyle='#ffcf70';g.strokeRect(b.left,b.top,b.right-b.left,b.bottom-b.top);
     }
   }
 }
 function drawShaftFire(){
   for(const site of shaftFireSites){
     if(site.y<camY-80||site.y>camY+H+80)continue;
-    const bounds=shaftFireBounds(site),{state,phase}=shaftFireState(site);
-    const w=bounds.right-bounds.left,h=bounds.bottom-bounds.top;
-    g.save();
-    // A58 placeholder housing fitted to the existing wall support; final nozzle art pending.
-    const hx=site.side===1?site.x-17:site.x;
-    rect(hx,site.y-27,17,54,'#665143');rect(hx+3,site.y-18,11,36,'#33282a');
-    ellipse(hx+8.5,site.y-21,3,3,state==='burning'?'#ff683d':state==='warning'?'#ffc153':'#759189');
+    const bounds=shaftFireBounds(site),{state,phase}=shaftFireState(site),w=bounds.right-bounds.left,h=bounds.bottom-bounds.top;
     if(state==='warning'){
-      rect(bounds.left,bounds.top,w,h,'#ffbd3040');
-      g.strokeStyle='#ffcb65';g.lineWidth=2;g.setLineDash([6,4]);g.strokeRect(bounds.left,bounds.top,w,h);g.setLineDash([]);
+      rect(bounds.left,bounds.top,w,h,'#ffbd3040');g.save();g.strokeStyle='#ffcb65';g.setLineDash([6,4]);g.strokeRect(bounds.left,bounds.top,w,h);g.restore();
       txt('⚠ 預警 '+Math.ceil((SHAFT_FIRE.warning-phase)/60)+'s',(bounds.left+bounds.right)/2,bounds.top-7,12,'#ffe4a2');
-    }else if(state==='burning'){
-      rect(bounds.left,bounds.top,w,h,'#e5522840');
-      const sheet=img.torchFlame;
-      if(assetReady(sheet)){
-        const frame=flameFrame(site.offset%6),{cell,columns,frames}=TORCH_FLAME;
-        const [sx,sy,ex,ey]=frames[frame];
-        g.translate(site.x,site.y);g.scale(site.side,1);g.rotate(Math.PI/2);
-        g.drawImage(sheet,(frame%columns)*cell+sx,Math.floor(frame/columns)*cell+sy,ex-sx,ey-sy,-h/2,-w,h,w);
-      }else txt('噴火！',(bounds.left+bounds.right)/2,site.y+5,14,'#ffcf92');
-    }else{
-      txt('冷卻',(bounds.left+bounds.right)/2,site.y+4,12,'#b8d3cf');
+    }
+    const nozzle=state==='warning'?img.a58Warning:state==='cooldown'?img.a58Cooldown:img.a58Idle;
+    g.save();g.translate(site.x-site.side*7,site.y);g.scale(site.side*A58.scale,A58.scale);g.translate(-A58.mount[0],-A58.mount[1]);
+    if(assetReady(nozzle))g.drawImage(nozzle,0,0);
+    if(state==='warning'&&assetReady(img.a58Sparks))g.drawImage(img.a58Sparks,...A58.spark);
+    if(state==='burning'&&assetReady(img.a58Flame))g.drawImage(img.a58Flame,...A58.flame);
+    if(state==='cooldown'&&assetReady(img.a58Smoke)){
+      g.save();g.globalAlpha=Math.max(0,1-(phase-SHAFT_FIRE.warning-SHAFT_FIRE.burning)/40);g.drawImage(img.a58Smoke,...A58.smoke);g.restore();
     }
     g.restore();
+    if(state==='burning'&&!assetReady(img.a58Flame))rect(bounds.left,bounds.top,w,h,'#e5522840');
     if(qaDebug&&state==='burning'){g.strokeStyle='#ffbe80';g.strokeRect(bounds.left,bounds.top,w,h);}
   }
 }
@@ -3652,7 +3694,17 @@ if(scene==='hall'){
   drawHallGround(WELL_MOUTH,floor,0,surface.lift.x,!templeState().wellOpened,true);
   for(const ledge of surface.ledges){
     if(ledge.x+ledge.w<cam||ledge.x>cam+W)continue;
+    const split=ledge.y===floor&&ledge.x<HALL_SHAFT.left&&ledge.x+ledge.w>HALL_SHAFT.right;
+    g.save();if(split){g.beginPath();g.rect(ledge.x,0,HALL_SHAFT.left-ledge.x,H+150);g.rect(HALL_SHAFT.right,0,ledge.x+ledge.w-HALL_SHAFT.right,H+150);g.clip();}
     if(!surface.drawFloor(g,img,ledge.x,ledge.y,ledge.w,ledge.x))drawTerrainStrip(ledge.x,ledge.y,ledge.w);
+    g.restore();
+  }
+  if(HALL_SHAFT.right+240>=cam&&HALL_SHAFT.left-240<=cam+W){
+    const frame=wellEntranceFrame();
+    // Reuse original well rim art, not the hall backdrop. The clear opening matches collision.
+    drawHallGround(HALL_SHAFT.x,floor,HALL_SHAFT.x-frame.width/2,HALL_SHAFT.x+frame.width/2,false);
+    drawEngineeringLadder(HALL_SHAFT.x,floor-15,H+55);
+    txt('天井出口',HALL_SHAFT.x,floor-44,14,'#f6e5bd');
   }
   drawSurfaceCrush();
   surface.draw(g,img,surfaceState,cam,W);
@@ -3675,8 +3727,7 @@ if(scene==='hall'){
     for(const pickup of hallHydrogen){
       if(templeState().hallHydrogenPickups?.[pickup.x])continue;
       const frame=hallHydrogenGeometry(pickup);
-      line(frame.x,frame.y,pickup.x,pickup.deckY,'#e6d8bb',1.5);
-      g.drawImage(img.ball_H,frame.left,frame.top,img.ball_H.naturalWidth*frame.k,img.ball_H.naturalHeight*frame.k);
+      if(frame)drawGroundedFloatPickup(frame);
     }
   }
   for(const item of hallHeartPatches){
@@ -3759,7 +3810,7 @@ if(qaDebug){
 if(scene==='under')drawWallMarkers();
 drawShrines();
 if(scene==='hall'){
-  drawTempleDog(p,p.ground);
+  if(!hallExitTravel)drawTempleDog(p,p.ground);
   drawSurfaceSwarms();
   drawSurfaceGuards();
 }
@@ -3771,7 +3822,7 @@ let parasiteRunDrawn=false;
 g.save();g.filter=parasiteHeroFilter();
 if(accidentShot){
   drawAccidentHero();
-}else if(shaftClimb||shaftExitTravel){
+}else if(shaftClimb||shaftExitTravel||hallExitTravel){
   drawShaftClimber();
 }else if(inflating){
   if(!drawHeroPose('inflatePose',p.x,p.y,p.face))withNativePose(()=>drawPlayer(0));
@@ -3809,6 +3860,7 @@ if(finishedBalloon){
 }
 if(scene==='hall')surface.drawGateForeground(g,img,surfaceState,cam,W);
 if(burst>0){let r=(36-burst)*2+10;let gr=g.createRadialGradient(burstX,burstY,0,burstX,burstY,r);gr.addColorStop(0,burstType==='H'?'#fff5bc':'#b5ebff99');gr.addColorStop(.45,burstType==='H'?'#ff9a3dcc':'#b5ebff44');gr.addColorStop(1,'#ff6d2300');ellipse(burstX,burstY,r,r,gr)}for(let a of particles){g.globalAlpha=Math.min(1,a.life/15);rect(a.x,a.y,5,5,a.color);g.globalAlpha=1}if(scene==='hall')hallArt.foreground(g,img,surface.end,cam,W);g.restore();if(scene==='under'){let vign=g.createRadialGradient(480,270,250,480,270,560);vign.addColorStop(0,'#0000');vign.addColorStop(1,'#0006');rect(0,0,W,H,vign)}
+if(hallExitTravel&&hallExitTravel<=10)rect(0,0,W,H,'rgba(255,243,199,'+(.82*(1-hallExitTravel/10))+')');
 if(shaftExitTravel){
   const alpha=Math.min(1,shaftExitTravel/45);
   rect(0,0,W,H,'rgba(255,243,199,'+(alpha*.82)+')');
@@ -4412,7 +4464,7 @@ if(advDevMode()&&window.c35LaunchQa){
       'm04-shaft-jump':{x:5277,y:floor},'m04-shaft-fire-a':{deck:3,fire:0},
       'm04-shaft-fire-b':{deck:8,fire:1},'m04-shaft-fire-c':{deck:13,fire:2},
       'm04-shaft-bag-9':{deck:9,bag:true},'m04-shaft-bag-15':{deck:15,bag:true},
-      'm04-p2-punch-right':{deck:5},'m04-p2-punch-left':{deck:10},'m04-p2-fall':{deck:7},
+      'm04-p2-punch-right':{deck:5},'m04-p2-punch-left':{deck:10},'m04-p2-fall':{x:5015,y:230},'m04-p2-platform-drop':{deck:7},
       'm04-p2-ladder':{x:5202,y:-810},'m04-p2-ladder-no-dog':{x:5202,y:-810},'m04-p2-supply':{deck:6},
     }[scenario];
     if(shaftQa){

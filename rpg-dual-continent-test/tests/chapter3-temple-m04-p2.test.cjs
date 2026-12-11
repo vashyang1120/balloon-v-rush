@@ -5,7 +5,7 @@ const read=name=>fs.readFileSync(require.resolve('../'+name),'utf8');
 const temple=read('chapter3-temple.js'),dice=read('chapter3-treasure-interaction.js');
 const flight=require('../chapter3-temple-flight.js'),model=require('../chapter3-treasure-dice.js');
 function setup(){
-  const events=[],env={p:{x:5277,y:70,face:1,ground:true},dog:{x:0,y:0},player:{hp:3,w:40,h:64},keys:{},pressed:{},
+  const events=[],env={floor:470,p:{x:5277,y:70,face:1,ground:true},dog:{x:0,y:0},player:{hp:3,w:40,h:64},keys:{},pressed:{},
     bringBalloonDog:true,attached:false,inflating:false,horizontalInput:()=>0,sound:k=>events.push(k),notify:()=>{},releaseFlight:()=>{},releaseAction:()=>{}};
   vm.createContext(env);
   const code=temple.slice(temple.indexOf('const exitPlatforms='),temple.indexOf('const FIRE_START='));
@@ -25,11 +25,13 @@ test('spring glove retracts, warns, extends and hits only once without HP loss',
   assert.equal(api.read().shaftKnockFrames,24);assert.equal(api.read().shaftHurtFrames,30);
   assert.deepEqual(events,['player_hurt']);
 });
-test('only lower landings get no-damage hurt, same/upward jumps do not',()=>{
+test('only a high drop to shaft floor triggers no-damage Hurt',()=>{
   const {api}=setup();
   assert.equal(api.shaftFallHurt(-166,-166),false);
   assert.equal(api.shaftFallHurt(-166,-250),false);
-  assert.equal(api.shaftFallHurt(-166,-90),true);
+  assert.equal(api.shaftFallHurt(-166,-90),false);
+  assert.equal(api.shaftFallHurt(394,470),false);
+  assert.equal(api.shaftFallHurt(314,470),true);
   assert.equal(api.shaftFallHurt(-330,470),true);
   assert.equal(api.shaftFallHurt(null,470),false);
 });
@@ -70,7 +72,7 @@ test('temple duel saves roll before animation and claims only after visible resu
 
 test('ground, dungeon and shaft pickups use persistent unique claims and existing inventory',()=>{
   const {env}=setup(),saved={},inventory={roundBalloon:0};
-  Object.assign(env,{scene:'hall',playerInventory:inventory,templeState:()=>saved,sizes:{He:[]},stock:{He:0},v395Cap:()=>99,persistTemple:()=>{},sfxPlay:()=>{}});
+  Object.assign(env,{scene:'hall',playerInventory:inventory,templeState:()=>saved,sizes:{He:[]},stock:{He:0},groundedFloatPickupGeometry:item=>({hit:{x:item.x-20,y:item.deckY-59,w:40,h:40}}),rectsOverlap:(x,y,w,h,a,b,c,d)=>x<a+c&&x+w>a&&y<b+d&&y+h>b,v395Cap:()=>99,persistTemple:()=>{},sfxPlay:()=>{}});
   vm.runInContext(temple.slice(temple.indexOf('function collectTempleRoundPickups('),temple.indexOf('function drawTempleRoundPickups('))+'\nglobalThis.collect=collectTempleRoundPickups;globalThis.pickups=templeRoundPickups;',env);
   assert.equal(new Set(env.pickups.map(p=>p.id)).size,env.pickups.length);
   env.p.x=540;env.p.y=470;env.collect();env.collect();assert.equal(inventory.roundBalloon,1);
