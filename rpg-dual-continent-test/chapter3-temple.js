@@ -594,11 +594,10 @@ const ORIGINAL_WELL_OPENING=170;
 const WELL_MOUTH=(HALL_TRAP+HALL_EXIT)/2;
 const hallPlatforms=[{x:0,y:floor,w:HALL_TRAP},{x:HALL_EXIT,y:floor,w:surface.lift.x-HALL_EXIT},...surface.ledges,...surface.decks];
 const START=1050, SHOP=1880, WELL_HAY_TOP=floor-25;
-// Both underground exits meet the same surface elevation. Keep the old well
-// transit independent: the final shaft is a freely playable 980 px climb.
+// The old well stays at 980 px. The approved final shaft is independent.
 const WELL_DEPTH=980;
-const EXIT_SHAFT={left:5000,right:5410,ledgeY:floor-WELL_DEPTH,goalX:5290,
-  top:floor-WELL_DEPTH-240,returnX:surface.goal-210};
+const EXIT_SHAFT={left:5000,right:5410,ledgeY:floor-1360,goalX:5290,
+  top:floor-1360-240,returnX:surface.goal-210};
 const shaftCamX=(EXIT_SHAFT.left+EXIT_SHAFT.right-W)/2;
 const inFinalShaft=()=>scene==='under'&&p.x>=EXIT_SHAFT.left;
 const shaftCameraY=()=>inFinalShaft()?Math.max(EXIT_SHAFT.top,Math.min(0,p.y-300)):0;
@@ -625,9 +624,32 @@ let hallShrineFeedback;
 const exitSummary=document.createElement('h2');
 exitSummary.className='c35-exit-summary';
 exitSummary.textContent='已抵達出口天井 · 後續通往 3-6';
-const exitPlatforms=Array.from({length:18},(_,i)=>({
-  x:i%2?5230:5060,y:Math.max(EXIT_SHAFT.ledgeY,floor-56*(i+1)),w:i%2?117:122
-}));
+// PM-approved M04 P1: 17 one-way sandstone decks, exactly 12 px apart horizontally.
+const exitPlatforms=[394,314,230,154,70,-10,-90,-166,-250,-330,-414,-490,-570,-654,-730,-810,-890]
+  .map((y,i)=>({x:i%2?5064:5208,y,w:i%2?132:138}));
+const shaftFireSites=[{id:'A',x:5070,y:195,side:1,offset:0},
+  {id:'B',x:5340,y:-205,side:-1,offset:80},{id:'C',x:5070,y:-605,side:1,offset:160}];
+const SHAFT_FIRE={cycle:240,warning:48,burning:60,length:89,halfHeight:24};
+let shaftFireClock=0;
+const shaftFireHits=new Map();
+function shaftFireState(site,clock=shaftFireClock){
+  const tick=clock+site.offset, phase=tick%SHAFT_FIRE.cycle;
+  return {cycle:Math.floor(tick/SHAFT_FIRE.cycle),phase,
+    state:phase<SHAFT_FIRE.warning?'warning':phase<SHAFT_FIRE.warning+SHAFT_FIRE.burning?'burning':'cooldown'};
+}
+function shaftFireBounds(site){
+  const end=site.x+site.side*SHAFT_FIRE.length;
+  return {left:Math.min(site.x,end),right:Math.max(site.x,end),top:site.y-SHAFT_FIRE.halfHeight,bottom:site.y+SHAFT_FIRE.halfHeight};
+}
+function shaftFireContact(bounds,left,right,top,bottom){
+  const l=Math.max(bounds.left,left),r=Math.min(bounds.right,right),t=Math.max(bounds.top,top),b=Math.min(bounds.bottom,bottom);
+  return l<r&&t<b?{x:(l+r)/2,y:(t+b)/2}:null;
+}
+const shaftRewards=[1,4,7,12,9,15].map(n=>{
+  const deck=exitPlatforms[n-1],bag=n===9||n===15;
+  return {x:deck.x+deck.w/2,y:deck.y-48,type:'coin',value:bag?10:1,coinBag:bag,saveX:'shaft-'+n,
+    diceId:bag?'3-5:shaft-bag-'+n:undefined};
+});
 const FIRE_START=2840, FIRE_END=3550, FIRE_RETRY=2750;
 const WALLS=[{x:2250,height:135},{x:2445,height:170},{x:2640,height:219}];
 const WALL_WIDTH=92;
@@ -653,10 +675,9 @@ const underground=[
   {x:3970,y:420,w:160},{x:4220,y:365,w:150},{x:4460,y:310,w:155},{x:4690,y:470,w:720},
   {x:160,y:370,w:180},{x:420,y:325,w:150},{x:690,y:380,w:160},
   ...WALLS.map(({x,height})=>({x,y:floor-height,w:WALL_WIDTH})),
-  ...exitPlatforms,
-  ...[[3910,454],[4140,397],[4390,341],[4620,410]].map(([x,y])=>({x,y,w:66}))
+  ...exitPlatforms
 ];
-const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24,coinBag:true},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:floor-10,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'}];
+const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24,coinBag:true},{x:485,y:275,type:'coin'},{x:740,y:330,type:'coin'},{x:610,y:420,type:'coin'},{x:280,y:420,type:'coin'},{x:1340,y:420,type:'coin'},{x:1190,y:floor-10,type:'H'},{x:1840,y:420,type:'coin'},{x:1720,y:420,type:'coin',saveX:2290},{x:3040,y:420,type:'coin'},{x:3475,y:420,type:'coin'},{x:3750,y:420,type:'coin'},{x:4050,y:370,type:'coin'},{x:4300,y:315,type:'coin'},{x:4530,y:260,type:'coin'},{x:4850,y:420,type:'coin'},...shaftRewards];
 // A note is discoverable only after its catalog entry is registered.
 // Both routes use one collection ID so they cannot award duplicate copies.
 const templeNotePlaces=Object.freeze({
@@ -1587,6 +1608,30 @@ function wellTorchContact(level,side){
   const bounds=torchFlameBounds({x,y:level-82,phase:side<0?1:4});
   return {x:x-side*((bounds.left+bounds.right)/2-x),y:(bounds.top+bounds.bottom)/2};
 }
+// Periodic shaft jets share the existing gas consequences, but never modify global flight physics.
+function checkShaftFire(oldY,oldX){
+  for(const site of shaftFireSites){
+    const phase=shaftFireState(site);
+    if(phase.state!=='burning')continue;
+    let hit=shaftFireHits.get(site.id);
+    if(hit?.cycle!==phase.cycle){hit={cycle:phase.cycle,body:false,balloon:false};shaftFireHits.set(site.id,hit);}
+    const bounds=shaftFireBounds(site),l=Math.min(oldX,p.x),r=Math.max(oldX,p.x),top=Math.min(oldY,p.y),bottom=Math.max(oldY,p.y);
+    if(attached&&!hit.balloon){
+      const half=flightCount>1?45:22;
+      const contact=shaftFireContact(bounds,l-half,r+half,top-153,bottom-101);
+      if(contact){
+        hit.balloon=true;
+        if(flight.heatLoss[flightGas]==='accident'){injury(flightGas,contact);return;}
+        popFlightBalloon();if(!flightCount)releaseFlight();
+      }
+    }
+    if(!hit.body&&shaftFireContact(bounds,l-player.w/2,r+player.w/2,top-player.h,bottom)){
+      hit.body=true;
+      if(encounterHurt(false,1))return;
+      notify('小心噴火！先到對側安全平台等待冷卻');
+    }
+  }
+}
 function heatCheck(oldY,oldX){
   if(wellFlying){
     for(const {level,side} of WELL_HEAT){
@@ -1602,6 +1647,7 @@ function heatCheck(oldY,oldX){
     if(p.y<=75)wellReturn();
     return;
   }
+  if(inFinalShaft()){checkShaftFire(oldY,oldX);return;}
   const firstContact=attached&&!fireSeen.has(FIRE_TORCH)&&balloonTorchContact(FIRE_TORCH,oldY,oldX);
   if(firstContact){
     fireSeen.add(FIRE_TORCH);
@@ -1643,7 +1689,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){shaftFireClock=0;shaftFireHits.clear();surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -2081,6 +2127,7 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
+  if(inFinalShaft())shaftFireClock++;
   if(scarabLesson==='guide'){
     if(!pressed.ArrowLeft&&!pressed.KeyA&&!pressed.ArrowRight&&!pressed.KeyD){pressed={};return;}
     pressed={};
@@ -2220,7 +2267,7 @@ function update(){
   // Do not let players leave the raised shaft through its side wall. The
   // lower opening is still freely walkable in both directions.
   if(scene==='under'&&oldX>=EXIT_SHAFT.left&&oldY<155)
-    p.x=Math.max(EXIT_SHAFT.left+10,Math.min(EXIT_SHAFT.right-10,p.x));
+    p.x=Math.max(EXIT_SHAFT.left+TORCH_SUPPORT_WIDTH+9,Math.min(EXIT_SHAFT.right-TORCH_SUPPORT_WIDTH-9,p.x));
   const inExit=inFinalShaft();
   const top=scene==='hall'?69:wellFlying?65:inExit?EXIT_SHAFT.top+75:
     attached?(p.x>=2150&&p.x<FIRE_START?225:ceiling(p.x)+145):nearWell()?75:ceiling(p.x)+75;
@@ -2333,7 +2380,7 @@ function update(){
         if(a.coinBag){
           const remaining=coinValue(a);
           if(remaining){
-            offerDiceReward({id:'3-5:west-coin-bag',coin:a,coins:remaining,isClaimed:()=>seen.has(a),claimStageReward:amount=>{
+            offerDiceReward({id:a.diceId||'3-5:west-coin-bag',coin:a,coins:remaining,isClaimed:()=>seen.has(a),claimStageReward:amount=>{
               if(seen.has(a))return false;
               seen.add(a);collectedCoins.set(a,amount);score+=amount;persistTemple();
               notify('金幣包！金幣 +'+amount);return true;
@@ -2543,6 +2590,9 @@ function syncTorchAudio(playing){
     const ear=p.y-62;
     for(const flame of [FIRE_TORCH,...flames])distance=Math.min(distance,
       Math.hypot(p.x-flame.x,ear-(flame.y-29)));
+    if(inFinalShaft())for(const site of shaftFireSites){
+      if(shaftFireState(site).state==='burning')distance=Math.min(distance,Math.hypot(p.x-(site.x+site.side*44),ear-site.y));
+    }
     for(const {level,side} of WELL_HEAT)distance=Math.min(distance,
       Math.hypot(p.x-(START+side*WELL_TORCH_INSET),ear-(level-111)));
     for(const {left,right} of FIRE_PITS){
@@ -2898,6 +2948,34 @@ function drawAccidentEffects(){
     drawHeroPose('hero_hurt',x,feet,face);
     g.restore();
   });
+}
+// Reuse the approved flame atlas horizontally; dedicated jet/nozzle artwork is pending.
+// The exact same rectangle drives visible flames, warning telegraph and contact.
+function drawShaftFire(){
+  for(const site of shaftFireSites){
+    if(site.y<camY-80||site.y>camY+H+80)continue;
+    const bounds=shaftFireBounds(site),{state,phase}=shaftFireState(site);
+    const w=bounds.right-bounds.left,h=bounds.bottom-bounds.top;
+    g.save();
+    if(state==='warning'){
+      rect(bounds.left,bounds.top,w,h,'#ffbd3040');
+      g.strokeStyle='#ffcb65';g.lineWidth=2;g.setLineDash([6,4]);g.strokeRect(bounds.left,bounds.top,w,h);g.setLineDash([]);
+      txt('⚠ 預警 '+Math.ceil((SHAFT_FIRE.warning-phase)/60)+'s',(bounds.left+bounds.right)/2,bounds.top-7,12,'#ffe4a2');
+    }else if(state==='burning'){
+      rect(bounds.left,bounds.top,w,h,'#e5522840');
+      const sheet=img.torchFlame;
+      if(assetReady(sheet)){
+        const frame=flameFrame(site.offset%6),{cell,columns,frames}=TORCH_FLAME;
+        const [sx,sy,ex,ey]=frames[frame];
+        g.translate(site.x,site.y);g.scale(site.side,1);g.rotate(Math.PI/2);
+        g.drawImage(sheet,(frame%columns)*cell+sx,Math.floor(frame/columns)*cell+sy,ex-sx,ey-sy,-h/2,-w,h,w);
+      }else txt('噴火！',(bounds.left+bounds.right)/2,site.y+5,14,'#ffcf92');
+    }else{
+      txt('冷卻',(bounds.left+bounds.right)/2,site.y+4,12,'#b8d3cf');
+    }
+    g.restore();
+    if(qaDebug&&state==='burning'){g.strokeStyle='#ffbe80';g.strokeRect(bounds.left,bounds.top,w,h);}
+  }
 }
 function drawExitShaft(){
   const {left,right,top}=EXIT_SHAFT;
@@ -3459,6 +3537,7 @@ for(const a of items){
   }
 }
 if(cam+W>EXIT_SHAFT.left){
+  drawShaftFire();
   drawAdventureItemIcon('goalFlag',EXIT_SHAFT.goalX+ADVENTURE_ITEM_ICON.goalFlagOffsetX,
     EXIT_SHAFT.ledgeY+ADVENTURE_ITEM_ICON.goalFlagOffsetY,ADVENTURE_ITEM_ICON.goalFlagScale,ADVENTURE_ITEM_ICON.goalFlagAlpha);
 }
@@ -4106,6 +4185,17 @@ if(advDevMode()&&window.c35LaunchQa){
       'dungeon-start':START,'vendor-notes':gasNotePlaces.under.x-185,'fire-route':FIRE_RETRY,
       'exit-shaft':EXIT_SHAFT.left+32,'m04-exit-top':EXIT_SHAFT.goalX-30};
     moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:scenario==='dungeon-start'?WELL_HAY_TOP:scenario==='m04-exit-top'?EXIT_SHAFT.ledgeY:floor);
+    const shaftQa={
+      'm04-shaft-jump':{x:5277,y:floor},'m04-shaft-fire-a':{deck:3,fire:0},
+      'm04-shaft-fire-b':{deck:8,fire:1},'m04-shaft-fire-c':{deck:13,fire:2},
+      'm04-shaft-bag-9':{deck:9,bag:true},'m04-shaft-bag-15':{deck:15,bag:true},
+    }[scenario];
+    if(shaftQa){
+      const deck=shaftQa.deck&&exitPlatforms[shaftQa.deck-1];
+      moveToSafe(shaftQa.x??(deck.x+deck.w/2-(shaftQa.bag?50:0)),shaftQa.y??deck.y);
+      if(shaftQa.fire!==undefined)shaftFireClock=(SHAFT_FIRE.cycle-shaftFireSites[shaftQa.fire].offset)%SHAFT_FIRE.cycle;
+      if(shaftQa.bag){playerInventory.unlockedRecipes.balloonDice=true;playerInventory.craftedItems.balloonDice=Math.max(1,v395Count('balloonDice'));}
+    }
     cam=templeCameraX();camY=shaftCameraY();
     if(scenario==='teach'){
       unlocked.H=true;tankGas.H=TANK_MAX;tutorialTank='H';tutorialShown=true;
@@ -4124,16 +4214,17 @@ if(advDevMode()&&window.c35LaunchQa){
         freeRounds+=Math.max(0,24-availableRounds());
       }
     }
-    if(scenario==='fire-route'||scenario==='exit-shaft'){
+    if(scenario==='fire-route'||scenario==='exit-shaft'||shaftQa){
       unlocked.He=true;
       tankGas.He=TANK_MAX;
-      sizes.He=Array(scenario==='exit-shaft'?10:14).fill(1);
+      sizes.He=Array(scenario==='m04-shaft-jump'?0:scenario==='exit-shaft'||shaftQa?10:14).fill(1);
       stock.He=sizes.He.length;
       if(scenario==='exit-shaft'){
         unlocked.H=true;tankGas.H=TANK_MAX;sizes.H=Array(9).fill(1);stock.H=9;
       }
-      gear='ballHe';
-      checkpoint={x:p.x,y:p.y};
+      gear=scenario==='m04-shaft-jump'?'sword':'ballHe';
+      if(scenario==='m04-shaft-jump'){sizes.H=[];sizes.U=[];stock.H=stock.U=0;tankGas.He=0;}
+      checkpoint=shaftQa?{x:5277,y:floor}:{x:p.x,y:p.y};
     }
     if(scenario==='inflate-art'){
       unlocked.H=true;
