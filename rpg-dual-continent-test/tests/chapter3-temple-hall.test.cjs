@@ -83,7 +83,8 @@ test('shaft camera covers base and top; return point precedes the shared surface
   assert.ok(e.shaft.returnX<e.surface.goal);
   e.scene='hall';e.p.x=e.shaft.returnX;e.p.y=470;
   assert.equal(e.cy(),0);
-  assert.ok(source.includes('returnFromFinalShaft();return;'));
+  assert.ok(source.includes('beginShaftExit();return;'));
+  assert.ok(source.includes('if(shaftExitTravel>=46)returnFromFinalShaft();'));
   assert.ok(source.includes('if(p.ground&&p.x>=surface.goal)win();'));
 });
 
