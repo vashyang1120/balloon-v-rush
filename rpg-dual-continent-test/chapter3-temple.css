@@ -143,3 +143,7 @@ body:has(#game-wrapper.c35-recovering) #qa-tool-btn,
 #c35-ui .chargeStandard{position:absolute;inset:auto -4px var(--standard);border-bottom:2px dashed #ffe380}
 
 .c35-exit-summary{margin:.4em 0 .65em;color:#ffe5a4;font:700 clamp(17px,2.8vw,26px)/1.25 system-ui,sans-serif}
+
+/* Local climb controls; existing movement / equipment positions remain untouched. */
+#c35-ui #c35-climbControls:not([hidden]){position:absolute;right:24%;bottom:23%;display:flex;gap:6px;pointer-events:auto;touch-action:none}
+#c35-ui #c35-climbControls button{position:static;pointer-events:auto;min-width:44px;min-height:44px;touch-action:none;user-select:none;font-size:clamp(15px,3cqw,28px)}
