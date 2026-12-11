@@ -20,7 +20,7 @@
   const directQa = direct && query.get('guest') === '1' && query.get('sandbox') === '1' && [
     'practice-walls','base-lift','well-accident','well-foil-accident','well-helium','hall-art',
     'vendor-first','vendor-disguised','fireMixed','dungeon-start','flight-guide',
-    'vendor-notes','fire-route','exit-shaft','m04-exit-top','m04-hall-high','m04-shaft-return',
+    'vendor-notes','fire-route','exit-shaft','m04-shaft-jump','m04-shaft-fire-a','m04-shaft-fire-b','m04-shaft-fire-c','m04-shaft-bag-9','m04-shaft-bag-15','terrain-east','m04-exit-top','m04-hall-high','m04-shaft-return',
     'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
     'temple-dual-gates','temple-parasite','temple-rescue','temple-failed',
     'temple-sword-guard','temple-hammer-guard','temple-crusher','temple-ground-hydrogen',
