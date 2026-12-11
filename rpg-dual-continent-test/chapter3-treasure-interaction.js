@@ -167,14 +167,19 @@ function offerDiceReward(source) {
         if (ch3TreasureClaim(source, null)) rpgClose('finished');
         return;
       }
-      const rolls = { player: chapter3TreasureDice.rollFace(), spirit: chapter3TreasureDice.rollFace() };
-      const result = ch3TreasureClaim(source, rolls);
+      const deferred=Boolean(source.claimStageReward);
+      const pending=source.pendingStageRoll?.();
+      const rolls = pending||{ player: chapter3TreasureDice.rollFace(), spirit: chapter3TreasureDice.rollFace() };
+      if(deferred&&!pending)source.saveStageRoll?.(rolls);
+      // Temple rewards must remain in the world until the duel is revealed.
+      const result = deferred?chapter3TreasureDice.payoutCoins(source.coins,rolls):ch3TreasureClaim(source, rolls);
       if (!result) {
         choice.text = '未能儲存這次挑戰，請再試一次。';
         rpgShowPage(scene.pages.indexOf(choice));
         return;
       }
-      showDiceDuel(scene, rolls, result);
+      scene.onOption=()=>{};
+      showDiceDuel(scene, rolls, result,deferred?()=>ch3TreasureClaim(source,rolls):null);
     },
   };
   const opened = rpgOpen(scene);
@@ -193,7 +198,7 @@ function closeChapter3TreasureChoice() {
   if (rpgActive?.id === 'chapter3-treasure-invite') rpgClose('reset');
 }
 
-async function showDiceDuel(scene, rolls, result) {
+async function showDiceDuel(scene, rolls, result, settle=null) {
   const overlay = document.getElementById('rpg-overlay');
   const board = overlay.querySelector('.rpg-dice-board');
   const g = board.getContext('2d');
@@ -239,4 +244,9 @@ async function showDiceDuel(scene, rolls, result) {
   };
   scene.onOption = () => rpgClose('finished');
   rpgShowPage(0);
+  // Reveal the faces and outcome first; only then change the temple coin ledger.
+  if(settle&&!settle()){
+    scene.pages[0].text+='\n結算尚未儲存，請返回後重新領取。';
+    rpgShowPage(0);
+  }
 }
