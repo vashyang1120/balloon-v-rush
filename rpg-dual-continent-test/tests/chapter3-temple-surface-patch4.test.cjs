@@ -32,7 +32,9 @@ test('walking into the button from the side or rising through it does not trigge
   const state = surface.create();
   const control = surface.controls[0];
   assert.equal(arrive(state, control, -1), null);
-  assert.equal(arrive(state, control, 1, 23), null);
+  assert.equal(arrive(state, control, 1, 45), null); // entirely outside the approved 86px body
+  const atEdge=surface.create();
+  assert.ok(arrive(atEdge,control,1,42)?.entered);
   const tops = surface.controls.map(item => surface.buttonY(item, state));
   assert.equal(surface.buttonContact(state, { x: control.x, y: 470, vy: 1 }, 469, tops), null);
   assert.equal(state.liftGoal, surface.lift.low);

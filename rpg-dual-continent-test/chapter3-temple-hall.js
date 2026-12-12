@@ -42,6 +42,60 @@
   const extent=6520;
   const artFloor=460, base=448;
   const paving=470;
+  // A41 V4 approved world-coordinate contract. The formal PNGs have not
+  // passed PM review yet: registration stays null, so no missing requests
+  // are issued and P5's temporary backdrop is unchanged.
+  const v4Zones=Object.freeze([
+    ['A',0,1343],['B',1343,3200],['C',3200,4450],
+    ['D',4450,5900],['E',5900,7305],['F',7305,8085]
+  ].map(([id,start,end])=>Object.freeze({id,start,end})));
+  const v4Anchors=Object.freeze({width:8085,height:540,scale:2,seamBleed:64,
+    floor:470,rearSill:460,guardianSole:448,beamBottom:105,
+    humans:Object.freeze([692,1105,1500,1940,2820,5192,5318]),
+    guardians:Object.freeze([248,7465]),ericNiche:Object.freeze([7271,7659]),
+    well:Object.freeze([1227,1343]),shaftReturn:7725,goal:7935});
+  // Registration adapter: map the approved delivery manifest's six PNGs
+  // to these exact core intervals and explicit left/right bleed in world px.
+  // This is an engine-side contract, not an assumption about the artist's
+  // final manifest field names.
+  function validateV4Manifest(manifest){
+    if(!manifest||manifest.width!==8085||manifest.height!==540||manifest.scale!==2||
+       !Array.isArray(manifest.regions)||manifest.regions.length!==6)throw new Error('A41 V4 world size or region count');
+    const paths=new Set();
+    const regions=manifest.regions.map((r,i)=>{
+      const zone=v4Zones[i];
+      if(r.id!==zone.id||r.start!==zone.start||r.end!==zone.end)throw new Error('A41 V4 core interval '+zone.id);
+      if(![r.leftBleed,r.rightBleed].every(v=>Number.isInteger(v)&&v>=0&&v<=64))throw new Error('A41 V4 bleed '+zone.id);
+      if(r.width!==2*(zone.end-zone.start+r.leftBleed+r.rightBleed)||r.height!==1080)throw new Error('A41 V4 PNG dimensions '+zone.id);
+      if(typeof r.file!=='string'||!/^hall\/[A-Za-z0-9_./-]+\.png$/i.test(r.file)||r.file.split('/').includes('..')||paths.has(r.file))throw new Error('A41 V4 PNG path '+zone.id);
+      paths.add(r.file);
+      return Object.freeze({...r,key:'hallV4'+zone.id});
+    });
+    for(let i=1;i<regions.length;i++)if(regions[i-1].rightBleed+regions[i].leftBleed<64)throw new Error('A41 V4 unsafe seam '+regions[i].id);
+    return Object.freeze({...manifest,regions:Object.freeze(regions)});
+  }
+  const approvedV4Manifest=null;
+  const activeV4=approvedV4Manifest?validateV4Manifest(approvedV4Manifest):null;
+  function v4Files(manifest){
+    return Object.fromEntries((manifest?.regions??[]).map(r=>[r.key,r.file]));
+  }
+  Object.assign(files,v4Files(activeV4));
+  function v4Ready(art,manifest=activeV4){
+    return Boolean(manifest&&manifest.regions.every(r=>{
+      const image=art[r.key];return image?.naturalWidth===r.width&&image.naturalHeight===r.height;
+    }));
+  }
+  function drawV4Backdrop(ctx,art,cam,width,manifest=activeV4){
+    if(!v4Ready(art,manifest))return false;
+    // Only the approved core is shown. The shared bleed is for art seam
+    // safety; it is not stretched, mirrored, blended or double drawn.
+    for(const r of manifest.regions){
+      if(r.end<=cam||r.start>=cam+width)continue;
+      const w=r.end-r.start;
+      ctx.drawImage(art[r.key],r.leftBleed*2,0,w*2,1080,r.start-cam,0,w,540);
+    }
+    return true;
+  }
   // Source-pixel axes of the recessed opening, measured at the sill.
   const nicheSupports = {
     1:[123,577], 2:[122,577], 3:[120,575],
@@ -73,6 +127,7 @@
   }
 
   function backdrop(ctx,art,cam,width){
+    if(drawV4Backdrop(ctx,art,cam,width))return;
     const wall=art.sandstone;
     if(!wall?.naturalWidth)return;
     row(ctx,wall,cam*.72,0,width,paving);
@@ -116,14 +171,50 @@
     ctx.restore();
   }
 
+  function drawHumanStatue(ctx,art,person,cam,width){
+    const niche=art['humanNiche'+person.niche],statue=art[person.statue];
+    if(!niche?.naturalWidth||!statue?.naturalWidth)return;
+    const {left,top,width:w,height}=statuePlacement(person,niche,statue);
+    if(left+w>=cam&&left<=cam+width)ctx.drawImage(statue,left,top,w,height);
+  }
+  function drawGuardianStatues(ctx,art,cam,width,shrineId,shrineAge,position){
+    for(const {x:anchor,statue,eyes} of guardians){
+      const x=position(anchor);
+      const image=art[statue];
+      if(!image?.naturalWidth||x+137<cam||x-137>cam+width)continue;
+      const scale=274/image.naturalWidth;
+      const height=image.naturalHeight*scale;
+      const left=x-137, top=base-height;
+      ctx.drawImage(image,left,top,274,height);
+      if(statue===shrineId)glowEyes(ctx,eyes,left,top,scale,shrineAge);
+    }
+  }
   function architecture(ctx,art,cam,width,shrineId,shrineAge,eastExtension=0,guardExtension=0){
     const position=x=>x>=5880?x+eastExtension:x>=5670?x+eastExtension-guardExtension:x;
+    if(v4Ready(art)){
+      // The formal background already carries the fixed architecture and
+      // niches. Existing light, statues, their eyes, terrain and mechanisms
+      // remain independent live layers.
+      drawLights();
+      for(const person of people)drawHumanStatue(ctx,art,person,cam,width);
+      drawGuardianStatues(ctx,art,cam,width,shrineId,shrineAge,position);
+      return;
+    }
     function placeAt(key,x,feet,scale=.5){
       const image=art[key];
       if(!image?.naturalWidth)return;
       const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
       if(x+w/2<cam||x-w/2>cam+width)return;
       ctx.drawImage(image,x-w/2,feet-h,w,h);
+    }
+    function drawLights(){
+      for(const x of [420,943,1438,2140,2655,3280,3830,4460,4900,5360,5880,6315]){
+        // The supplied light has a small transparent visible core, so it
+        // remains a subtle lighting layer instead of another opaque bay.
+        ctx.save();ctx.globalAlpha*=.62;
+        placeAt('light',position(x+30),431);
+        ctx.restore();
+      }
     }
     // A42 architectural bays are opaque, not transparent props. Reserve the
     // accepted statue facades before arranging any decorative masonry.
@@ -156,23 +247,14 @@
     for(const x of supports)bay('pillar',x,.5,114,32);
     for(const {key,x,scale} of bays)placeAt(key,x,artFloor,scale);
 
-    for(const x of [420,943,1438,2140,2655,3280,3830,4460,4900,5360,5880,6315]){
-      // The supplied light has a small transparent visible core, so it
-      // remains a subtle lighting layer instead of another opaque bay.
-      ctx.save();ctx.globalAlpha*=.62;
-      placeAt('light',position(x+30),431);
-      ctx.restore();
-    }
+    drawLights();
 
     // All approved niches, statue placement and shrine eye anchors stay fixed.
     for(const {x} of guardians)placeAt('guardianNiche',position(x),artFloor);
     for(const person of people){
       const nicheKey='humanNiche'+person.niche;
-      const niche=art[nicheKey],statue=art[person.statue];
       placeAt(nicheKey,position(person.x),artFloor);
-      if(!niche?.naturalWidth||!statue?.naturalWidth)continue;
-      const {left,top,width:w,height}=statuePlacement(person,niche,statue);
-      if(left+w>=cam&&left<=cam+width)ctx.drawImage(statue,left,top,w,height);
+      drawHumanStatue(ctx,art,person,cam,width);
     }
 
     // The beam is a continuous world-anchored cornice. Native pillar height
@@ -189,19 +271,11 @@
       if(bays.some(b=>b.key==='pillar'&&Math.abs(b.x-x)<(b.w+w)/2))continue;
       placeAt('clerestory',x,131);
     }
-    for(const {x:anchor,statue,eyes} of guardians){
-      const x=position(anchor);
-      const image=art[statue];
-      if(!image?.naturalWidth||x+137<cam||x-137>cam+width)continue;
-      const scale=274/image.naturalWidth;
-      const height=image.naturalHeight*scale;
-      const left=x-137, top=base-height;
-      ctx.drawImage(image,left,top,274,height);
-      if(statue===shrineId)glowEyes(ctx,eyes,left,top,scale,shrineAge);
-    }
+    drawGuardianStatues(ctx,art,cam,width,shrineId,shrineAge,position);
   }
 
   function foreground(ctx,art,end=extent,cam=0,viewport=960){
+    if(v4Ready(art))return; // avoid old decorative endpoint columns over formal art
     const pillar=art.pillar;
     if(!pillar?.naturalWidth)return;
     // Foreground boundary columns sit on the near paving lip and have a
@@ -214,7 +288,8 @@
     }
   }
 
-  const model={files,extent,backdrop,architecture,foreground};
+  const model={files,extent,backdrop,architecture,foreground,
+    v4:{zones:v4Zones,anchors:v4Anchors,validate:validateV4Manifest,files:v4Files,ready:v4Ready,draw:drawV4Backdrop}};
   if(typeof module!=='undefined'&&module.exports)module.exports=model;
   else root.c35HallArt=model;
 })(globalThis);

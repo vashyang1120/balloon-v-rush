@@ -411,8 +411,12 @@ for(const [key,src] of Object.entries(ASSETS)){
   img[key]=image;
   image.src=src;
 }
+// P6: only register the three exact approved seam-fix PNGs after their
+// bytes are available. No missing requests or replacement art meanwhile.
+const A57_LADDER_FILES=null;
 const officialArt={
   ...accidentModel.files,
+  ...(A57_LADDER_FILES??{}),
   a57Climb:'shaft/A57/climb-sheet.png',a57Dog:'shaft/A57/dog-fixed.png',
   a58Idle:'shaft/A58/idle.png',a58Warning:'shaft/A58/warning.png',a58Cooldown:'shaft/A58/cooldown.png',
   ...Object.fromEntries([['start',4],['loop',12],['end',5]].flatMap(([part,count])=>
@@ -3286,9 +3290,35 @@ function drawEngineeringLadder(x,top,bottom){
     for(let y=bottom-rung/2;y>top;y-=rung){line(x-rail,y,x+rail,y,'#4b3931',8);line(x-rail,y-2,x+rail,y-2,'#e0bd73',4);}
     g.restore();
 }
+// Exact ART-A57-ladder-seam-fix manifest geometry. One uniform scale for
+// every module and all three existing ladder instances. The 126 px
+// outlet's visible span determines scale; middle pieces add two rungs.
+const A57_LADDER_LAYOUT={width:887,top:1090,middle:442,bottom:826,
+  topAlpha:190,bottomAlpha:824,rungPitch:221};
+function officialLadderLayout(x,top,bottom){
+  const m=A57_LADDER_LAYOUT,visibleBase=m.top-m.topAlpha+m.bottomAlpha;
+  const k=126/visibleBase;
+  const middleCount=Math.max(0,Math.round(((bottom-top)/k-visibleBase)/m.middle));
+  const height=m.top+middleCount*m.middle+m.bottom;
+  let y=bottom-(height-(m.bottom-m.bottomAlpha))*k;
+  const parts=['Top',...Array(middleCount).fill('Middle'),'Bottom'];
+  return parts.map(part=>{
+    const h=m[part.toLowerCase()]*k;
+    const pose={key:'a57Ladder'+part,x:x-m.width*k/2,y,w:m.width*k,h,k};
+    y+=h;return pose;
+  });
+}
+function drawTempleLadder(x,top,bottom){
+  const ready=A57_LADDER_FILES&&['Top','Middle','Bottom'].every(part=>{
+    const image=img['a57Ladder'+part];
+    return assetReady(image)&&image.naturalWidth===A57_LADDER_LAYOUT.width&&image.naturalHeight===A57_LADDER_LAYOUT[part.toLowerCase()];
+  });
+  if(!ready){drawEngineeringLadder(x,top,bottom);return;}
+  for(const {key,x,y,w,h} of officialLadderLayout(x,top,bottom))g.drawImage(img[key],x,y,w,h);
+}
 function drawShaftLadder(){
-  drawEngineeringLadder(SHAFT_LADDER.x,SHAFT_LADDER.top-12,SHAFT_LADDER.bottom);
-  drawEngineeringLadder(EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-126,EXIT_SHAFT.ledgeY);
+  drawTempleLadder(SHAFT_LADDER.x,SHAFT_LADDER.top-12,SHAFT_LADDER.bottom);
+  drawTempleLadder(EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-126,EXIT_SHAFT.ledgeY);
   txt('↑ 往地面',EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-143,14,'#fff3c9');
 }
 function drawShaftClimber(){
@@ -3846,7 +3876,7 @@ if(scene==='hall'){
     const frame=wellEntranceFrame();
     // Reuse original well rim art, not the hall backdrop. The clear opening matches collision.
     drawHallGround(HALL_SHAFT.x,floor,HALL_SHAFT.x-frame.width/2,HALL_SHAFT.x+frame.width/2,false);
-    drawEngineeringLadder(HALL_SHAFT.x,floor-15,H+55);
+    drawTempleLadder(HALL_SHAFT.x,floor-15,H+55);
     txt('天井出口',HALL_SHAFT.x,floor-44,14,'#f6e5bd');
   }
   drawSurfaceCrush();

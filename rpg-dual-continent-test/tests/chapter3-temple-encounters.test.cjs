@@ -634,33 +634,37 @@ test('the first escape knowledge is completed independently of discovering a shr
   assert.equal(calls.length,2);
 });
 
-test('merchant success dialog follows exactly one completed debit and delivery per purchase',()=>{
+test('merchant debits and delivers each successful purchase; thanks only once on explicit return',()=>{
   const runtime=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
   const purchase=runtime.slice(runtime.indexOf('function purchase(cost,apply){'),runtime.indexOf('const shop=document'));
+  const close=runtime.slice(runtime.indexOf('function closeShop('),runtime.indexOf('function needsPracticeSupplies('));
   const start=runtime.indexOf("      if(mode!=='shop'||n>item.room");
   const end=runtime.indexOf('\n    };',start);
   const click='function click(item,index,n){'+runtime.slice(start,end)+'}';
   const save={},purchases=[],grants=[];
-  const c={mode:'shop',playerInventory:{coins:20},collectedCoins:new Map(),shopQuantity:{0:1},
+  const c={mode:'shop',gameState:'playing',playerInventory:{coins:20},collectedCoins:new Map(),shopQuantity:{0:1},
     availableCoins:()=>c.playerInventory.coins,pendingCoins:()=>0,templeState:()=>save,persistTemple(){},play(){c.mode='play';},notify(){},
-    closeShop(){},vendor:text=>({text}),dialog(_,pages,buttons,id,after){purchases.push({id,pages,after});c.mode=id;},
-    openShop(){c.mode='shop';}};
-  vm.createContext(c);vm.runInContext(purchase+click,c);
+    shop:{hidden:false,classList:{remove(){}}},syncTempleMusic(){},window:{},vendor:text=>({text}),
+    dialog(_,pages,buttons,id,after){purchases.push({id,pages,after});c.mode=id;},openShop(){c.mode='shop';}};
+  vm.createContext(c);vm.runInContext('let shopPurchased=false;'+purchase+close+click,c);
   const item={kind:'floating',price:5,room:Infinity,apply:n=>grants.push(n)};
   c.click(item,0,1);
-  c.click(item,0,1);
-  assert.equal(c.playerInventory.coins,15);
-  assert.equal(grants.length,1);
-  assert.equal(purchases.length,1);
-  purchases[0].after();
   c.click(item,0,2);
   assert.equal(c.playerInventory.coins,5);
   assert.deepEqual(grants,[1,2]);
-  assert.equal(purchases.length,2);
-  purchases[1].after();
-  c.click(item,0,2);
-  assert.equal(purchases.length,2);
+  assert.equal(purchases.length,0);
+  c.click(item,0,2); // unaffordable, neither delivery nor charge
   assert.equal(c.playerInventory.coins,5);
+  assert.deepEqual(grants,[1,2]);
+  c.closeShop(true);
+  assert.equal(purchases.length,1);
+  assert.equal(purchases[0].id,'vendor-purchase');
+  purchases[0].after();c.openShop();c.closeShop(true);
+  assert.equal(purchases.length,1);
+  c.openShop();c.click(item,0,1);c.closeShop(false);
+  assert.equal(c.playerInventory.coins,0);
+  assert.deepEqual(grants,[1,2,1]);
+  assert.equal(purchases.length,1);
 });
 
 test('crusher completes the downstroke independently of hitting a swarm',()=>{

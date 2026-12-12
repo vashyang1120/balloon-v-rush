@@ -9,19 +9,22 @@ test('First well trap waits for downward crossing and persists before RPG',()=>{
   const end=source.indexOf('    if(p.y>565)',begin);
   const state={};
   const calls=[];
-  const ctx={p:{x:1210,y:450,vy:1},oldY:449,HALL_TRAP:1190,HALL_EXIT:1380,HALL_RETURN:1445,floor:470,
+  const ctx={p:{x:1285,y:450,vy:1},oldY:449,HALL_TRAP:1227,HALL_EXIT:1343,HALL_RETURN:1445,floor:470,
+    scarabLesson:null,dungeonEncounter:{swarms:[{}]},encounters:{setWestSwarmTerrain:(swarm,opened)=>{assert.equal(opened,true);calls.push('terrain');}},
     pressed:{},templeState:()=>state,persistTemple:()=>calls.push('saved'),sfxPlay:()=>calls.push('sound'),
     rpgLine:()=>null,dialog:()=>calls.push('dialog'),enterWell:()=>calls.push('reentry')};
-  const update=new vm.Script('(function(){'+source.slice(begin,end)+'})()');
+  const open=source.slice(source.indexOf('function openWellFor('),source.indexOf('function pendingCoins('));
+  const update=new vm.Script(open+'(function(){'+source.slice(begin,end)+'})()');
   update.runInNewContext(ctx);
   assert.deepEqual(calls,[]);
   ctx.oldY=470.55;ctx.p.y=471.65;
   update.runInNewContext(ctx);
   assert.equal(state.wellOpened,true);
-  assert.deepEqual(calls,['saved','sound','dialog']);
+  assert.equal(state.wellOpenedBy,'trap');
+  assert.deepEqual(calls,['terrain','saved','sound','dialog']);
   ctx.p.y=483;
   update.runInNewContext(ctx);
-  assert.deepEqual(calls,['saved','sound','dialog','reentry']);
+  assert.deepEqual(calls,['terrain','saved','sound','dialog','reentry']);
 });
 const flight=require('../chapter3-temple-flight.js');
 test('Balloon bundle has one grip and caps drawing without changing inventory',()=>{
@@ -137,8 +140,9 @@ test('A previous ledge cannot bypass the next wall, and each torch applies the s
     assert.equal(scope.crossingWall(x-11,x-7,470-height-10),x-7);
   }
   const hits=[];
-  Object.assign(scope,{wellFlying:true,wellHeatSeen:new Set(),WELL_HEAT:[{level:358},{level:237}],
-    p:{y:355},flightGas:'H',wellTorchContact:()=>({x:1000,y:246}),injury:gas=>hits.push(gas),popFlightBalloon:()=>{scope.flightCount--;},
+  Object.assign(scope,{wellFlying:true,wellHeatSeen:new Set(),WELL_HEAT:[{level:358,side:-1},{level:237,side:1}],
+    nearWell:()=>true,START:1050,WELL_TORCH_INSET:35,torchFlameBounds:({x,y})=>({left:x-15,right:x+15,top:y-55,bottom:y-13}),
+    p:{x:1050,y:355},flightGas:'H',wellTorchContact:()=>({x:1000,y:246}),injury:gas=>hits.push(gas),popFlightBalloon:()=>{scope.flightCount--;},
     releaseFlight:()=>hits.push('released'),notify:()=>{}});
   vm.runInNewContext(source.slice(source.indexOf('function heatCheck('),source.indexOf('function rpgLine(')),scope);
   scope.heatCheck(360,1050);
@@ -265,12 +269,20 @@ test('Surface stone slab collision follows the visible rising panel',()=>{
   const state=surface.create(), x=surface.gate.x;
   assert.ok(surface.crossGate(state,x-170,x,470,80,30)<x-140);
   assert.ok(surface.crossGate(state,x+170,x,470,80,30)>x+140);
-  assert.equal(surface.strike(state,{x:4670,y:389,w:70,h:55}),true);
-  assert.equal(surface.strike(state,{x:4670,y:389,w:70,h:55}),false);
+  const control=surface.controls.find(c=>c.id==='gate'&&c.target===surface.gate.id);
+  const strike=()=>{const y=surface.strikeFoot(control,state)-(1100-479)*.093;
+    return surface.strike(state,{x:control.x-3,y:y-3,w:6,h:6});};
+  assert.equal(strike(),true);
+  surface.step(state);
+  assert.ok(surface.crossGate(state,x-170,x,470,80,30)<x);
   for(let i=0;i<63;i++)surface.step(state);
-  assert.equal(state.gateTravel,729);
+  assert.equal(state.gates[surface.gate.id].travel,729);
   assert.equal(surface.crossGate(state,x-170,x,470,80,30),x);
-  assert.equal(surface.create().gateTravel,0);
+  assert.equal(state.gates[surface.gates[1].id].travel,0);
+  assert.equal(strike(),true);
+  for(let i=0;i<63;i++)surface.step(state);
+  assert.equal(state.gates[surface.gate.id].travel,0);
+  assert.ok(surface.crossGate(state,x-170,x,470,80,30)<x);
 });
 
 test('Surface lift uses its standing line in both directions and ignores moving requests',()=>{
