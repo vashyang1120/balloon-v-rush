@@ -71,7 +71,7 @@ test('shaft follows approved 1360px layout while the well stays 980px',()=>{
     for(;t<60;t++){vy+=.55;y+=vy;if(vy>=0&&y>=next.y-prev.y)break;}
     assert.ok(t<60&&(t+1)*3.8>=gap+18);
     assert.ok(prev.y-next.y>=76&&prev.y-next.y<=84);
-    if(prev.y!==470)assert.equal(gap,12);
+    if(prev.y!==470)assert.equal(gap,84);
     prev=next;
   }
   assert.ok(e.shaft.goalX>=prev.x&&e.shaft.goalX<prev.x+prev.w);

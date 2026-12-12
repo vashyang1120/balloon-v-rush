@@ -36,7 +36,7 @@ test('only a high drop to shaft floor triggers no-damage Hurt',()=>{
   assert.equal(api.shaftFallHurt(null,470),false);
 });
 test('ladder climbs both directions, carries dog only when following, restores on dismount',()=>{
-  const {env,api}=setup();env.p.x=5202;env.p.y=-810;
+  const {env,api}=setup();env.p.x=5275;env.p.y=-810;
   env.keys.ArrowUp=true;
   assert.ok(api.updateShaftClimb());assert.equal(api.read().shaftClimbDogFollowing,true);
   for(let i=0;i<40&&api.read().shaftClimb;i++)api.updateShaftClimb();

@@ -72,6 +72,9 @@ const templeSfx={
   c35TrapBreak:{path:'chapter3/temple/sfx_well_trap_break.mp3',vol:.82},
   c35HayLanding:{path:'chapter3/temple/sfx_hay_landing.mp3',vol:.82},
   c35Torch:{path:'chapter3/temple/sfx_torch_fire_loop.mp3',vol:.32,loop:true},
+  // The formal fire recording is quiet (-27.5 dBFS RMS); the 9.2s
+  // transient gives the shaft jet a clear start without a new source file.
+  c35ShaftFire:{bufferOf:'c35Torch',vol:2.2,loop:true,loopStart:9.15,loopEnd:10.75},
   c35ScarabWalk:{...SFX_DEFS.scorpionWalk,bufferOf:'scorpionWalk',vol:.37},
   c35ParasiteWarning:{path:'chapter3/temple/sfx_scarab_parasite_loop.wav',vol:.72,loop:true},
   c35MechanismRotate:{...SFX_DEFS.wdRedirectorRotate,bufferOf:'wdRedirectorRotate',minGapMs:0,maxVoices:3},
@@ -132,8 +135,8 @@ function stopMechanismAudio(){
   for(const {voice} of mechanismVoices.values())if(voice)sfxStopVoice(voice,80);
   mechanismVoices.clear();
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseParasiteAudio();stopMechanismAudio();}});
-addEventListener('pagehide',()=>{clearParasitePresentation();stopMechanismAudio();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pauseParasiteAudio();stopMechanismAudio();stopShaftFireAudio();}});
+addEventListener('pagehide',()=>{clearParasitePresentation();stopMechanismAudio();stopShaftFireAudio();});
 let fallVoice;
 function stopFallScream(){
   sfxStopVoice(fallVoice,65);
@@ -638,9 +641,11 @@ let hallShrineFeedback;
 const exitSummary=document.createElement('h2');
 exitSummary.className='c35-exit-summary';
 exitSummary.textContent='已抵達出口天井 · 後續通往 3-6';
-// PM-approved M04 P1: 17 one-way sandstone decks, exactly 12 px apart horizontally.
+// M04 P5: retain the 17 deck heights and alternate sides, but leave an
+// 84px continuous central opening (5160..5244) for the 60px-wide player.
 const exitPlatforms=[394,314,230,154,70,-10,-90,-166,-250,-330,-414,-490,-570,-654,-730,-810,-890]
-  .map((y,i)=>({x:i%2?5064:5208,y,w:i%2?132:138}));
+  .map((y,i)=>({x:i%2?5064:5244,y,w:i%2?96:102}));
+const SHAFT_DROP_CENTER=5202;
 const shaftFireSites=[{id:'A',x:5070,y:195,side:1,offset:0},
   {id:'B',x:5340,y:-205,side:-1,offset:104},{id:'C',x:5070,y:-605,side:1,offset:208}];
 const SHAFT_FIRE={cycle:312,warning:90,burning:90,length:89};
@@ -659,7 +664,7 @@ function shaftFireFrame(phase){
 }
 // A58 manifest: preserve uniform scale and align mount (22,285) to the stone face.
 const A58={scale:89/(663-20),mount:[22,285],flame:[420,130],spark:[420,168],smoke:[420,163],alpha:[20,25,663,288]};
-let shaftFireClock=0;
+let shaftFireClock=0,shaftFireAudioBurst=null;
 const shaftFireHits=new Map();
 function shaftFireState(site,clock=shaftFireClock){
   const tick=clock+site.offset, phase=tick%SHAFT_FIRE.cycle;
@@ -707,7 +712,7 @@ function shaftFireContact(bounds,left,right,top,bottom){
   return l<r&&t<b?{x:(l+r)/2,y:(t+b)/2}:null;
 }
 // A57/A58/A59 approved source layers; ladder parts remain the existing engineering version.
-const SHAFT_LADDER={x:5202,bottom:-730,top:-890,halfWidth:30,speed:2.8};
+const SHAFT_LADDER={x:5275,bottom:-730,top:-890,halfWidth:30,speed:2.8};
 // Original A57 manifest: 310×625 cell, 4 columns × 2 rows, each frame 140ms.
 const A57={width:310,height:625,columns:4,frameMs:140,root:[155,607],dogSize:[97,125],dogAnchor:[48,45],
   backAnchors:[[154,223],[158,223],[164,228],[172,230],[180,228],[180,224],[180,224],[173,226]]};
@@ -772,7 +777,7 @@ function updateShaftClimb(){
   p.x=SHAFT_LADDER.x;p.vx=p.vy=0;p.run=false;p.ground=false;
   if(direction){p.y=shaftLadderStep(p.y,direction);shaftClimbFrame++;}
   if((direction<0&&p.y===SHAFT_LADDER.top)||(direction>0&&p.y===SHAFT_LADDER.bottom)){
-    stopShaftClimb();p.x=5210;p.ground=true;shaftFallOrigin=p.y;sound('player_land');
+    stopShaftClimb();p.x=SHAFT_LADDER.x+5;p.ground=true;shaftFallOrigin=p.y;sound('player_land');
     if(direction<0)notify('已爬到地面出口，向右前進！');
   }
   return true;
@@ -1924,7 +1929,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){flightOrigin=null;flightElapsed=0;shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=hallExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){flightOrigin=null;flightElapsed=0;shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=hallExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);stopShaftFireAudio();wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -1934,7 +1939,7 @@ function sound(key){
   if(nativeKey&&SFX_DEFS[nativeKey])sfxPlay(nativeKey);
 }
 function dialog(title,text,buttons=[],kind='dialog',after=play,modeControlled=false){
-  stopGuardFootsteps();pauseParasiteAudio();stopMechanismAudio();
+  stopGuardFootsteps();pauseParasiteAudio();stopMechanismAudio();stopShaftFireAudio();
   mode=kind;
   releaseEquip(false);
   releaseAction();
@@ -2317,7 +2322,7 @@ function beginShaftExit(){
 function returnFromFinalShaft(){
   shaftExitTravel=0;shaftFallOrigin=null;
   // The player physically emerges through the new X7725 aperture.
-  releaseFlight();releaseAction();sfxLoop('c35Torch',false);
+  releaseFlight();releaseAction();sfxLoop('c35Torch',false);stopShaftFireAudio();
   scene='hall';returned=true;trapTime=0;hallExitTravel=1;
   shaftClimbDogFollowing=Boolean(bringBalloonDog);
   p.x=HALL_SHAFT.x;p.y=floor+65;p.ground=false;p.face=1;p.vx=p.vy=0;p.run=false;
@@ -2330,7 +2335,7 @@ function finishHallShaftExit(){
 }
 function enterFinalShaftFromHall(){
   releaseFlight();releaseAction();scene='under';landed=true;
-  moveToSafe(EXIT_SHAFT.goalX-55,EXIT_SHAFT.ledgeY);cam=templeCameraX();camY=shaftCameraY();
+  moveToSafe(SHAFT_LADDER.x,EXIT_SHAFT.ledgeY);cam=templeCameraX();camY=shaftCameraY();
   keys={};pressed={};notify('返回天井上層');
 }
 function win(){
@@ -2541,6 +2546,10 @@ function update(){
     });
     p.y=Math.max(top,p.y+p.vy);
   }
+  // An actual flight can reach above its launch deck. Remember its high
+  // point for a subsequent hay landing, without treating ordinary jumps
+  // or platform-to-platform drops as the special Hurt.
+  if(inFinalShaft()&&wear)shaftFallOrigin=Math.min(shaftFallOrigin??p.y,p.y);
   if(scene==='under'&&landed)p.x=crossingWall(oldX,p.x,p.y);
   if(scene==='hall'){
     p.x=surface.crossGate(surfaceState,oldX,p.x,p.y,player.h,player.w/2);
@@ -2852,7 +2861,50 @@ function stone(x,y,w,h,under){
     return;
   }
 let grad=g.createLinearGradient(0,y,0,y+h);grad.addColorStop(0,under?'#9e794e':'#e6bc80');grad.addColorStop(.18,under?'#735b43':'#be8b54');grad.addColorStop(1,under?'#292d35':'#967052');rect(x,y,w,h,grad);rect(x,y,w,5,under?'#cfab72':'#f5d59d');for(let r=0;r<Math.ceil(h/28);r++){let yy=y+8+r*28;line(x,yy,x+w,yy,'#392f2a88',1);for(let j=x+(r%2)*35;j<x+w;j+=70){line(j,yy,j,Math.min(y+h,yy+28),'#3c332b78',1)}}}
+function setShaftFireMusicDuck(strength){
+  const track=templeMusic.get('under');
+  if(track)track.volume=CHAPTER3_BGM_VOLUME*(1-.25*strength);
+}
+function stopShaftFireAudio(){
+  sfxLoop('c35ShaftFire',false);shaftFireAudioBurst=null;
+  setShaftFireMusicDuck(0);
+}
+function shaftFireSoundCue(){
+  const ear=p.y-62;
+  for(const site of shaftFireSites){
+    const state=shaftFireState(site),frame=shaftFireFrame(state.phase);
+    if(state.state!=='burning'||!frame?.visible||!assetReady(img[frame.key]))continue;
+    const b=shaftFireBounds(site);
+    const dx=p.x-Math.max(b.left,Math.min(b.right,p.x)),dy=ear-Math.max(b.top,Math.min(b.bottom,ear));
+    const distance=Math.hypot(dx,dy),strength=Math.max(0,Math.min(1,(480-distance)/300));
+    if(!strength)continue;
+    const envelope=({'a58FX-end-01':1,'a58FX-end-02':.78,'a58FX-end-03':.5,'a58FX-end-04':.22})[frame.key]??1;
+    return {id:site.id+':'+state.cycle,strength:strength*envelope,
+      offset:9.15+(state.phase-SHAFT_FIRE.warning)/60};
+  }
+  return null;
+}
+function syncShaftFireAudio(playing){
+  const cue=playing&&!screenFreezeForTest&&!shaftExitTravel&&!hallExitTravel&&sfxCanPlay()?shaftFireSoundCue():null;
+  if(!cue){if(shaftFireAudioBurst!==null||SFX.loops.c35ShaftFire)stopShaftFireAudio();return;}
+  const key='c35ShaftFire';
+  if(shaftFireAudioBurst!==cue.id){stopShaftFireAudio();shaftFireAudioBurst=cue.id;}
+  let loop=SFX.loops[key];
+  if(!loop){
+    const scales=SFX.loopGainMul??={};
+    scales[key]=cue.strength; // start at the audible gain immediately, not .001
+    sfxLoop(key,true,{offset:cue.offset});
+    delete scales[key];loop=SFX.loops[key];
+  }
+  if(loop){
+    loop.g.gain.setTargetAtTime(sfxVol(key)*cue.strength,SFX.ctx.currentTime,.018);
+    setShaftFireMusicDuck(SFX.muted||SFX.volume===0?0:cue.strength);
+  }
+}
 function syncTorchAudio(playing){
+  const shaft=playing&&!wellTravel&&inFinalShaft();
+  syncShaftFireAudio(shaft);
+  if(shaft){sfxLoop('c35Torch',false);return;}
   let distance=Infinity;
   if(playing&&wellTravel){
     const feet=wellTravelerFeet(wellTravel.position);
@@ -2860,13 +2912,6 @@ function syncTorchAudio(playing){
     const ear=feet-62;
     for(const {level} of WELL_HEAT)distance=Math.min(distance,
       Math.hypot(WELL_TORCH_INSET,ear-(level-111+offset)));
-  }else if(playing&&inFinalShaft()){
-    const ear=p.y-62;
-    for(const site of shaftFireSites){
-      const frame=shaftFireFrame(shaftFireState(site).phase);
-      if(shaftFireMask(frame))distance=Math.min(distance,Math.hypot(p.x-(site.x+site.side*44),ear-site.y));
-    }
-    if(!Number.isFinite(distance)){sfxLoop('c35Torch',false);return;}
   }else if(playing&&scene==='under'){
     const ear=p.y-62;
     for(const flame of [FIRE_TORCH,...flames])distance=Math.min(distance,
@@ -4118,7 +4163,7 @@ function leave(){
   sfxLoop('run',false);
   sfxLoop('c35ScarabWalk',false);
   clearParasitePresentation();
-  sfxLoop('c35Torch',false);
+  sfxLoop('c35Torch',false);stopShaftFireAudio();
   stopFallScream();
   releaseEquip(false);releaseAction();
   currentLevelIndex=previousStage;
@@ -4320,7 +4365,7 @@ native('pauseGame',base=>function(){
     stopFallScream();
     sfxLoop('c35ScarabWalk',false);
     pauseParasiteAudio();stopMechanismAudio();
-    sfxLoop('c35Torch',false);
+    sfxLoop('c35Torch',false);stopShaftFireAudio();
     releaseEquip(false);releaseAction();keys={};pressed={};lastMobile={};
   }
   return base.apply(this,arguments);
@@ -4569,13 +4614,14 @@ if(advDevMode()&&window.c35LaunchQa){
       'm04-shaft-jump':{x:5277,y:floor},'m04-p3-shaft-H':{x:5202,y:floor,gas:'H'},'m04-p3-shaft-He':{x:5202,y:floor,gas:'He'},'m04-p3-shaft-U':{x:5202,y:floor,gas:'U'},'m04-shaft-fire-a':{deck:3,fire:0},
       'm04-shaft-fire-b':{deck:8,fire:1},'m04-shaft-fire-c':{deck:13,fire:2},
       'm04-shaft-bag-9':{deck:9,bag:true},'m04-shaft-bag-15':{deck:15,bag:true},
-      'm04-p2-punch-right':{deck:5},'m04-p2-punch-left':{deck:10},'m04-p2-fall':{x:5015,y:230},'m04-p2-platform-drop':{deck:7},
-      'm04-p2-ladder':{x:5202,y:-810},'m04-p2-ladder-no-dog':{x:5202,y:-810},'m04-p2-supply':{deck:6},
+      'm04-p2-punch-right':{deck:5},'m04-p2-punch-left':{deck:10},'m04-p2-fall':{x:SHAFT_DROP_CENTER,y:-330,fall:true},'m04-p5-drop':{x:SHAFT_DROP_CENTER,y:-330,fall:true},'m04-p2-platform-drop':{deck:7},'m04-p5-float-return':{x:5295,y:-730,gas:'He'},
+      'm04-p2-ladder':{x:SHAFT_LADDER.x,y:SHAFT_LADDER.bottom},'m04-p2-ladder-no-dog':{x:SHAFT_LADDER.x,y:SHAFT_LADDER.bottom},'m04-p2-supply':{deck:6},
     }[scenario];
     if(shaftQa){
       const deck=shaftQa.deck&&exitPlatforms[shaftQa.deck-1];
       moveToSafe(shaftQa.x??(deck.x+deck.w/2-(shaftQa.bag?50:0)),shaftQa.y??deck.y);
       if(scenario==='m04-p2-ladder-no-dog')bringBalloonDog=false;
+      if(shaftQa.fall){p.ground=false;shaftFireClock=190;}
       if(shaftQa.fire!==undefined)shaftFireClock=(SHAFT_FIRE.cycle-shaftFireSites[shaftQa.fire].offset)%SHAFT_FIRE.cycle;
       if(shaftQa.bag){playerInventory.unlockedRecipes.balloonDice=true;playerInventory.craftedItems.balloonDice=Math.max(1,v395Count('balloonDice'));}
     }
