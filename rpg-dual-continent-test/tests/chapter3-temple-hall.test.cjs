@@ -91,21 +91,21 @@ test('shaft camera covers base and top; return point precedes the shared surface
 test('shaft fire sites alternate warning, burning and cooldown with an opposite safe lane',()=>{
   const e=setup();
   for(const site of e.sites){
-    const origin=(240-site.offset)%240;
+    const origin=(312-site.offset)%312;
     assert.equal(e.phase(site,origin).state,'warning');
-    assert.equal(e.phase(site,origin+47).state,'warning');
-    assert.equal(e.phase(site,origin+48).state,'burning');
-    assert.equal(e.phase(site,origin+107).state,'burning');
-    assert.equal(e.phase(site,origin+108).state,'cooldown');
-    assert.equal(e.phase(site,origin+239).state,'cooldown');
-    assert.equal(e.phase(site,origin+240).state,'warning');
+    assert.equal(e.phase(site,origin+89).state,'warning');
+    assert.equal(e.phase(site,origin+90).state,'burning');
+    assert.equal(e.phase(site,origin+179).state,'burning');
+    assert.equal(e.phase(site,origin+180).state,'cooldown');
+    assert.equal(e.phase(site,origin+311).state,'cooldown');
+    assert.equal(e.phase(site,origin+312).state,'warning');
     const b=e.bounds(site);assert.ok(Math.abs(b.right-b.left-89)<1e-6);assert.ok(Math.abs(b.bottom-b.top-263*89/643)<1e-6);
     const safe=site.side===1?5277:5130;
     assert.equal(e.contact(b,safe-45,safe+45,b.top,b.bottom),null);
     assert.ok(e.contact(b,b.left+1,b.right-1,b.top+1,b.bottom-1));
     assert.ok(site.side===1?5347-b.right>=110:b.left-5063>=110);
   }
-  for(let clock=0;clock<240;clock++)assert.ok(e.sites.filter(site=>e.phase(site,clock).state==='burning').length<=1);
+  for(let clock=0;clock<312;clock++)assert.ok(e.sites.filter(site=>e.phase(site,clock).state==='burning').length<=1);
 });
 test('shaft stage reward identities are distinct and use existing coin/dice collection',()=>{
   const e=setup(),r=e.rewards;
@@ -157,15 +157,20 @@ test('shaft fire contacts use per-burst body and balloon gates and existing gas 
   Object.assign(e,{player:{w:40,h:64},attached:false,flightCount:4,flightGas:'He',
     flight:require('../chapter3-temple-flight.js'),encounterHurt:()=>{events.push('body');return false;},
     notify:()=>{},popFlightBalloon:()=>events.push('pop'),releaseFlight:()=>{},injury:gas=>events.push(gas)});
+  // Simulate the alpha mask independently from the actual art manifest checks.
+  const rgba=new Uint8ClampedArray(685*310*4);for(let i=3;i<rgba.length;i+=4)rgba[i]=255;
+  e.img=new Proxy({}, {get:()=>({naturalWidth:685,naturalHeight:310})});
+  e.assetReady=()=>true;
+  e.document={createElement:()=>({getContext:()=>({drawImage:()=>{},getImageData:()=>({data:rgba})})})};
   vm.runInContext(code+'\nglobalThis.check=checkShaftFire;globalThis.setClock=t=>{shaftFireClock=t;};',e);
   e.p.x=5160;e.p.y=230;
   e.setClock(0);e.check(230,5160);assert.equal(events.length,0);
-  e.setClock(48);e.check(230,5160);e.check(230,5160);assert.deepEqual(events,['body']);
+  e.setClock(110);e.check(230,5160);e.check(230,5160);assert.deepEqual(events,['body']);
   e.p.x=5277;e.check(230,5277);assert.deepEqual(events,['body']);
   e.p.x=5160;e.p.y=320;e.attached=true;
   e.check(320,5160);e.check(320,5160);assert.deepEqual(events,['body','pop']);
-  e.setClock(108);e.check(320,5160);assert.deepEqual(events,['body','pop']);
-  e.setClock(288);e.flightGas='H';e.check(320,5160);assert.deepEqual(events,['body','pop','H']);
+  e.setClock(180);e.check(320,5160);assert.deepEqual(events,['body','pop']);
+  e.setClock(422);e.flightGas='H';e.check(320,5160);assert.deepEqual(events,['body','pop','H']);
 });
 test('shaft patch removes the four tiny 66px platforms and no eastern main ledges',()=>{
   const terrain=source.slice(source.indexOf('const underground=['),source.indexOf('const items='));

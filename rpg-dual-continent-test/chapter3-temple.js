@@ -412,7 +412,9 @@ const officialArt={
   ...accidentModel.files,
   a57Climb:'shaft/A57/climb-sheet.png',a57Dog:'shaft/A57/dog-fixed.png',
   a58Idle:'shaft/A58/idle.png',a58Warning:'shaft/A58/warning.png',a58Cooldown:'shaft/A58/cooldown.png',
-  a58Flame:'shaft/A58/flame.png',a58Sparks:'shaft/A58/sparks.png',a58Smoke:'shaft/A58/smoke.png',
+  ...Object.fromEntries([['start',4],['loop',12],['end',5]].flatMap(([part,count])=>
+    Array.from({length:count},(_,i)=>{const frame=part+'-'+String(i+1).padStart(2,'0');return ['a58FX-'+frame,'shaft/A58/v1.1/'+frame+'.png'];}))),
+  a58Sparks:'shaft/A58/sparks.png',a58Smoke:'shaft/A58/smoke.png',
   a59Base:'shaft/A59/base.png',a59Glove:'shaft/A59/glove.png',a59SpringLong:'shaft/A59/spring-long.png',a59SpringShort:'shaft/A59/spring-short.png',
   tank_H:'tank_H.webp',tank_He:'tank_He.webp',
   ...hallArt.files,
@@ -615,6 +617,12 @@ const shaftCameraY=()=>inFinalShaft()?Math.max(EXIT_SHAFT.top,Math.min(0,p.y-300
 const templeCameraX=()=>scene==='hall'?Math.max(0,Math.min(HALL_END-W,p.x-380)):
   inFinalShaft()?shaftCamX:Math.max(0,Math.min(4440,p.x-380));
 let shaftFlightOrigin=null;
+// Shaft-specific ascent eligibility: same lift/1000px ratio as the old well.
+// Normal short flights keep the 250px cap; no changes to the shared model.
+function shaftAscentHeight(points,remaining){
+  const threshold=Math.max(0,remaining)*flight.well/flight.equivalent;
+  return flight.enough(points,threshold)?remaining:flight.normalHeight(points);
+}
 const shrineSites=encounters.shrines;
 // A46 runtime atlas measurements, in source pixels. All six crawl cells
 // have their last visible foot edge at y=350.
@@ -639,8 +647,21 @@ exitSummary.textContent='已抵達出口天井 · 後續通往 3-6';
 const exitPlatforms=[394,314,230,154,70,-10,-90,-166,-250,-330,-414,-490,-570,-654,-730,-810,-890]
   .map((y,i)=>({x:i%2?5064:5208,y,w:i%2?132:138}));
 const shaftFireSites=[{id:'A',x:5070,y:195,side:1,offset:0},
-  {id:'B',x:5340,y:-205,side:-1,offset:80},{id:'C',x:5070,y:-605,side:1,offset:160}];
-const SHAFT_FIRE={cycle:240,warning:48,burning:60,length:89};
+  {id:'B',x:5340,y:-205,side:-1,offset:104},{id:'C',x:5070,y:-605,side:1,offset:208}];
+const SHAFT_FIRE={cycle:312,warning:90,burning:90,length:89};
+const SHAFT_FIRE_FX=[['start',4,65],['loop',12,70],['end',5,80]];
+function shaftFireFrame(phase){
+  let ms=(phase-SHAFT_FIRE.warning)*1000/60;
+  if(ms<0)return null;
+  for(const [part,count,duration] of SHAFT_FIRE_FX){
+    if(ms<count*duration){
+      const index=Math.floor(ms/duration)+1;
+      return {key:'a58FX-'+part+'-'+String(index).padStart(2,'0'),visible:part!=='end'||index!==5};
+    }
+    ms-=count*duration;
+  }
+  return null;
+}
 // A58 manifest: preserve uniform scale and align mount (22,285) to the stone face.
 const A58={scale:89/(663-20),mount:[22,285],flame:[420,130],spark:[420,168],smoke:[420,163],alpha:[20,25,663,288]};
 let shaftFireClock=0;
@@ -649,6 +670,35 @@ function shaftFireState(site,clock=shaftFireClock){
   const tick=clock+site.offset, phase=tick%SHAFT_FIRE.cycle;
   return {cycle:Math.floor(tick/SHAFT_FIRE.cycle),phase,
     state:phase<SHAFT_FIRE.warning?'warning':phase<SHAFT_FIRE.warning+SHAFT_FIRE.burning?'burning':'cooldown'};
+}
+// Use the approved maximum range and the exact current frame's visible alpha.
+const shaftFireMasks=new Map();
+function shaftFireMask(frame){
+  if(!frame?.visible)return null;
+  const art=img[frame.key];
+  if(!assetReady(art))return null;
+  if(shaftFireMasks.has(frame.key))return shaftFireMasks.get(frame.key);
+  try{
+    const canvas=document.createElement('canvas');canvas.width=art.naturalWidth;canvas.height=art.naturalHeight;
+    const painter=canvas.getContext('2d',{willReadFrequently:true});painter.drawImage(art,0,0);
+    const mask={width:canvas.width,height:canvas.height,data:painter.getImageData(0,0,canvas.width,canvas.height).data};
+    shaftFireMasks.set(frame.key,mask);return mask;
+  }catch(error){return null;}
+}
+function shaftFireVisibleContact(site,phase,left,right,top,bottom){
+  const mask=shaftFireMask(shaftFireFrame(phase));
+  if(!mask)return null;
+  const overlap=shaftFireContact(shaftFireBounds(site),left,right,top,bottom);
+  if(!overlap)return null;
+  const k=A58.scale,wall=site.x-site.side*7,originX=wall+site.side*(A58.flame[0]-A58.mount[0])*k,
+    originY=site.y+(A58.flame[1]-A58.mount[1])*k;
+  const a=(left-originX)*site.side/k,b=(right-originX)*site.side/k;
+  const x0=Math.max(A58.alpha[0],Math.ceil(Math.min(a,b))),x1=Math.min(A58.alpha[2],mask.width,Math.floor(Math.max(a,b)));
+  const y0=Math.max(A58.alpha[1],Math.ceil((top-originY)/k)),y1=Math.min(A58.alpha[3],mask.height,Math.floor((bottom-originY)/k));
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+    if(mask.data[(y*mask.width+x)*4+3]>=40)return {x:originX+site.side*x*k,y:originY+y*k};
+  }
+  return null;
 }
 function shaftFireBounds(site){
   const k=A58.scale,wall=site.x-site.side*7,[x0,y0,x1,y1]=A58.alpha;
@@ -736,13 +786,14 @@ function stepShaftPunches(oldX,oldY){
   for(const site of shaftPunchSites){
     let run=shaftPunchRuns.get(site.id),phase=shaftPunchState(run?shaftFireClock-run.started:-1);
     if(phase.state==='idle'&&Math.abs(p.x-site.x)<155&&Math.abs(p.y-player.h/2-site.y)<55){
-      run={started:shaftFireClock,hit:false};shaftPunchRuns.set(site.id,run);phase=shaftPunchState(0);
+      run={started:shaftFireClock,hit:false,ejected:false};shaftPunchRuns.set(site.id,run);phase=shaftPunchState(0);
     }
+    if(run&&!run.ejected&&phase.state==='extend'){run.ejected=true;sfxPlay('hammerSwing');}
     if(!run||run.hit||!['extend','hold'].includes(phase.state))continue;
     const previous=shaftPunchState(shaftFireClock-run.started-1);
     const contact=shaftFireContact(shaftPunchContactBounds(site,phase.distance,previous.distance,previous.state==='warning'),Math.min(oldX,p.x)-player.w/2,Math.max(oldX,p.x)+player.w/2,Math.min(oldY,p.y)-player.h,Math.max(oldY,p.y));
     if(!contact)continue;
-    run.hit=true;stopShaftClimb();if(inflating)cancelInflation();releaseFlight();releaseAction();
+    run.hit=true;sfxPlay('hammerHit');stopShaftClimb();if(inflating)cancelInflation();releaseFlight();releaseAction();
     shaftKnockFrames=24;shaftKnockDir=site.side;shaftNoDamageHurt('被彈簧拳套擊退！不扣生命');
   }
 }
@@ -1753,17 +1804,17 @@ function checkShaftFire(oldY,oldX){
     if(phase.state!=='burning')continue;
     let hit=shaftFireHits.get(site.id);
     if(hit?.cycle!==phase.cycle){hit={cycle:phase.cycle,body:false,balloon:false};shaftFireHits.set(site.id,hit);}
-    const bounds=shaftFireBounds(site),l=Math.min(oldX,p.x),r=Math.max(oldX,p.x),top=Math.min(oldY,p.y),bottom=Math.max(oldY,p.y);
+    const l=Math.min(oldX,p.x),r=Math.max(oldX,p.x),top=Math.min(oldY,p.y),bottom=Math.max(oldY,p.y);
     if(attached&&!hit.balloon){
       const half=flightCount>1?45:22;
-      const contact=shaftFireContact(bounds,l-half,r+half,top-153,bottom-101);
+      const contact=shaftFireVisibleContact(site,phase.phase,l-half,r+half,top-153,bottom-101);
       if(contact){
         hit.balloon=true;
         if(flight.heatLoss[flightGas]==='accident'){injury(flightGas,contact);return;}
         popFlightBalloon();if(!flightCount)releaseFlight();
       }
     }
-    if(!hit.body&&shaftFireContact(bounds,l-player.w/2,r+player.w/2,top-player.h,bottom)){
+    if(!hit.body&&shaftFireVisibleContact(site,phase.phase,l-player.w/2,r+player.w/2,top-player.h,bottom)){
       hit.body=true;
       if(encounterHurt(false,1))return;
       notify('小心噴火！先到對側安全平台等待冷卻');
@@ -1952,7 +2003,7 @@ function coinValue(item){
   return Math.max(0, (item.value || 1) - (templeState().spentStageCoins?.[item.saveX??item.x] || 0));
 }
 function purchase(cost,apply){
-  if(availableCoins()<cost){play();notify('金幣不足');return}
+  if(availableCoins()<cost){notify('金幣不足');return}
   const result=apply();
   if(result){
     const localCoins=pendingCoins();
@@ -1985,16 +2036,21 @@ shop.hidden=true;
 wrapper.append(shop);
 const shopBody=shop.querySelector('.h2-panel-body');
 const shopQuantity={};
+let shopPurchased=false;
 shop.addEventListener('click',event=>{
-  if(event.target===shop||event.target.closest('.h2-close'))closeShop();
+  if(event.target.closest('.h2-close'))closeShop(true);
+  else if(event.target===shop)closeShop();
 });
-function closeShop(){
+function closeShop(thankOnReturn=false){
+  const thank=thankOnReturn&&mode==='shop'&&shopPurchased;
+  shopPurchased=false;
   shop.hidden=true;
   shop.classList.remove('is-open');
   if(mode==='shop'){
     play();
     syncTempleMusic();
     if(gameState==='playing')window.showPauseBtn?.();
+    if(thank)dialog('神秘攤販',[vendor('謝謝{g:惠顧}！')],[],'vendor-purchase',play);
   }
 }
 function needsPracticeSupplies(){
@@ -2045,15 +2101,13 @@ function openShop(message=''){
       if(mode!=='shop'||n>item.room||n*item.price>availableCoins())return;
       if(!purchase(n*item.price,()=>{item.apply(n);return '購買成功'}))return;
       shopQuantity[index]=1;
-      if(item.kind==='floating'){
-        closeShop();
-        dialog('神秘攤販',[vendor('謝謝{g:惠顧}！')],[],'vendor-purchase',()=>openShop('購買成功'));
-      }else openShop('購買成功');
+      shopPurchased=true;openShop('購買成功');
     };
   }
   shop.querySelector('[data-c35-heart-patch]').onclick=()=>{
     if(h2HeartPatchSupply(player.hp,player.maxHp,availableCoins()).off)return;
-    purchase(patch.price,()=>{player.hp=Math.min(player.maxHp,player.hp+patch.heal);return '購買成功'});
+    if(!purchase(patch.price,()=>{player.hp=Math.min(player.maxHp,player.hp+patch.heal);return '購買成功'}))return;
+    shopPurchased=true;
     openShop('購買成功');
   };
   const resupply=shop.querySelector('[data-resupply]');
@@ -2217,7 +2271,7 @@ function lose(reason){
   notify(reason);
 }
 function beginShaftExit(){
-  stopShaftClimb();releaseFlight();releaseAction();keys={};pressed={};shaftExitTravel=1;shaftClimbDogFollowing=Boolean(bringBalloonDog);p.vx=p.vy=0;p.run=false;
+  stopShaftClimb();releaseFlight();releaseAction();keys={};pressed={};shaftExitTravel=1;shaftClimbDogFollowing=Boolean(bringBalloonDog);p.x=EXIT_SHAFT.goalX;p.vx=p.vy=0;p.run=false;
 }
 function returnFromFinalShaft(){
   shaftExitTravel=0;shaftFallOrigin=null;
@@ -2454,7 +2508,10 @@ function update(){
   // Apply the unchanged gas formula per launch from an actual shaft deck,
   // rather than the distant dungeon floor. No additional lift or airtime.
   const flightBase=inExit&&shaftFlightOrigin!==null?shaftFlightOrigin:floor;
-  const liftLimit=wear&&!wellFlying?Math.max(top,flightBase-flight.normalHeight(capacity(flightGas,flightCount))):top;
+  const liftPoints=wear?capacity(flightGas,flightCount):0;
+  const liftHeight=inExit&&shaftFlightOrigin!==null?
+    shaftAscentHeight(liftPoints,Math.max(0,shaftFlightOrigin-EXIT_SHAFT.ledgeY)):flight.normalHeight(liftPoints);
+  const liftLimit=wear&&!wellFlying?Math.max(top,flightBase-liftHeight):top;
   const nextY=p.y+p.vy;
   if(wear&&!wellFlying&&p.y<liftLimit){
     p.vy=Math.min(5,Math.max(0,p.vy)+.55);
@@ -2778,13 +2835,17 @@ function syncTorchAudio(playing){
     const ear=wellTravelerFeet(wellTravel.position)-62;
     for(const {level} of WELL_HEAT)distance=Math.min(distance,
       Math.hypot(WELL_TORCH_INSET,ear-(level-111+offset)));
+  }else if(playing&&inFinalShaft()){
+    const ear=p.y-62;
+    for(const site of shaftFireSites){
+      const frame=shaftFireFrame(shaftFireState(site).phase);
+      if(shaftFireMask(frame))distance=Math.min(distance,Math.hypot(p.x-(site.x+site.side*44),ear-site.y));
+    }
+    if(!Number.isFinite(distance)){sfxLoop('c35Torch',false);return;}
   }else if(playing&&scene==='under'){
     const ear=p.y-62;
     for(const flame of [FIRE_TORCH,...flames])distance=Math.min(distance,
       Math.hypot(p.x-flame.x,ear-(flame.y-29)));
-    if(inFinalShaft())for(const site of shaftFireSites){
-      if(shaftFireState(site).state==='burning')distance=Math.min(distance,Math.hypot(p.x-(site.x+site.side*44),ear-site.y));
-    }
     for(const {level,side} of WELL_HEAT)distance=Math.min(distance,
       Math.hypot(p.x-(START+side*WELL_TORCH_INSET),ear-(level-111)));
     for(const {left,right} of FIRE_PITS){
@@ -3144,10 +3205,15 @@ function drawAccidentEffects(){
 // Reuse the approved flame atlas horizontally; dedicated jet/nozzle artwork is pending.
 // The exact same rectangle drives visible flames, warning telegraph and contact.
 // Temporary engineering visualization only; A57/A58/A59 will replace these layers.
+// Idle WebP visible head width 120 on a 300px body, mapped to the native
+// 387px standing body; A57 rear head width 149px (frame 1). Preserve feet.
+function shaftClimbScale(){return player.w*HERO_DRAW_SCALE/standingHeroArt.size*(120*387/300)/149;}
 function drawEngineeringLadder(x,top,bottom){
+    const ratio=shaftClimbScale()/(player.w*HERO_DRAW_SCALE*(standingHeroArt.sole-standingHeroArt.top)/standingHeroArt.size/588);
+    const rail=19*ratio,rung=18*ratio;
     g.save();g.lineCap='round';
-    for(const side of [-1,1]){line(x+side*19,top,x+side*19,bottom,'#342d2d',9);line(x+side*19,top,x+side*19,bottom,'#bc984c',5);}
-    for(let y=top+8;y<bottom;y+=18){line(x-19,y,x+19,y,'#4b3931',8);line(x-19,y-2,x+19,y-2,'#e0bd73',4);}
+    for(const side of [-1,1]){line(x+side*rail,top,x+side*rail,bottom,'#342d2d',9);line(x+side*rail,top,x+side*rail,bottom,'#bc984c',5);}
+    for(let y=bottom-rung/2;y>top;y-=rung){line(x-rail,y,x+rail,y,'#4b3931',8);line(x-rail,y-2,x+rail,y-2,'#e0bd73',4);}
     g.restore();
 }
 function drawShaftLadder(){
@@ -3159,12 +3225,22 @@ function drawShaftClimber(){
   const art=img.a57Climb,carried=img.a57Dog;
   if(!assetReady(art))return;
   const frame=shaftClimbArtFrame(shaftClimbFrame);
-  const k=player.w*HERO_DRAW_SCALE*(standingHeroArt.sole-standingHeroArt.top)/standingHeroArt.size/588;
+  const k=shaftClimbScale();
   const left=p.x-A57.root[0]*k,top=p.y+standingSoleOffset()-A57.root[1]*k;
   g.drawImage(art,frame.sx,frame.sy,A57.width,A57.height,left,top,A57.width*k,A57.height*k);
   if(shaftClimbDogFollowing&&assetReady(carried)){
     g.drawImage(carried,left+frame.dogX*k,top+frame.dogY*k,A57.dogSize[0]*k,A57.dogSize[1]*k);
   }
+}
+function drawShaftWarning(x,top){
+  const D=CHAPTER1_SPIKE_DRAW,sz=D.warnSignSize,h=sz*.88;
+  const by=top-D.warnSignLift+Math.sin(t*.06)*D.warnSignBob,ty=by-h;
+  g.save();g.globalAlpha=.86+.14*Math.sin(t*.08);g.shadowColor='rgba(255,40,20,0.75)';g.shadowBlur=8;
+  g.beginPath();g.moveTo(x,ty);g.lineTo(x+sz/2,by);g.lineTo(x-sz/2,by);g.closePath();
+  const fg=g.createLinearGradient(0,ty,0,by);fg.addColorStop(0,'#fff07a');fg.addColorStop(1,'#ffb300');
+  g.fillStyle=fg;g.fill();g.shadowBlur=0;g.lineJoin='round';g.lineWidth=2.5;g.strokeStyle='#c81e10';g.stroke();
+  g.fillStyle='#b3160a';g.font='900 '+Math.round(sz*.58)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.fillText('!',x,by-h*.36);g.restore();
 }
 function drawShaftPunches(){
   for(const site of shaftPunchSites){
@@ -3173,9 +3249,7 @@ function drawShaftPunches(){
     const pose=shaftPunchPose(phase.distance,phase.state==='warning'),k=A59.scale;
     if(phase.state==='warning'){
       const b=shaftPunchBounds(site,SHAFT_PUNCH.reach);
-      rect(b.left,b.top,b.right-b.left,b.bottom-b.top,'#d9a15430');
-      g.save();g.setLineDash([5,4]);g.strokeStyle='#ffd08d';g.strokeRect(b.left,b.top,b.right-b.left,b.bottom-b.top);g.restore();
-      txt('拳套預警',(b.left+b.right)/2,b.top-6,12,'#ffe3a5');
+      drawShaftWarning(site.x+site.side*42,b.top);
     }
     g.save();g.translate(site.x-site.side*7,site.y);g.scale(site.side*k,k);g.translate(-A59.mount[0],-A59.mount[1]);
     if(assetReady(img.a59Base))g.drawImage(img.a59Base,...A59.base);
@@ -3193,20 +3267,19 @@ function drawShaftFire(){
     if(site.y<camY-80||site.y>camY+H+80)continue;
     const bounds=shaftFireBounds(site),{state,phase}=shaftFireState(site),w=bounds.right-bounds.left,h=bounds.bottom-bounds.top;
     if(state==='warning'){
-      rect(bounds.left,bounds.top,w,h,'#ffbd3040');g.save();g.strokeStyle='#ffcb65';g.setLineDash([6,4]);g.strokeRect(bounds.left,bounds.top,w,h);g.restore();
-      txt('⚠ 預警 '+Math.ceil((SHAFT_FIRE.warning-phase)/60)+'s',(bounds.left+bounds.right)/2,bounds.top-7,12,'#ffe4a2');
+      drawShaftWarning(site.x+site.side*44,bounds.top);
     }
     const nozzle=state==='warning'?img.a58Warning:state==='cooldown'?img.a58Cooldown:img.a58Idle;
     g.save();g.translate(site.x-site.side*7,site.y);g.scale(site.side*A58.scale,A58.scale);g.translate(-A58.mount[0],-A58.mount[1]);
     if(assetReady(nozzle))g.drawImage(nozzle,0,0);
     if(state==='warning'&&assetReady(img.a58Sparks))g.drawImage(img.a58Sparks,...A58.spark);
-    if(state==='burning'&&assetReady(img.a58Flame))g.drawImage(img.a58Flame,...A58.flame);
+    const frame=shaftFireFrame(phase);
+    if(state==='burning'&&frame&&assetReady(img[frame.key]))g.drawImage(img[frame.key],...A58.flame);
     if(state==='cooldown'&&assetReady(img.a58Smoke)){
       g.save();g.globalAlpha=Math.max(0,1-(phase-SHAFT_FIRE.warning-SHAFT_FIRE.burning)/40);g.drawImage(img.a58Smoke,...A58.smoke);g.restore();
     }
     g.restore();
-    if(state==='burning'&&!assetReady(img.a58Flame))rect(bounds.left,bounds.top,w,h,'#e5522840');
-    if(qaDebug&&state==='burning'){g.strokeStyle='#ffbe80';g.strokeRect(bounds.left,bounds.top,w,h);}
+    if(qaDebug&&state==='burning'&&shaftFireMask(frame)){g.strokeStyle='#ffbe80';g.strokeRect(bounds.left,bounds.top,w,h);}
   }
 }
 function drawExitShaft(){
@@ -4461,7 +4534,7 @@ if(advDevMode()&&window.c35LaunchQa){
       'exit-shaft':EXIT_SHAFT.left+32,'m04-exit-top':EXIT_SHAFT.goalX-30,'m04-p2-well-low':START};
     moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:scenario==='dungeon-start'?WELL_HAY_TOP:scenario==='m04-exit-top'?EXIT_SHAFT.ledgeY:floor);
     const shaftQa={
-      'm04-shaft-jump':{x:5277,y:floor},'m04-shaft-fire-a':{deck:3,fire:0},
+      'm04-shaft-jump':{x:5277,y:floor},'m04-p3-shaft-H':{x:5202,y:floor,gas:'H'},'m04-p3-shaft-He':{x:5202,y:floor,gas:'He'},'m04-p3-shaft-U':{x:5202,y:floor,gas:'U'},'m04-shaft-fire-a':{deck:3,fire:0},
       'm04-shaft-fire-b':{deck:8,fire:1},'m04-shaft-fire-c':{deck:13,fire:2},
       'm04-shaft-bag-9':{deck:9,bag:true},'m04-shaft-bag-15':{deck:15,bag:true},
       'm04-p2-punch-right':{deck:5},'m04-p2-punch-left':{deck:10},'m04-p2-fall':{x:5015,y:230},'m04-p2-platform-drop':{deck:7},
@@ -4502,6 +4575,7 @@ if(advDevMode()&&window.c35LaunchQa){
       }
       gear=scenario==='m04-shaft-jump'?'sword':'ballHe';
       if(scenario==='m04-shaft-jump'){sizes.H=[];sizes.U=[];stock.H=stock.U=0;tankGas.He=0;}
+      if(shaftQa?.gas){const type=shaftQa.gas;unlocked[type]=true;sizes[type]=Array(flight.count(type,1360*flight.well/flight.equivalent)).fill(1);stock[type]=sizes[type].length;gear='ball'+type;}
       checkpoint=shaftQa?{x:5277,y:floor}:{x:p.x,y:p.y};
     }
     if(scenario==='m04-p2-well-low'){

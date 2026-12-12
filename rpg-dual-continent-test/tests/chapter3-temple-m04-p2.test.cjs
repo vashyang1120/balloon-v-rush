@@ -6,7 +6,7 @@ const temple=read('chapter3-temple.js'),dice=read('chapter3-treasure-interaction
 const flight=require('../chapter3-temple-flight.js'),model=require('../chapter3-treasure-dice.js');
 function setup(){
   const events=[],env={floor:470,p:{x:5277,y:70,face:1,ground:true},dog:{x:0,y:0},player:{hp:3,w:40,h:64},keys:{},pressed:{},
-    bringBalloonDog:true,attached:false,inflating:false,horizontalInput:()=>0,sound:k=>events.push(k),notify:()=>{},releaseFlight:()=>{},releaseAction:()=>{}};
+    bringBalloonDog:true,attached:false,inflating:false,horizontalInput:()=>0,sound:k=>events.push(k),sfxPlay:k=>events.push(k),notify:()=>{},releaseFlight:()=>{},releaseAction:()=>{}};
   vm.createContext(env);
   const code=temple.slice(temple.indexOf('const exitPlatforms='),temple.indexOf('const FIRE_START='));
   vm.runInContext(code+'\nglobalThis.api={shaftPunchState,shaftFallHurt,shaftLadderNear,shaftLadderStep,updateShaftClimb,stepShaftPunches,stopShaftClimb,setClock:v=>shaftFireClock=v,read:()=>({shaftClimb,shaftClimbDogFollowing,shaftKnockFrames,shaftKnockDir,shaftHurtFrames})};',env);
@@ -23,7 +23,7 @@ test('spring glove retracts, warns, extends and hits only once without HP loss',
   for(let tick=0;tick<65;tick++){api.setClock(tick);api.stepShaftPunches(env.p.x,env.p.y);}
   assert.equal(env.player.hp,3);assert.equal(api.read().shaftKnockDir,-1);
   assert.equal(api.read().shaftKnockFrames,24);assert.equal(api.read().shaftHurtFrames,30);
-  assert.deepEqual(events,['player_hurt']);
+  assert.deepEqual(events,['hammerSwing','hammerHit','player_hurt']);
 });
 test('only a high drop to shaft floor triggers no-damage Hurt',()=>{
   const {api}=setup();

@@ -20,7 +20,7 @@
   const directQa = direct && query.get('guest') === '1' && query.get('sandbox') === '1' && [
     'practice-walls','base-lift','well-accident','well-foil-accident','well-helium','hall-art',
     'vendor-first','vendor-disguised','fireMixed','dungeon-start','flight-guide',
-    'vendor-notes','fire-route','exit-shaft','m04-shaft-jump','m04-shaft-fire-a','m04-shaft-fire-b','m04-shaft-fire-c','m04-shaft-bag-9','m04-shaft-bag-15','m04-p2-punch-right','m04-p2-punch-left','m04-p2-fall','m04-p2-platform-drop','m04-p2-ladder','m04-p2-ladder-no-dog','m04-p2-supply','m04-p2-well-low','m04-p2-bandage','m04-p2-bandage-full','terrain-east','m04-exit-top','m04-hall-high','m04-shaft-return',
+    'vendor-notes','fire-route','exit-shaft','m04-shaft-jump','m04-p3-shaft-H','m04-p3-shaft-He','m04-p3-shaft-U','m04-shaft-fire-a','m04-shaft-fire-b','m04-shaft-fire-c','m04-shaft-bag-9','m04-shaft-bag-15','m04-p2-punch-right','m04-p2-punch-left','m04-p2-fall','m04-p2-platform-drop','m04-p2-ladder','m04-p2-ladder-no-dog','m04-p2-supply','m04-p2-well-low','m04-p2-bandage','m04-p2-bandage-full','terrain-east','m04-exit-top','m04-hall-high','m04-shaft-return',
     'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
     'temple-dual-gates','temple-parasite','temple-rescue','temple-failed',
     'temple-sword-guard','temple-hammer-guard','temple-crusher','temple-ground-hydrogen',
@@ -254,21 +254,27 @@
   };
   const departCheck = window.h2DepartCheck;
   const retryTemple = () => c2Flow().temple?.retryAtHome === true;
+  function templeDogDeparture() {
+    const gate=c34DogDeparture();
+    if(gate.kind==='blocked')return {...gate,msg:gate.msg.replace('3-4','3-5').replace('風之峽谷','神殿遺跡')};
+    return {kind:'go',sub:retryTemple()?'🏛️ 重新挑戰 3-5 神殿遺跡':'🏛️ 前往 3-5 神殿遺跡'};
+  }
   window.h2DepartCheck = function () {
-    if (retryTemple()) return { kind: 'go', sub: '🏛️ 重新挑戰 3-5 神殿遺跡' };
-    if (c2Is34Clear() || recovery()?.atHome) return { kind: 'go', sub: '🏛️ 前往 3-5 神殿遺跡' };
+    if (retryTemple() || c2Is34Clear() || recovery()?.atHome) return templeDogDeparture();
     return departCheck.apply(this, arguments);
   };
   const go = window.h2Go;
   function departTemple() {
+    const gate=templeDogDeparture();
+    if(gate.kind==='blocked'){h2Toast(gate.msg);h2ShowFix(gate.fix);return;}
     if (h2Busy(900, 'c35go')) return;
     loadTemple().then(() => {
+      const current=templeDogDeparture();
+      if(current.kind==='blocked'){h2Toast(current.msg);h2ShowFix(current.fix);return;}
+      bringBalloonDog=nextBringDog===true;
+      levelStartBringDog=bringBalloonDog;nextBringDog=false;
       if(recovery()?.atHome)window.resumeTempleAtEntrance();
-      else if(retryTemple()){
-        bringBalloonDog=nextBringDog===true;
-        nextBringDog=false;
-        window.startTempleIntegration();
-      }else if (c2Is34Clear()) window.startTempleIntegration();
+      else if(retryTemple()||c2Is34Clear())window.startTempleIntegration();
     }).catch(() => h2Toast('神殿素材載入失敗，請再按一次出發。'));
   }
   window.h2Go = function () {
@@ -277,7 +283,7 @@
   };
   const homeGoNext = window.homeGoNextLevel;
   window.homeGoNextLevel = function () {
-    if (retryTemple() || recovery()?.atHome) return departTemple();
+    if (retryTemple() || c2Is34Clear() || recovery()?.atHome) return departTemple();
     return homeGoNext.apply(this, arguments);
   };
   const renderCenter = window.h2RenderCenter;
