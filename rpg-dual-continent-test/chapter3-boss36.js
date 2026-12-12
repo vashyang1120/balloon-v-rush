@@ -30,6 +30,9 @@ const ART = {
   required: {
     'A23 V2': { status: 'missing', note: '詐術師本體（指定 V2）— repository 只有 A23 V1 boss_trickster_idle.png' },
     'A24 V3': { status: 'missing', note: '詐術師分層持械雙臂（指定 V3）＋正式錨點清冊 — repository 只有 A24 V2 五張拆件，無錨點清冊' },
+    '競技場背景（圖1 拱門／石柱／深藍）': { status: 'missing', note: '沒有專用競技場分層背景；暫用既有 dungeon_bg.webp' },
+    '左右火砲台': { status: 'missing', note: 'A25 獨立機關未交；以標示框代替' },
+    '紫色魔力特效': { status: 'missing', note: '沒有正式特效圖；暫用 Canvas 漸層光霧（可隨時移除）' },
   },
   // Approved earlier versions already in the repository. Used only when the QA switch ?bossart=v2ref is on,
   // as a positioning reference for the assembly pipeline; the HUD labels them as reference art.
@@ -42,15 +45,15 @@ const ART = {
     forearmLeftWater: 'boss_trickster_forearm_left_water.png',
   },
   // Existing approved temple terrain (3-5 assets, read only).
+  // Existing approved temple art (3-5 assets, read only). Visual reference 2026-12-12 (圖1): arch, stone pillars,
+  // deep-blue depth, golden floor. The closest delivered backdrop is dungeon_bg.webp (arch + pillars + blue hall);
+  // no dedicated arena backdrop / turret / purple-magic art exists in the repository (see B01.md blockers).
   temple: {
-    far: 'chapter3_temple_bg_far.webp',
-    near: 'chapter3_temple_bg_near.webp',
+    backdrop: 'dungeon_bg.webp',
     groundCenter: 'temple_ground_center_seamless_v2.png',
     groundLeft: 'temple_ground_left_end_v2_2.png',
     groundRight: 'temple_ground_right_end_v2_2.png',
     platform: 'sandstone-platform.webp',
-    wallTorch: 'temple_wall_torch.png',
-    pillar: 'hall/temple_bg_support_pillar_v1.webp',
   },
 };
 // A24 shared source canvas (all five parts are drawn at the same origin — the delivered relative positions).
@@ -81,19 +84,26 @@ const ready = key => { const im = images[key]; return !!(im && im.complete !== f
 
 // ── Arena (positioning test — platform layout is provisional, not final) ─────────────────────────
 const ARENA = {
-  length: CANVAS_W,                         // one screen; the camera stays at 0
+  length: CANVAS_W,                         // fixed single-screen camera (cameraX stays 0)
   floor: GROUND_Y,
-  // Standable foreground platforms (provisional positions for the layering test; final layout is B02+).
+  // D01 elements, provisional positions (final layout is a later batch):
+  //   left / right cannon-turret platforms, stone platforms at different heights, central wind vent, dog safe zone
   platforms: [
-    { id: 'L', x: 96, y: GROUND_Y - 112, w: 176 },
-    { id: 'C', x: 392, y: GROUND_Y - 206, w: 176 },
-    { id: 'R', x: 688, y: GROUND_Y - 112, w: 176 },
+    { id: 'TL', x: 12,  y: GROUND_Y - 170, w: 128, turret: 'left' },
+    { id: 'L1', x: 172, y: GROUND_Y - 96,  w: 150 },
+    { id: 'L2', x: 300, y: GROUND_Y - 232, w: 128 },
+    { id: 'R2', x: 532, y: GROUND_Y - 232, w: 128 },
+    { id: 'R1', x: 638, y: GROUND_Y - 96,  w: 150 },
+    { id: 'TR', x: 820, y: GROUND_Y - 170, w: 128, turret: 'right' },
   ],
-  start: { x: 60 },
-  // Boss: normal size on the floor before growing; giant behind the arena afterwards.
+  vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 250 },
+  dogSafe: { x: 0, w: 132 },                // floor under the left turret platform (behaviour TBD)
+  start: { x: 150 },
+  // Boss (visual reference 圖1): giant upper body behind the arena, hat near the top, weapons at mid height,
+  // legs hidden behind the floor.
   boss: {
     intro: { x: 800, sole: GROUND_Y, height: 170 },        // visible body height in px
-    giant: { x: CANVAS_W / 2, sole: GROUND_Y + 40, height: 420 },
+    giant: { x: CANVAS_W / 2, sole: 34 + 1501 * 0.5, height: 1501 * 0.5 },   // hat top just under the HUD row
   },
 };
 
@@ -148,8 +158,9 @@ const STAGE = {
   displayName: '3-6 詐術師 Boss 競技場（B01 定位測試）', name: '3-6 Boss 競技場', shortName: 'Boss 競技場',
   length: ARENA.length, emoji: '🎩',
   hints: [],
-  buildPlatforms: () => ARENA.platforms.map(p => ({ x: p.x, y: p.y, w: p.w, h: 22, b36: true, b36Id: p.id })),
-  buildWindVents: () => [], spikePits: [], cameraZones: [],
+  buildPlatforms: () => ARENA.platforms.map(p => ({ x: p.x, y: p.y, w: p.w, h: 22, b36: true, b36Id: p.id, b36Turret: p.turret || null })),
+  buildWindVents: () => [makeWindVent({ id: ARENA.vent.id, x: ARENA.vent.x, w: ARENA.vent.w, h: ARENA.vent.h, y: GROUND_Y })],
+  spikePits: [], cameraZones: [],
   buildCoins: () => [], buildBalloons: () => [], buildSpikes: () => [], buildTackHazards: () => [],
   buildTrees: () => [], buildEnemies: () => [], buildOranges: () => [], buildRoundBalloons: () => [],
 };
@@ -165,21 +176,34 @@ function cover(im, alpha = 1) {
   ctx.globalAlpha = 1;
 }
 function drawArenaBack() {
-  ctx.fillStyle = '#1d1524'; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  if (ready('far')) cover(images.far);
-  // (mid layer with the 3-5 statues is not used: the giant Boss needs a quiet wall behind it)
-  if (ready('near')) cover(images.near);
-  // side pillars + torches frame the arena (existing hall art)
-  if (ready('pillar')) {
-    const im = images.pillar, h = GROUND_Y + 10, w = h * im.naturalWidth / im.naturalHeight;
-    ctx.drawImage(im, -w * 0.35, 0, w, h);
-    ctx.save(); ctx.translate(CANVAS_W, 0); ctx.scale(-1, 1); ctx.drawImage(im, -w * 0.35, 0, w, h); ctx.restore();
+  ctx.fillStyle = '#0f1a3a'; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  if (ready('backdrop')) {
+    cover(images.backdrop);
+    // Rendering grade only (file untouched): pull the warm hall toward the reference's deep blue until a formal
+    // arena backdrop is delivered.
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgb(70,105,190)'; ctx.fillRect(0, 0, CANVAS_W, GROUND_Y);
+    ctx.restore();
   }
-  if (ready('wallTorch')) {
-    const im = images.wallTorch, w = 72, h = w * im.naturalHeight / im.naturalWidth;
-    ctx.drawImage(im, 40, 150, w, h);
-    ctx.save(); ctx.translate(CANVAS_W, 0); ctx.scale(-1, 1); ctx.drawImage(im, 40, 150, w, h); ctx.restore();
+}
+function drawAura(pose) {
+  // Temporary canvas glow for the purple magic in the visual reference (no formal FX art delivered).
+  if (pose.growth <= 0) return;
+  const t = (frameCount || 0) / 60, top = pose.sole - pose.height;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 7; i++) {
+    const a = t * 0.6 + i * 0.9;
+    const x = pose.x + Math.cos(a) * 230 * pose.growth;
+    const y = top + 260 + Math.sin(a * 1.3) * 90;
+    const r = 120 + 40 * Math.sin(a * 2);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(170,80,255,' + (0.20 * pose.growth).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(120,40,220,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
+  ctx.restore();
 }
 function drawGiantFrame(pose, label) {
   // Missing-art placeholder: the expected silhouette box (A24 shared-canvas proportions) + weapon sides.
@@ -230,6 +254,7 @@ function drawBoss() {
   ctx.save();
   if (boss.state === 'stagger') ctx.translate(Math.sin(boss.t * 1.7) * 4, 0);
   if (boss.state === 'defeated') ctx.globalAlpha = 0.5;
+  drawAura(pose);
   // Normal size before growing (A23), layered giant from the growth midpoint on (A24).
   const giantArt = pose.growth >= 0.5;
   if (!useReference) drawGiantFrame(pose, giantArt ? 'A24 V3 未入庫' : 'A23 V2 未入庫');
@@ -238,7 +263,7 @@ function drawBoss() {
   ctx.restore();
   // Atmospheric veil: pushes the giant Boss back so the foreground (player, platforms) reads clearly.
   if (pose.growth > 0) {
-    ctx.fillStyle = 'rgba(28,18,40,' + (0.28 * pose.growth).toFixed(3) + ')';
+    ctx.fillStyle = 'rgba(20,14,48,' + (0.16 * pose.growth).toFixed(3) + ')';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
 }
@@ -261,7 +286,19 @@ function drawPlatform(p, cx) {
   trace?.push('platform:' + p.b36Id);
   if (!ready('platform')) return false;
   ctx.drawImage(im, p.x - cx, p.y, p.w, p.w * im.naturalHeight / im.naturalWidth);
+  if (p.b36Turret) drawTurretFrame(p, cx);
   return true;
+}
+function drawTurretFrame(p, cx) {
+  // Cannon turret: formal art not delivered — labelled frame on its platform.
+  const w = 84, h = 62, x = p.x - cx + (p.w - w) / 2, y = p.y - h;
+  ctx.save();
+  ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,170,90,.95)'; ctx.fillStyle = 'rgba(60,24,20,.55)';
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke();
+  ctx.setLineDash([]); ctx.fillStyle = '#ffd9a8'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(p.b36Turret === 'left' ? '左火砲台' : '右火砲台', x + w / 2, y + 26);
+  ctx.font = '10px sans-serif'; ctx.fillText('素材未入庫', x + w / 2, y + 42);
+  ctx.restore();
 }
 let debugLayers = query.get('bossdebug') === '1';
 function drawDebug() {
@@ -272,6 +309,10 @@ function drawDebug() {
   ctx.strokeStyle = '#ff5bd1';
   platforms.forEach(p => { ctx.strokeRect(p.x - cameraX, p.y, p.w, p.h); });
   ctx.strokeStyle = '#4dff9a'; ctx.strokeRect(player.x - cameraX, player.y, player.w, player.h);
+  ctx.strokeStyle = '#7fe6ff'; ctx.strokeRect(ARENA.vent.x, GROUND_Y - ARENA.vent.h, ARENA.vent.w, ARENA.vent.h);
+  ctx.fillStyle = '#7fe6ff'; ctx.fillText('中央風口', ARENA.vent.x + 4, GROUND_Y - ARENA.vent.h - 4);
+  ctx.fillStyle = 'rgba(120,255,160,.25)'; ctx.fillRect(ARENA.dogSafe.x, GROUND_Y - 60, ARENA.dogSafe.w, 60);
+  ctx.fillStyle = '#9dffb8'; ctx.fillText('小狗安全區', ARENA.dogSafe.x + 6, GROUND_Y - 64);
   ctx.fillStyle = '#ff5bd1'; ctx.fillText('前景：平台（可站立）', 8, 92);
   ctx.fillStyle = '#4dff9a'; ctx.fillText('前景：玩家', 8, 108);
   ctx.fillStyle = '#ffd36b'; ctx.fillText('背景：Boss（' + boss.state + '，高 ' + Math.round(pose.height) + 'px）', 8, 124);
@@ -389,7 +430,8 @@ window.boss36 = Object.freeze({
     version: VERSION, active: active(), state: boss.state, t: boss.t, pose: bossPose(), history: boss.history.slice(),
     useReference, assets: JSON.parse(JSON.stringify(assetLog)),
     missing: Object.keys(ART.required),
-    platforms: platforms.filter(p => p.b36).map(p => ({ id: p.b36Id, x: p.x, y: p.y, w: p.w })),
+    platforms: platforms.filter(p => p.b36).map(p => ({ id: p.b36Id, x: p.x, y: p.y, w: p.w, turret: p.b36Turret })),
+    vents: windVents.map(v => ({ id: v.id, x: v.x, w: v.w, h: v.h })), dogSafe: ARENA.dogSafe, camera: cameraX,
     stage: LEVELS[currentLevelIndex]?.stageId,
   }),
 });

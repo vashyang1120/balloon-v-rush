@@ -31,7 +31,11 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     await page.waitForFunction(() => gameState === 'playing' && boss36.debug().active, undefined, { timeout: 30000 });
     const d0 = await page.evaluate(() => boss36.debug());
     assert.equal(d0.stage, '3-6'); assert.equal(d0.state, 'dormant');
-    assert.deepEqual(d0.missing, ['A23 V2', 'A24 V3']);
+    assert.deepEqual(d0.missing.slice(0, 2), ['A23 V2', 'A24 V3']);
+    assert.equal(d0.platforms.filter(p => p.turret).length, 2, 'left and right cannon-turret platforms');
+    assert.ok(new Set(d0.platforms.map(p => p.y)).size >= 3, 'stone platforms at different heights');
+    assert.equal(d0.vents.length, 1); assert.ok(Math.abs(d0.vents[0].x + d0.vents[0].w / 2 - 480) < 1, 'central wind vent');
+    assert.ok(d0.dogSafe.w > 0);
     assert.equal(await page.evaluate(() => typeof window.c35ApplyQa), 'undefined', 'the 3-5 temple runtime is not loaded');
     // existing equipment from the isolated cumulative test bag
     const gear = await page.evaluate(() => ({ sword: v395Count('basicSword'), hammer: v395Count('basicHammer'), umbrella: v395Count('balloonUmbrella') }));
@@ -52,20 +56,21 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     const d1 = await page.evaluate(() => boss36.debug());
     assert.deepEqual(d1.history.map(h => h.state), ['dormant', 'intro', 'grow', 'idle']);
     assert.equal(d1.pose.growth, 1); assert.equal(d1.pose.layer, 'background');
+    assert.equal(d1.camera, 0, 'fixed single-screen camera');
     for (const [k, v] of Object.entries(d1.assets)) assert.equal(v.status, 'ok', k);
     // layering: Boss is drawn before every platform and before the player
     const order = await page.evaluate(() => boss36.traceFrame());
     const bossAt = order.indexOf('boss'), playerAt = order.indexOf('player');
     assert.ok(bossAt >= 0 && playerAt > bossAt, order.join(','));
-    for (const id of ['L', 'C', 'R']) assert.ok(order.indexOf('platform:' + id) > bossAt, order.join(','));
+    for (const id of ['TL', 'L1', 'L2', 'R2', 'R1', 'TR']) assert.ok(order.indexOf('platform:' + id) > bossAt, order.join(','));
     // platforms are standable (existing physics): jump onto the centre platform from below
     await page.evaluate(() => { player.x = 440; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; });
     await page.waitForTimeout(200);
     if (touch) await page.locator('#btn-jump').tap(); else await page.keyboard.press('ArrowUp');
     await page.waitForTimeout(150);
     if (!touch) await page.keyboard.press('ArrowUp');
-    await page.evaluate(() => { player.x = 140; player.y = GROUND_Y - 112 - player.h - 40; player.vy = 0; player.onGround = false; });   // drop onto the left platform
-    await page.waitForFunction(() => player.onGround && Math.abs(player.y + player.h - (GROUND_Y - 112)) < 2, undefined, { timeout: 5000 });
+    await page.evaluate(() => { player.x = 220; player.y = GROUND_Y - 96 - player.h - 40; player.vy = 0; player.onGround = false; });   // drop onto the left platform
+    await page.waitForFunction(() => player.onGround && Math.abs(player.y + player.h - (GROUND_Y - 96)) < 2, undefined, { timeout: 5000 });
     // state machine: every state reachable from the QA panel, attack states time out back to idle with no damage
     const hp = await page.evaluate(() => player.hp);
     for (const s of ['telegraphFire', 'telegraphWater', 'stagger']) {
