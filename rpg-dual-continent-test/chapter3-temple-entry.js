@@ -34,9 +34,6 @@
         Object.assign(document.createElement('link'), {
           rel: 'stylesheet', href: 'chapter3-temple.css?v=chapter3-temple-it3-rev9-p4-bc'
         }),
-        ...(!window.AdvNotes ? [Object.assign(document.createElement('script'), {
-          async:false,src:'../assets/adventure/adventure-notes.js?v=temple-patch2b'
-        })] : []),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple-encounters','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
             async:false,src:script+'.js?v=chapter3-temple-it3-rev9-p4-bc'
@@ -44,13 +41,8 @@
 
       ];
       loading = Promise.all(files.map(el => new Promise((resolve, reject) => {
-        const notes=el.src?.includes('/adventure-notes.js?');
-        if(notes){
-          el.dataset.continents='1,2';
-          el.dataset.noteScope='temple';
-        }
         el.onload = resolve;
-        el.onerror = notes ? ()=>{ console.warn('[Temple] Adventure Notes unavailable');resolve(); } : reject;
+        el.onerror = reject;
         document.head.append(el);
       }))).then(() => window.c35TempleMediaReady).catch(error => {
         files.forEach(el => el.remove());

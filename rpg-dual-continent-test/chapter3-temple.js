@@ -1568,7 +1568,10 @@ function collectTempleNote(note){
   keys={};pressed={};
   advClearHeldInput();
   const scene=rpgBuildScene('rpg020_find:bossNote');
-  const open=()=>window.AdvNotes.readWhenReady(note.id,{ui:false});
+  const open=()=>{
+    if(window.AdvNotes.byId(note.id)?.artPending){notify('已收藏筆記，正式圖片待補。');return;}
+    window.AdvNotes.readWhenReady(note.id,{ui:false,stillValid:()=>gameState==='playing'});
+  };
   if(!rpgOpen({...scene,id:'rpg020_find:'+note.id,title:'發現'+note.name,
     pages:scene.pages.map(page=>({...page,text:'咦！發現了{g:'+note.name+'}！'})),
     onEnd(how){if(how==='finished'||how==='skipped')open();}
@@ -2222,7 +2225,7 @@ items.push(...Object.values(templeNotePlaces).map(note=>templeNoteTreasure(note,
 function availableTempleTreasure(item){
   if(!item.onDiscover||item.found)return false;
   if(item.noteId){
-    return Boolean(window.AdvNotes?.byId(item.noteId))&&!window.AdvNotes.has(item.noteId);
+    return Boolean(window.AdvNotes?.available(window.AdvNotes.byId(item.noteId)))&&!window.AdvNotes.has(item.noteId);
   }
   return !unlocked[item.type];
 }

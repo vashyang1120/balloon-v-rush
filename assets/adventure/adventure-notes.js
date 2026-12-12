@@ -1,4 +1,4 @@
-// Shared reader and collection from Draft PR #50 (04ba838f). Patch 2B activates only the temple note.
+// Shared reader and collection from Draft PR #50 (04ba838f). M04 P7 enables the full catalog in dual-continent testing.
 'use strict';
 // Adventure Notes System｜Test 1 — 冒險筆記（共用模組）
 //
@@ -21,10 +21,9 @@
   const SCRIPT = document.currentScript;
   const CONTINENTS = String((SCRIPT && SCRIPT.dataset && SCRIPT.dataset.continents) || '1')
     .split(',').map(s => Number(s.trim())).filter(n => n > 0);
-  const TEMPLE_ONLY = SCRIPT?.dataset.noteScope === 'temple';
   const STORE_PREFIX = 'balloonVAdventureHome__notesV1';   // 開頭符合既有冒險存檔規則 → 自動套用正式／開發者副本／測試存檔的隔離
   const STORE_VERSION = 1;
-  const VERSION = 'adventure-notes-system-test-1';
+  const VERSION = 'adventure-notes-m04-p7';
 
   // ── A. 筆記資料表 ───────────────────────────────────────────────────────────────
   const CATEGORIES = [
@@ -62,12 +61,20 @@
       imageKey: 'gasNoteArt',
       fallbackText: '氫氣和氦氣都能讓氣球浮空。氫氣遇火會燃燒。氦氣不燃燒，但球皮受熱仍會破裂。來源或內容不明的空飄氣球，先別買也別使用。',
     },
+    {
+      id: 'c35-boss-weakness-note',
+      category: 'boss',
+      name: '詐術師觀察筆記',
+      continent: 2, chapter: 3, stageId: '3-5', stageName: '3-5 神殿遺跡',
+      // Approved discovery locations are active; no unapproved image or weakness content.
+      artPending: true,
+    },
   ];
   const PICKUP_ICONS = {
     knowledgeBulb: { path: 'assets/adventure/ui/items/item_knowledge_note_bulb.png', emoji: '💡', size: 50, hit: 30 },
   };
   const byId = id => NOTES.find(n => n.id === id) || null;
-  const available = n => !!n && CONTINENTS.includes(n.continent) && (!TEMPLE_ONLY || n.id === 'c35-gas-note');
+  const available = n => !!n && CONTINENTS.includes(n.continent);
 
   // ── B. 永久收藏 ─────────────────────────────────────────────────────────────────
   function storeKey() {
@@ -111,6 +118,11 @@
         const k = ks[n.id];
         if (k && k.id === n.id) collect(n.id, 'keyItems', Number(k.acquiredAt) || Date.now());
       });
+      // M04 legacy temple completion flags already represent a genuinely acquired note.
+      if (available(byId('c35-gas-note')) && !has('c35-gas-note') &&
+          typeof playerInventory !== 'undefined' && playerInventory?.c2Flow?.temple?.gasNoteRead) {
+        collect('c35-gas-note', 'legacy-read');
+      }
     } catch (e) {}
   }
   function list(category) { return NOTES.filter(n => available(n) && (!category || n.category === category)); }
@@ -129,13 +141,14 @@
   }
 
   function ensureImage(n, retry = false) {
+    if (!n.image || !n.imageKey) return 'unavailable';
     if (rpgImgs[n.imageKey]?.naturalWidth) return 'loaded';
     return queueImage(imageEntries.get(n.id), AdventureAssetLoader.Priority.INTERFACE, retry).status;
   }
 
   function registerImages() {
     const manifest = getAssetManifest();
-    manifest.adventureNotes = list().flatMap(n => {
+    manifest.adventureNotes = list().filter(n => n.image && n.imageKey).flatMap(n => {
       RPG_ASSETS[n.imageKey] ||= n.image;
       const entry = {
         path: n.image, type: 'image', label: 'rpg:' + n.imageKey,
@@ -153,7 +166,7 @@
       const result = original.apply(this, arguments);
       const { SCENE, BACKGROUND } = AdventureAssetLoader.Priority;
       for (const n of list().filter(note => note.stageId === stageId())) {
-        queueImage(imageEntries.get(n.id), BACKGROUND, true);
+        if (imageEntries.has(n.id)) queueImage(imageEntries.get(n.id), BACKGROUND, true);
         const icon = iconEntries.get(n.pickupIcon);
         if (icon) queueImage(icon, SCENE, true);
       }
@@ -200,7 +213,7 @@
   // ui:true → 小V之家／介面中閱讀（不動 gameState，關閉回到原畫面）；ui:false → 冒險中（安全暫停，關閉後恢復）
   function read(id, opts) {
     const n = byId(id), o = opts || {};
-    if (!available(n) || !(o.force || has(id))) return false;   // 未取得的筆記不能打開
+    if (!available(n) || n.artPending || !(o.force || has(id))) return false;   // 未取得的筆記不能打開
     if (typeof rpgOpen !== 'function' || (typeof rpgIsActive === 'function' && rpgIsActive())) return false;
     ensureImage(n, !o.assetRequested);
     const ok = rpgOpen(sceneFor(n), { ui: !!o.ui });
@@ -209,10 +222,11 @@
   }
   // 圖片還在載入時，等一下再開（最多 3 秒；之後照既有規則顯示文字版）
   function readWhenReady(id, opts, done) {
-    const n = byId(id); if (!available(n) || !(opts?.force || has(id))) return;
+    const n = byId(id); if (!available(n) || n.artPending || !(opts?.force || has(id))) { if (done) done(false); return; }
     ensureImage(n, true);
     const started = Date.now();
     const tick = () => {
+      if (opts?.stillValid && !opts.stillValid()) { if (done) done(false); return; }
       const st = ensureImage(n);
       if (st === 'loading' && Date.now() - started < 3000) { setTimeout(tick, 120); return; }
       const ok = read(id, { ...opts, assetRequested: true });
@@ -222,7 +236,7 @@
   }
 
   // ── C. 小V之家「冒險筆記」────────────────────────────────────────────────────────
-  let tab = TEMPLE_ONLY ? 'knowledge' : 'boss';
+  let tab = 'boss';
   const esc = s => (typeof h2Esc === 'function') ? h2Esc(s) : String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const url = p => { try { return (typeof h2Url === 'function' && h2Url(p)) || resolveAdventureAssetSrc(p); } catch (e) { return p; } };
   function row(o) {
@@ -232,7 +246,7 @@
   function panelHtml() {
     syncFromInventory();
     if (!CATEGORIES.some(c => c.id === tab)) tab = 'boss';
-    const tabs = '<div class="advn-tabs" role="tablist">' + CATEGORIES.filter(c => !TEMPLE_ONLY || list(c.id).length).map(c => {
+    const tabs = '<div class="advn-tabs" role="tablist">' + CATEGORIES.map(c => {
       const ns = list(c.id), got = ns.filter(n => has(n.id)).length;
       return '<button type="button" role="tab" class="h2-pill h2-pill--yellow h2-tab' + (tab === c.id ? ' is-on' : '') + '" data-advn-tab="' + c.id + '" aria-selected="' + (tab === c.id) + '">'
         + esc(c.label) + (ns.length ? ' <small>' + got + ' / ' + ns.length + '</small>' : '') + '</button>';
@@ -240,9 +254,12 @@
     const cat = CATEGORIES.find(c => c.id === tab);
     const ns = list(tab), got = ns.filter(n => has(n.id));
     let body = '';
-    if (!got.length) body += '<div class="h2-empty advn-empty">' + esc(TEMPLE_ONLY ? '帶著小狗探索神殿，跟著牠的鼻子尋找筆記。' : cat.empty) + '</div>';
+    if (!got.length) body += '<div class="h2-empty advn-empty">' + esc(cat.empty) + '</div>';
     body += '<div class="h2-list">' + ns.map(n => {
       if (has(n.id)) {
+        if (n.artPending) return row({ iconHtml: '<span class="advn-unknown" aria-hidden="true">📜</span>', name: n.name,
+          desc: esc('已收藏・正式筆記圖片待補'), attr: ' data-advn-row="' + esc(n.id) + '"',
+          side: '<span class="h2-count">待補</span>' });
         return row({
           iconHtml: '<img class="advn-thumb" src="' + esc(url(n.image)) + '" alt="" draggable="false">',
           name: n.name, desc: esc(n.stageName ? '取得地點：' + n.stageName : ''), attr: ' data-advn-row="' + esc(n.id) + '"',
@@ -271,6 +288,12 @@
     syncFromInventory();
     if (typeof h2OpenPanel === 'function') h2OpenPanel('notes');
   }
+  function openFromPause() {
+    if (typeof h2OverlayFromPause !== 'function') return false;
+    syncFromInventory();
+    h2OverlayFromPause('notes');
+    return true;
+  }
   function rerender() { try { if (typeof H2 !== 'undefined' && H2.panel && H2.panel.kind === 'notes') h2RenderPanel(false); } catch (e) {} }
   function bindHome() {
     const root = document.getElementById('h2-root');
@@ -280,7 +303,11 @@
       const t = e.target, c = s => t.closest && t.closest(s);
       if (c('#h2-notes-btn')) { openPanel(); return; }
       const tb = c('[data-advn-tab]'); if (tb) { tab = tb.dataset.advnTab; rerender(); return; }
-      const rd = c('[data-advn-read]'); if (rd) { read(rd.dataset.advnRead, { ui: true }); return; }
+      const rd = c('[data-advn-read]'); if (rd) {
+        const panel = H2.panel;
+        readWhenReady(rd.dataset.advnRead, { ui: true, stillValid: () => H2.panel === panel && panel?.kind === 'notes' });
+        return;
+      }
     });
   }
 
@@ -392,7 +419,7 @@
 
   const api = {
     VERSION, CONTINENTS: CONTINENTS.slice(), CATEGORIES, NOTES, PICKUP_ICONS,
-    byId, available, list, has, collect, read, readWhenReady, openPanel, syncFromInventory, storeKey,
+    byId, available, list, has, collect, read, readWhenReady, openPanel, openFromPause, syncFromInventory, storeKey,
     collected: () => Object.keys(load().notes).filter(id => available(byId(id))),
     record: id => Object.assign({}, load().notes[id] || null),
     debug: () => ({ continents: CONTINENTS, key: storeKey(), store: JSON.parse(JSON.stringify(load())), run: Object.assign({}, run), reading,
