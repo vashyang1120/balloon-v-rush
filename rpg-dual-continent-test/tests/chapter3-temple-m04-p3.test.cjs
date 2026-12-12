@@ -63,7 +63,7 @@ test('merchant only thanks once at explicit return after transaction',()=>{
 });
 test('climb head scale, feet and dog use the same transform and exit aligns with ladder',()=>{
   const env={player:{w:40},HERO_DRAW_SCALE:3,standingHeroArt:{size:410,top:13,sole:400}};vm.createContext(env);
-  vm.runInContext(source.slice(source.indexOf('function shaftClimbScale('),source.indexOf('function drawEngineeringLadder('))+'\nglobalThis.k=shaftClimbScale;',env);
+  vm.runInContext(source.slice(source.indexOf('function shaftClimbScale('),source.indexOf('const A57_LADDER_LAYOUT='))+'\nglobalThis.k=shaftClimbScale;',env);
   assert.ok(Math.abs(env.k()*149-120*387/300*120/410)<1e-10);
   assert.match(source,/const left=p.x-A57.root\[0\]\*k,top=p.y\+standingSoleOffset\(\)-A57.root\[1\]\*k/);
   assert.match(source,/left\+frame.dogX\*k,top\+frame.dogY\*k,A57.dogSize\[0\]\*k,A57.dogSize\[1\]\*k/);

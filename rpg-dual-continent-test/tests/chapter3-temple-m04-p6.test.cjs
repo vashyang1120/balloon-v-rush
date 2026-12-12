@@ -81,13 +81,15 @@ test('future approved V4 switch is atomic; old decorative layers are suppressed 
   assert.deepEqual(fallback.draws,old.draws);
 });
 
-test('approved ladder manifest layout is ready: same scale, edge joins, bottom alignment, no change to P5 climb hitbox',()=>{
+test('approved ladder manifest layout: same scale, edge joins, bottom alignment, no change to P5 climb hitbox',()=>{
   const env={};vm.createContext(env);
   vm.runInContext(runtime.slice(runtime.indexOf('const A57_LADDER_LAYOUT='),runtime.indexOf('function drawTempleLadder('))+'\nglobalThis.layout=officialLadderLayout;',env);
   const sets=[[5275,-902,-730],[5290,-1016,-890],[7725,455,595]];
   const shapes=sets.map(([x,top,bottom])=>env.layout(x,top,bottom));
-  // Metadata only; no unapproved or fabricated visual asset is registered.
-  assert.match(runtime,/const A57_LADDER_FILES=null;/);
+  assert.match(runtime,/a57LadderTop:'shaft\/A57\/ladder-seam-fix\/top\.png'/);
+  assert.match(runtime,/a57LadderMiddle:'shaft\/A57\/ladder-seam-fix\/middle\.png'/);
+  assert.match(runtime,/a57LadderBottom:'shaft\/A57\/ladder-seam-fix\/bottom\.png'/);
+  assert.doesNotMatch(runtime,/drawEngineeringLadder/);
   assert.match(runtime,/SHAFT_LADDER=\{x:5275,bottom:-730,top:-890,halfWidth:30,speed:2\.8\}/);
   assert.deepEqual(Array.from(shapes[0],r=>r.key),['a57LadderTop','a57LadderMiddle','a57LadderBottom']);
   const k=shapes[0][0].k;
@@ -101,4 +103,45 @@ test('approved ladder manifest layout is ready: same scale, edge joins, bottom a
     assert.ok(Math.abs(rows[0].y+190*k-top)<=16);
   }
   assert.ok(Math.abs(221*k-16.15)<.03);
+});
+
+test('original approved ladder PNGs retain exact bytes, RGBA and seam rows',()=>{
+  const path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib');
+  const dir=path.join(__dirname,'../chapter3-temple-assets/shaft/A57/ladder-seam-fix');
+  const manifest=JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'));
+  const hashes={top:'4b1c7cba115faa49a3797efa9d48a500fc2c57363c7976018dffb562624ef81f',
+    middle:'a3d60262dfc5db9f2bb8ecc9e13c4b33fd71cd59c545cda3c87deab7e219f861',
+    bottom:'d4ffa400abbe66bb970fdd3959ce795c97fd232cab3079f231c936e02b0898a8'};
+  function read(part){
+    const meta=manifest.modules[part],b=fs.readFileSync(path.join(dir,meta.file)),w=b.readUInt32BE(16),h=b.readUInt32BE(20);
+    assert.equal(crypto.createHash('sha256').update(b).digest('hex'),hashes[part]);
+    assert.deepEqual([w,h],meta.size);assert.deepEqual([...b.subarray(24,29)],[8,6,0,0,0]);
+    const chunks=[];for(let i=8;i<b.length;){const n=b.readUInt32BE(i);if(b.toString('ascii',i+4,i+8)==='IDAT')chunks.push(b.subarray(i+8,i+8+n));i+=12+n;}
+    const raw=zlib.inflateSync(Buffer.concat(chunks)),stride=w*4;
+    const data=Buffer.alloc(w*h*4);let minX=w,minY=h,maxX=0,maxY=0;
+    const paeth=(a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;};
+    for(let y=0;y<h;y++){const f=raw[y*(stride+1)];for(let x=0;x<stride;x++){const i=y*stride+x,a=x>=4?data[i-4]:0,b=y?data[i-stride]:0,c=y&&x>=4?data[i-stride-4]:0;
+      data[i]=(raw[y*(stride+1)+1+x]+(f===0?0:f===1?a:f===2?b:f===3?(a+b)>>1:paeth(a,b,c)))&255;
+      if(x%4===3&&data[i]){const px=x>>2;minX=Math.min(minX,px);minY=Math.min(minY,y);maxX=Math.max(maxX,px+1);maxY=Math.max(maxY,y+1);}
+    }}
+    assert.deepEqual([minX,minY,maxX,maxY],meta.alpha_bbox);
+    return {first:data.subarray(0,stride),last:data.subarray(-stride)};
+  }
+  const top=read('top'),middle=read('middle'),bottom=read('bottom');
+  assert.deepEqual(top.last,middle.first);assert.deepEqual(middle.last,middle.first);assert.deepEqual(middle.last,bottom.first);
+  assert.equal(manifest.rung_pitch_px,221);
+});
+test('formal ladder renderer stitches integer source pixels and scales one canvas; no procedural fallback',()=>{
+  const sourceDraws=[],worldDraws=[],canvases=[];
+  const img=Object.fromEntries([['Top',1090],['Middle',442],['Bottom',826]].map(([part,h])=>['a57Ladder'+part,{key:part,naturalWidth:887,naturalHeight:h,complete:true}]));
+  const env={img,assetReady:a=>Boolean(a?.complete),g:{drawImage:(...a)=>worldDraws.push(a)},document:{createElement:()=>{
+    const canvas={getContext:()=>({drawImage:(...a)=>sourceDraws.push(a)})};canvases.push(canvas);return canvas;
+  }}};
+  vm.createContext(env);vm.runInContext(runtime.slice(runtime.indexOf('const A57_LADDER_LAYOUT='),runtime.indexOf('function drawShaftLadder('))+'\nglobalThis.draw=drawTempleLadder;',env);
+  env.draw(5275,-902,-730);assert.equal(canvases[0].width,887);assert.equal(canvases[0].height,2358);
+  assert.deepEqual(sourceDraws.map(a=>[a[0].key,a[1],a[2]]),[['Top',0,0],['Middle',0,1090],['Bottom',0,1532]]);
+  assert.equal(worldDraws.length,1);assert.equal(worldDraws[0][0],canvases[0]);assert.equal(worldDraws[0][3],887*126/1724);
+  env.draw(5290,-1016,-890);assert.equal(canvases[1].height,1916);
+  env.draw(7725,455,595);assert.equal(canvases.length,2);assert.equal(worldDraws.at(-1)[0],canvases[1]);
+  delete img.a57LadderMiddle;env.draw(5275,-902,-730);assert.equal(worldDraws.length,3);
 });

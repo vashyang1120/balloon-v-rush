@@ -411,12 +411,15 @@ for(const [key,src] of Object.entries(ASSETS)){
   img[key]=image;
   image.src=src;
 }
-// P6: only register the three exact approved seam-fix PNGs after their
-// bytes are available. No missing requests or replacement art meanwhile.
-const A57_LADDER_FILES=null;
+// PM-approved ART-A57 ladder seam-fix; original PNG bytes, no new art.
+const A57_LADDER_FILES={
+  a57LadderTop:'shaft/A57/ladder-seam-fix/top.png',
+  a57LadderMiddle:'shaft/A57/ladder-seam-fix/middle.png',
+  a57LadderBottom:'shaft/A57/ladder-seam-fix/bottom.png'
+};
 const officialArt={
   ...accidentModel.files,
-  ...(A57_LADDER_FILES??{}),
+  ...A57_LADDER_FILES,
   a57Climb:'shaft/A57/climb-sheet.png',a57Dog:'shaft/A57/dog-fixed.png',
   a58Idle:'shaft/A58/idle.png',a58Warning:'shaft/A58/warning.png',a58Cooldown:'shaft/A58/cooldown.png',
   ...Object.fromEntries([['start',4],['loop',12],['end',5]].flatMap(([part,count])=>
@@ -3282,14 +3285,6 @@ function drawAccidentEffects(){
 // Idle WebP visible head width 120 on a 300px body, mapped to the native
 // 387px standing body; A57 rear head width 149px (frame 1). Preserve feet.
 function shaftClimbScale(){return player.w*HERO_DRAW_SCALE/standingHeroArt.size*(120*387/300)/149;}
-function drawEngineeringLadder(x,top,bottom){
-    const ratio=shaftClimbScale()/(player.w*HERO_DRAW_SCALE*(standingHeroArt.sole-standingHeroArt.top)/standingHeroArt.size/588);
-    const rail=19*ratio,rung=18*ratio;
-    g.save();g.lineCap='round';
-    for(const side of [-1,1]){line(x+side*rail,top,x+side*rail,bottom,'#342d2d',9);line(x+side*rail,top,x+side*rail,bottom,'#bc984c',5);}
-    for(let y=bottom-rung/2;y>top;y-=rung){line(x-rail,y,x+rail,y,'#4b3931',8);line(x-rail,y-2,x+rail,y-2,'#e0bd73',4);}
-    g.restore();
-}
 // Exact ART-A57-ladder-seam-fix manifest geometry. One uniform scale for
 // every module and all three existing ladder instances. The 126 px
 // outlet's visible span determines scale; middle pieces add two rungs.
@@ -3308,13 +3303,25 @@ function officialLadderLayout(x,top,bottom){
     y+=h;return pose;
   });
 }
+const a57LadderAssemblies=new Map();
 function drawTempleLadder(x,top,bottom){
-  const ready=A57_LADDER_FILES&&['Top','Middle','Bottom'].every(part=>{
+  const ready=['Top','Middle','Bottom'].every(part=>{
     const image=img['a57Ladder'+part];
     return assetReady(image)&&image.naturalWidth===A57_LADDER_LAYOUT.width&&image.naturalHeight===A57_LADDER_LAYOUT[part.toLowerCase()];
   });
-  if(!ready){drawEngineeringLadder(x,top,bottom);return;}
-  for(const {key,x,y,w,h} of officialLadderLayout(x,top,bottom))g.drawImage(img[key],x,y,w,h);
+  if(!ready)return; // never replace formal art with a procedural ladder
+  const poses=officialLadderLayout(x,top,bottom),first=poses[0],id=poses.length;
+  let canvas=a57LadderAssemblies.get(id);
+  if(!canvas){
+    // Stitch on the exact original integer-pixel edges before scaling once.
+    // This prevents subpixel sampling from opening gaps between the modules.
+    canvas=document.createElement('canvas');canvas.width=A57_LADDER_LAYOUT.width;
+    canvas.height=poses.reduce((sum,pose)=>sum+img[pose.key].naturalHeight,0);
+    const ctx=canvas.getContext('2d');let at=0;
+    for(const pose of poses){const part=img[pose.key];ctx.drawImage(part,0,at);at+=part.naturalHeight;}
+    a57LadderAssemblies.set(id,canvas);
+  }
+  g.drawImage(canvas,first.x,first.y,first.w,canvas.height*first.k);
 }
 function drawShaftLadder(){
   drawTempleLadder(SHAFT_LADDER.x,SHAFT_LADDER.top-12,SHAFT_LADDER.bottom);
