@@ -88,15 +88,17 @@ const ARENA = {
   floor: GROUND_Y,
   // D01 elements, provisional positions (final layout is a later batch):
   //   left / right cannon-turret platforms, stone platforms at different heights, central wind vent, dog safe zone
+  // B03: the cannon-turret platforms must not be reachable by jumping (winged boots and platform chains included):
+  // every other standable surface is ≥ 225 px below them (boots apex 192 px + landing tolerance), and the wind column stops below the platforms.
   platforms: [
-    { id: 'TL', x: 12,  y: GROUND_Y - 170, w: 128, turret: 'left' },
-    { id: 'L1', x: 172, y: GROUND_Y - 96,  w: 150 },
-    { id: 'L2', x: 300, y: GROUND_Y - 232, w: 128 },
-    { id: 'R2', x: 532, y: GROUND_Y - 232, w: 128 },
-    { id: 'R1', x: 638, y: GROUND_Y - 96,  w: 150 },
-    { id: 'TR', x: 820, y: GROUND_Y - 170, w: 128, turret: 'right' },
+    { id: 'TL', x: 12,  y: 155, w: 124, turret: 'left' },
+    { id: 'L1', x: 150, y: GROUND_Y - 55,  w: 150 },
+    { id: 'L2', x: 300, y: GROUND_Y - 80,  w: 130 },
+    { id: 'R2', x: 530, y: GROUND_Y - 80,  w: 130 },
+    { id: 'R1', x: 660, y: GROUND_Y - 55,  w: 150 },
+    { id: 'TR', x: 824, y: 155, w: 124, turret: 'right' },
   ],
-  vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 250 },
+  vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 70 },   // column top stays below the platform tops
   dogSafe: { x: 0, w: 132 },                // floor under the left turret platform (behaviour TBD)
   start: { x: 150 },
   // Boss (visual reference 圖1): giant upper body behind the arena, hat near the top, weapons at mid height,
@@ -162,7 +164,9 @@ const STAGE = {
   length: ARENA.length, emoji: '🎩',
   hints: [],
   buildPlatforms: () => ARENA.platforms.map(p => ({ x: p.x, y: p.y, w: p.w, h: 22, b36: true, b36Id: p.id, b36Turret: p.turret || null })),
-  buildWindVents: () => [makeWindVent({ id: ARENA.vent.id, x: ARENA.vent.x, w: ARENA.vent.w, h: ARENA.vent.h, y: GROUND_Y })],
+  // strength follows the 3-6 low gravity (B03) so the wind column hovers at the usual height
+  buildWindVents: () => [makeWindVent({ id: ARENA.vent.id, x: ARENA.vent.x, w: ARENA.vent.w, h: ARENA.vent.h, y: GROUND_Y,
+    strength: (window.B36_PARAMS && B36_PARAMS.lowGravity) || 1, maxUp: JUMP_FORCE * Math.sqrt((window.B36_PARAMS && B36_PARAMS.lowGravity) || 1) })],
   spikePits: [], cameraZones: [],
   buildCoins: () => [], buildBalloons: () => [], buildSpikes: () => [], buildTackHazards: () => [],
   buildTrees: () => [], buildEnemies: () => [], buildOranges: () => [], buildRoundBalloons: () => [],
@@ -411,11 +415,14 @@ window.startAdventureFromGate = function () {
 // ── QA panel (this entry only) ──────────────────────────────────────────────────────────────────
 const panel = document.createElement('div');
 panel.id = 'b36-qa';
-panel.style.cssText = 'position:absolute;right:6px;top:118px;z-index:60;font:12px/1.35 sans-serif;color:#fff;background:rgba(24,16,36,.82);border:1px solid #c9a35a;border-radius:8px;padding:6px 7px;max-width:180px;';
+panel.style.cssText = 'position:absolute;right:6px;top:168px;max-height:calc(100% - 176px);overflow-y:auto;z-index:200;font:12px/1.35 sans-serif;color:#fff;background:rgba(24,16,36,.82);border:1px solid #c9a35a;border-radius:8px;padding:6px 7px;max-width:180px;';
+let panelCollapsed = (() => { try { return isTouchPlayDevice(); } catch (e) { return false; } })();   // phones: folded so it never covers the controls
 function renderPanel() {
   if (!panel.isConnected) return;
   const btn = (act, label) => '<button type="button" data-b36="' + act + '" style="margin:2px 2px 0 0;font:12px sans-serif;padding:2px 6px;border-radius:5px;border:1px solid #c9a35a;background:' + (boss.state === act ? '#7a4fb0' : '#3a2a52') + ';color:#fff">' + label + '</button>';
-  panel.innerHTML = '<b>🧪 3-6 B01</b><div style="opacity:.85">' + STATES[boss.state].label + '</div>'
+  const head = '<button type="button" data-b36="collapse" style="font:bold 12px sans-serif;background:none;border:0;color:#fff;padding:0">🧪 3-6 QA ' + (panelCollapsed ? '▸' : '▾') + '</button>';
+  if (panelCollapsed) { panel.innerHTML = head; return; }
+  panel.innerHTML = head + '<div style="opacity:.85">' + STATES[boss.state].label + '</div>'
     + btn('dormant', '重置') + btn('intro', '登場') + btn('grow', '巨大化') + btn('idle', '巨大待機')
     + btn('stagger', '硬直') + btn('defeated', '擊敗')
     + '<br>' + btn('layers', debugLayers ? '圖層框 ON' : '圖層框 OFF')
@@ -425,6 +432,7 @@ panel.addEventListener('pointerdown', e => e.stopPropagation());
 panel.addEventListener('click', e => {
   const b = e.target.closest('[data-b36]'); if (!b) return;
   e.stopPropagation();
+  if (b.dataset.b36 === 'collapse') { panelCollapsed = !panelCollapsed; renderPanel(); return; }
   if (b.dataset.b36 === 'layers') { debugLayers = !debugLayers; renderPanel(); return; }
   if (B36.actions[b.dataset.b36]) { B36.actions[b.dataset.b36](); renderPanel(); return; }
   if (b.dataset.b36 === 'dormant') { player.x = ARENA.start.x; player.vx = 0; }
