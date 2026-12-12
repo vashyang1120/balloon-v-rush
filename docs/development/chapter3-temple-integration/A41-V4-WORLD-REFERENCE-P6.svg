@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="8085" height="1160" viewBox="0 -100 8085 1160"><title>A41 V4 世界座標參考（P6 8cbf873f）</title><desc>完整大廳8085×540、六區核心、現行地形與獨立素材錨點、X7725天井洞口與比例放大示意，非正式背景。</desc><style>text{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;fill:#302820}.s{font-size:22px}.xs{font-size:17px}.title{font-size:32px;font-weight:bold}.zone{font-size:31px;font-weight:bold}.grid{stroke:#72645a;stroke-width:2;stroke-dasharray:12 7}.anchor{stroke:#156f5b;stroke-width:2;stroke-dasharray:4 3}.bleed{stroke:#237cc2;stroke-width:2;stroke-dasharray:8 8}.deck{stroke:#8b5d30;stroke-width:2}.niche{stroke:#946a49;stroke-width:2}.sprite{stroke:#397352;stroke-width:2;fill:#81aa7339}.callout{font-size:24px;font-weight:bold}</style>
+<rect x="0" y="-100" width="8085" height="1160" fill="#f9f3e4" />
+<text x="20" y="-72" class="title" >A41 V4｜8085 × 540 世界座標／P6 8cbf873f</text>
+<text x="1530" y="-72" class="s" >核心世界座標 1×；正式底圖 2×（16170 × 1080 整體）；藍色虛線＝接縫64px安全延伸；非正式美術</text>
+<rect x="0" y="0" width="1343" height="540" fill="#f3e5c8" />
+<text x="16" y="-32" class="zone" >A 入口／古井</text>
+<text x="16" y="-3" class="xs" >X 0–1343 | PNG 2814×1080</text>
+<rect x="1343" y="0" width="1857" height="540" fill="#e9dbc0" />
+<text x="1359" y="-32" class="zone" >B 石像／下壓機關</text>
+<text x="1359" y="-3" class="xs" >X 1343–3200 | PNG 3970×1080</text>
+<line x1="1279" y1="0" x2="1279" y2="540" class="bleed"/>
+<line x1="1407" y1="0" x2="1407" y2="540" class="bleed"/>
+<line x1="1343" y1="-51" x2="1343" y2="540" class="grid"/>
+<rect x="3200" y="0" width="1250" height="540" fill="#f3e5c8" />
+<text x="3216" y="-32" class="zone" >C 升降／高架</text>
+<text x="3216" y="-3" class="xs" >X 3200–4450 | PNG 2756×1080</text>
+<line x1="3136" y1="0" x2="3136" y2="540" class="bleed"/>
+<line x1="3264" y1="0" x2="3264" y2="540" class="bleed"/>
+<line x1="3200" y1="-51" x2="3200" y2="540" class="grid"/>
+<rect x="4450" y="0" width="1450" height="540" fill="#e9dbc0" />
+<text x="4466" y="-32" class="zone" >D 雙石門</text>
+<text x="4466" y="-3" class="xs" >X 4450–5900 | PNG 3156×1080</text>
+<line x1="4386" y1="0" x2="4386" y2="540" class="bleed"/>
+<line x1="4514" y1="0" x2="4514" y2="540" class="bleed"/>
+<line x1="4450" y1="-51" x2="4450" y2="540" class="grid"/>
+<rect x="5900" y="0" width="1405" height="540" fill="#f3e5c8" />
+<text x="5916" y="-32" class="zone" >E 守衛／火把</text>
+<text x="5916" y="-3" class="xs" >X 5900–7305 | PNG 3066×1080</text>
+<line x1="5836" y1="0" x2="5836" y2="540" class="bleed"/>
+<line x1="5964" y1="0" x2="5964" y2="540" class="bleed"/>
+<line x1="5900" y1="-51" x2="5900" y2="540" class="grid"/>
+<rect x="7305" y="0" width="780" height="540" fill="#e9dbc0" />
+<text x="7321" y="-32" class="zone" >F Eric／天井出口</text>
+<text x="7321" y="-3" class="xs" >X 7305–8085 | PNG 1688×1080</text>
+<line x1="7241" y1="0" x2="7241" y2="540" class="bleed"/>
+<line x1="7369" y1="0" x2="7369" y2="540" class="bleed"/>
+<line x1="7305" y1="-51" x2="7305" y2="540" class="grid"/>
+<line x1="0" y1="105" x2="8085" y2="105" class="grid"/>
+<text x="10" y="100" class="xs" >梁底 Y105</text>
+<line x1="0" y1="448" x2="8085" y2="448" class="grid"/>
+<text x="10" y="443" class="xs" >神獸腳底 Y448</text>
+<line x1="0" y1="460" x2="8085" y2="460" class="grid"/>
+<text x="10" y="455" class="xs" >後龕底 Y460</text>
+<line x1="0" y1="470" x2="8085" y2="470" class="grid"/>
+<text x="10" y="465" class="xs" >站立地面 Y470</text>
+<rect x="54" y="104.5" width="388" height="355.5" fill="#d6ba91" rx="50" class="niche"/>
+<rect x="111" y="231.98" width="274" height="216.02" fill="#80aa7740" class="sprite"/>
+<text x="248" y="150" class="s" text-anchor="middle">蓬蓬 石龕</text>
+<text x="248" y="177" class="xs" text-anchor="middle">X248</text>
+<line x1="248" y1="205" x2="248" y2="448" class="anchor"/>
+<rect x="7271" y="104.5" width="388" height="355.5" fill="#d6ba91" rx="50" class="niche"/>
+<rect x="7328" y="205.804" width="274" height="242.196" fill="#80aa7740" class="sprite"/>
+<text x="7465" y="150" class="s" text-anchor="middle">Eric 石龕</text>
+<text x="7465" y="177" class="xs" text-anchor="middle">X7465</text>
+<line x1="7465" y1="205" x2="7465" y2="448" class="anchor"/>
+<text x="7465" y="97" class="xs" text-anchor="middle">龕 X7271–7659／跨 E/F</text>
+<rect x="631" y="152" width="122" height="308" fill="#d4bb99" rx="38" class="niche"/>
+<rect x="633.911" y="263.763" width="88.611" height="184" fill="#80aa7740" class="sprite"/>
+<text x="692" y="183" class="xs" text-anchor="middle">人像1</text>
+<text x="692" y="204" class="xs" text-anchor="middle">692</text>
+<line x1="692.5" y1="428.5" x2="692.5" y2="452.5" class="anchor"/>
+<rect x="1044" y="152" width="122" height="308" fill="#d4bb99" rx="38" class="niche"/>
+<rect x="1064" y="263.5" width="82" height="184" fill="#80aa7740" class="sprite"/>
+<text x="1105" y="183" class="xs" text-anchor="middle">人像2</text>
+<text x="1105" y="204" class="xs" text-anchor="middle">1105</text>
+<line x1="1105" y1="428.5" x2="1105" y2="452.5" class="anchor"/>
+<rect x="1439" y="152" width="122" height="308" fill="#d4bb99" rx="38" class="niche"/>
+<rect x="1431.01" y="262.156" width="106.977" height="184" fill="#80aa7740" class="sprite"/>
+<text x="1500" y="183" class="xs" text-anchor="middle">人像3</text>
+<text x="1500" y="204" class="xs" text-anchor="middle">1500</text>
+<line x1="1499" y1="427.5" x2="1499" y2="451.5" class="anchor"/>
+<rect x="1879" y="152" width="122" height="308" fill="#d4bb99" rx="38" class="niche"/>
+<rect x="1904.783" y="263.443" width="87.784" height="184" fill="#80aa7740" class="sprite"/>
+<text x="1940" y="183" class="xs" text-anchor="middle">人像4</text>
+<text x="1940" y="204" class="xs" text-anchor="middle">1940</text>
+<line x1="1939.5" y1="428.5" x2="1939.5" y2="452.5" class="anchor"/>
+<rect x="2759" y="152" width="122" height="308" fill="#d4bb99" rx="38" class="niche"/>
+<rect x="2768.774" y="263.244" width="81.617" height="184" fill="#80aa7740" class="sprite"/>
+<text x="2820" y="183" class="xs" text-anchor="middle">人像5</text>
+<text x="2820" y="204" class="xs" text-anchor="middle">2820</text>
+<line x1="2819" y1="428" x2="2819" y2="452" class="anchor"/>
+<rect x="5131" y="152" width="122" height="308" fill="#d4bb99" rx="38" class="niche"/>
+<rect x="5142.952" y="257.5" width="103.285" height="184" fill="#80aa7740" class="sprite"/>
+<text x="5192" y="183" class="xs" text-anchor="middle">人像6</text>
+<text x="5192" y="204" class="xs" text-anchor="middle">5192</text>
+<line x1="5193" y1="429.5" x2="5193" y2="453.5" class="anchor"/>
+<rect x="5257" y="152" width="122" height="308" fill="#d4bb99" rx="38" class="niche"/>
+<rect x="5286.843" y="256.5" width="66.24" height="184" fill="#80aa7740" class="sprite"/>
+<text x="5318" y="183" class="xs" text-anchor="middle">人像7</text>
+<text x="5318" y="204" class="xs" text-anchor="middle">5318</text>
+<line x1="5318" y1="428.5" x2="5318" y2="452.5" class="anchor"/>
+<rect x="0" y="470" width="1227" height="24" fill="#b28a50" class="deck"/>
+<rect x="1343" y="470" width="1857" height="24" fill="#b28a50" class="deck"/>
+<rect x="3500" y="265" width="510" height="24" fill="#b28a50" class="deck"/>
+<rect x="4030" y="329" width="185" height="24" fill="#b28a50" class="deck"/>
+<rect x="4240" y="392" width="190" height="24" fill="#b28a50" class="deck"/>
+<rect x="4450" y="470" width="3217" height="24" fill="#b28a50" class="deck"/>
+<rect x="7783" y="470" width="302" height="24" fill="#b28a50" class="deck"/>
+<rect x="1535" y="408" width="109" height="24" fill="#b28a50" class="deck"/>
+<rect x="1648" y="351" width="106" height="24" fill="#b28a50" class="deck"/>
+<rect x="4580" y="414" width="122" height="24" fill="#b28a50" class="deck"/>
+<rect x="5113" y="415" width="103" height="24" fill="#b28a50" class="deck"/>
+<rect x="5229" y="364" width="99" height="24" fill="#b28a50" class="deck"/>
+<rect x="5330" y="414" width="103" height="24" fill="#b28a50" class="deck"/>
+<rect x="5777" y="415" width="120" height="24" fill="#b28a50" class="deck"/>
+<rect x="1227" y="470" width="116" height="70" fill="#6c4634" />
+<text x="1285" y="560" class="xs" text-anchor="middle">古井 1227–1343</text>
+<rect x="7667" y="470" width="116" height="70" fill="#382b28" />
+<line x1="7725" y1="455" x2="7725" y2="595" stroke="#297b80" stroke-width="4" stroke-dasharray="8 5"/>
+<line x1="7667" y1="500" x2="7783" y2="500" stroke="#b50000" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="7725" y="566" class="xs" text-anchor="middle">天井洞口 7667–7783</text>
+<text x="7725" y="587" class="xs" text-anchor="middle">中心7725／寬116</text>
+<text x="7935" y="565" class="xs" text-anchor="middle">出口 7935</text>
+<line x1="7935" y1="415" x2="7935" y2="530" class="anchor"/>
+<rect x="1763" y="338" width="459" height="32" fill="#7b7163" />
+<text x="1992" y="323" class="s" text-anchor="middle">下壓1763–2222／底Y370→483</text>
+<rect x="3200" y="265" width="300" height="24" fill="#766b5b" />
+<rect x="3200" y="470" width="300" height="24" fill="none" stroke="#766b5b" stroke-width="3" stroke-dasharray="8 8"/>
+<text x="3350" y="244" class="s" text-anchor="middle">升降3200–3500／Y265↔470</text>
+<rect x="4871" y="235" width="78" height="235" fill="#73665b" />
+<text x="4910" y="221" class="s" text-anchor="middle">石門 4910</text>
+<rect x="5536" y="235" width="78" height="235" fill="#73665b" />
+<text x="5575" y="221" class="s" text-anchor="middle">石門 5575</text>
+<line x1="6115" y1="505" x2="6465" y2="505" stroke="#ae623c" stroke-width="8"/>
+<line x1="6225" y1="340" x2="6225" y2="470" class="anchor"/>
+<text x="6225" y="334" class="s" text-anchor="middle">石劍 6225</text>
+<text x="6290" y="530" class="xs" text-anchor="middle">巡邏 6115–6465</text>
+<circle cx="6325" cy="282" r="12" fill="#df7d37"/>
+<text x="6325" y="262" class="xs" text-anchor="middle">火把 6325,282</text>
+<line x1="6680" y1="505" x2="7080" y2="505" stroke="#ae623c" stroke-width="8"/>
+<line x1="6780" y1="340" x2="6780" y2="470" class="anchor"/>
+<text x="6780" y="334" class="s" text-anchor="middle">石槌 6780</text>
+<text x="6880" y="530" class="xs" text-anchor="middle">巡邏 6680–7080</text>
+<circle cx="6970" cy="282" r="12" fill="#df7d37"/>
+<text x="6970" y="262" class="xs" text-anchor="middle">火把 6970,282</text>
+<rect x="3086" y="431" width="28" height="39" fill="#557e80" />
+<text x="3100" y="426" class="xs" text-anchor="middle">3100</text>
+<rect x="3346" y="226" width="28" height="39" fill="#557e80" />
+<text x="3360" y="221" class="xs" text-anchor="middle">3360</text>
+<rect x="1679" y="312" width="28" height="39" fill="#557e80" />
+<text x="1693" y="307" class="xs" text-anchor="middle">1693</text>
+<rect x="4645" y="375" width="28" height="39" fill="#557e80" />
+<text x="4659" y="370" class="xs" text-anchor="middle">4659</text>
+<rect x="5150" y="376" width="28" height="39" fill="#557e80" />
+<text x="5164" y="371" class="xs" text-anchor="middle">5164</text>
+<rect x="5355" y="375" width="28" height="39" fill="#557e80" />
+<text x="5369" y="370" class="xs" text-anchor="middle">5369</text>
+<rect x="5819" y="376" width="28" height="39" fill="#557e80" />
+<text x="5833" y="371" class="xs" text-anchor="middle">5833</text>
+<line x1="2520" y1="420" x2="2520" y2="550" class="anchor"/>
+<text x="2520" y="572" class="xs" text-anchor="middle">氣體筆記 2520</text>
+<line x1="5964" y1="420" x2="5964" y2="550" class="anchor"/>
+<text x="5964" y="572" class="xs" text-anchor="middle">氫瓶 5964</text>
+<line x1="7305" y1="420" x2="7305" y2="550" class="anchor"/>
+<text x="7305" y="572" class="xs" text-anchor="middle">弱點筆記 7305</text>
+<circle cx="420" cy="420" r="7" fill="#e8b844" stroke="#906a12"/>
+<circle cx="970" cy="420" r="7" fill="#e8b844" stroke="#906a12"/>
+<circle cx="2350" cy="420" r="7" fill="#e8b844" stroke="#906a12"/>
+<circle cx="3010" cy="420" r="7" fill="#e8b844" stroke="#906a12"/>
+<circle cx="4520" cy="420" r="7" fill="#e8b844" stroke="#906a12"/>
+<circle cx="6010" cy="420" r="7" fill="#e8b844" stroke="#906a12"/>
+<circle cx="7330" cy="420" r="7" fill="#e8b844" stroke="#906a12"/>
+<circle cx="540" cy="420" r="7" fill="#ce5674" stroke="#9c3151"/>
+<circle cx="2280" cy="420" r="7" fill="#ce5674" stroke="#9c3151"/>
+<circle cx="3030" cy="420" r="7" fill="#ce5674" stroke="#9c3151"/>
+<circle cx="4480" cy="420" r="7" fill="#ce5674" stroke="#9c3151"/>
+<circle cx="6120" cy="420" r="7" fill="#ce5674" stroke="#9c3151"/>
+<circle cx="7380" cy="420" r="7" fill="#ce5674" stroke="#9c3151"/>
+<line x1="3650" y1="215" x2="3650" y2="265" stroke="#a74638" stroke-width="2"/>
+<circle cx="3650" cy="215" r="10" fill="#c74242"/>
+<line x1="3890" y1="215" x2="3890" y2="265" stroke="#a74638" stroke-width="2"/>
+<circle cx="3890" cy="215" r="10" fill="#c74242"/>
+<line x1="4110" y1="279" x2="4110" y2="329" stroke="#a74638" stroke-width="2"/>
+<circle cx="4110" cy="279" r="10" fill="#c74242"/>
+<line x1="4350" y1="342" x2="4350" y2="392" stroke="#a74638" stroke-width="2"/>
+<circle cx="4350" cy="342" r="10" fill="#c74242"/>
+<rect x="6060" y="425" width="20" height="20" fill="#e8d9bb" stroke="#8a554f" stroke-width="2"/>
+<rect x="6610" y="425" width="20" height="20" fill="#e8d9bb" stroke="#8a554f" stroke-width="2"/>
+<text x="20" y="616" class="s" >圖例：淺棕＝固定石龕；綠框＝現行原圖繪製 bbox；褐色＝地形承接面；金點＝金幣；粉點＝圓氣球；深紅＝氫氣球；淺色方塊＝繃帶。所有獨立物件不烘焙進正式背景。</text>
+<rect x="20" y="650" width="5500" height="360" fill="#fff9ec" stroke="#baa181" stroke-width="2"/>
+<text x="45" y="685" class="title" >輸出及比例檢查</text>
+<text x="45" y="723" class="s" >六區核心依世界 X 裁切；內部每側安全 bleed 64世界px = 128原稿px，所有原圖高1080。</text>
+<text x="45" y="764" class="s" >2×正式 Idle 比例：小V可見高226.54原稿px；狗101.76原稿px（狗高為小V44.92%），不以透明畫布或碰撞盒作比例。</text>
+<text x="45" y="805" class="s" >石像固定等比高184世界px，神獸等比寬274世界px；正式石像原檔下載與實際 bbox 見 Reference Pack。</text>
+<text x="45" y="847" class="s" >Eric 龕必須先構成完整連續建築，再依 X7305 和 64px bleed 切 E/F；眼睛光效與神獸 composite 獨立。</text>
+<text x="45" y="888" class="s" >請勿把上圖的示意色塊、石像／機關定位框、世界座標文字或洞口標記畫入正式背景。</text>
+<text x="45" y="930" class="xs" >基準：8cbf873fe057c5dc10bd3e1a9b0bf45e87ae66a3；禁止改變地形、玩法、座標。</text>
+<rect x="5550" y="650" width="2515" height="360" fill="#fff9ec" stroke="#baa181" stroke-width="2"/>
+<text x="5575" y="686" class="title" >F 區｜天井洞口細節（橫向3×／縱向1.7×示意）</text>
+<rect x="5595" y="766" width="351" height="22" fill="#b28a50" />
+<rect x="6294" y="766" width="351" height="22" fill="#b28a50" />
+<rect x="5946" y="766" width="348" height="119" fill="#392f2c" />
+<line x1="6120" y1="740.5" x2="6120" y2="978.5" stroke="#279393" stroke-width="5" stroke-dasharray="8 5"/>
+<line x1="5946" y1="817" x2="6294" y2="817" stroke="#d44" stroke-width="3" stroke-dasharray="8 5"/>
+<line x1="5946" y1="757.5" x2="6294" y2="757.5" stroke="#583f2c" stroke-width="2"/>
+<text x="5946" y="750.5" class="xs" text-anchor="middle">7667</text>
+<text x="6294" y="750.5" class="xs" text-anchor="middle">7783</text>
+<text x="6120" y="742" class="xs" text-anchor="middle">116px</text>
+<text x="6120" y="881.6" class="xs" text-anchor="middle">X7725</text>
+<text x="5595" y="759" class="xs" >Y470</text>
+<text x="6342" y="781" class="xs" >安全落腳 X7795</text>
+<text x="6304" y="817" class="xs" >觸發：角色腳底 Y&gt;500</text>
+<text x="6304" y="876.5" class="xs" >回返起爬 Y535</text>
+<text x="6304" y="978.5" class="xs" >梯子繪製底 Y595（超出畫面）</text>
+<text x="6900" y="746" class="s" >孔寬116；可見地底70px。</text>
+<text x="6900" y="788" class="s" >地面承接容許±9，中心漏落98px。</text>
+<text x="6900" y="830" class="s" >梯子範圍 Y455–595。</text>
+<text x="6900" y="871" class="s" >演出上端Y452；實際落腳Y470。</text>
+<text x="6900" y="913" class="s" >垂直方向示意非矩形碰撞盒。</text>
+</svg>

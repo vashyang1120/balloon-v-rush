@@ -1,0 +1,67 @@
+{
+  "width": 8085,
+  "height": 540,
+  "scale": 2,
+  "regions": [
+    {
+      "id": "A",
+      "start": 0,
+      "end": 1343,
+      "leftBleed": 0,
+      "rightBleed": 64,
+      "width": 2814,
+      "height": 1080,
+      "file": "hall/A41-V4-A.png"
+    },
+    {
+      "id": "B",
+      "start": 1343,
+      "end": 3200,
+      "leftBleed": 64,
+      "rightBleed": 64,
+      "width": 3970,
+      "height": 1080,
+      "file": "hall/A41-V4-B.png"
+    },
+    {
+      "id": "C",
+      "start": 3200,
+      "end": 4450,
+      "leftBleed": 64,
+      "rightBleed": 64,
+      "width": 2756,
+      "height": 1080,
+      "file": "hall/A41-V4-C.png"
+    },
+    {
+      "id": "D",
+      "start": 4450,
+      "end": 5900,
+      "leftBleed": 64,
+      "rightBleed": 64,
+      "width": 3156,
+      "height": 1080,
+      "file": "hall/A41-V4-D.png"
+    },
+    {
+      "id": "E",
+      "start": 5900,
+      "end": 7305,
+      "leftBleed": 64,
+      "rightBleed": 64,
+      "width": 3066,
+      "height": 1080,
+      "file": "hall/A41-V4-E.png"
+    },
+    {
+      "id": "F",
+      "start": 7305,
+      "end": 8085,
+      "leftBleed": 64,
+      "rightBleed": 0,
+      "width": 1688,
+      "height": 1080,
+      "file": "hall/A41-V4-F.png"
+    }
+  ]
+}
