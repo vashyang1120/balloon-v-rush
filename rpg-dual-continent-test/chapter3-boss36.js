@@ -115,17 +115,19 @@ const STATES = {
   intro:         { label: '登場（一般尺寸）', frames: 90, next: 'grow' },
   grow:          { label: '巨大化 → 退到背景層', frames: 110, next: 'idle' },
   idle:          { label: '巨大待機（背景層）' },
-  telegraphFire: { label: '火砲預備（TBD：無判定）', frames: 75, next: 'idle', tbd: true },
-  telegraphWater:{ label: '水柱槍預備（TBD：無判定）', frames: 75, next: 'idle', tbd: true },
   stagger:       { label: '硬直（TBD）', frames: 90, next: 'idle', tbd: true },
   defeated:      { label: '擊敗（TBD：無結算）', tbd: true },
 };
-const boss = { state: 'dormant', t: 0, history: [] };
+const boss = { state: 'dormant', t: 0, history: [], glow: null };   // glow: 'fire' | 'water' (set by B02 telegraphs)
+// Extension points for the B02 combat and B03 core-gameplay modules (same QA entry only).
+const hooks = { state: [], boss: [], step: [], front: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [] };
+const run = (list, ...args) => { for (const fn of hooks[list]) { try { fn(...args); } catch (e) { console.warn('[3-6] hook ' + list, e); } } };
 function setState(next) {
   if (!STATES[next]) return false;
   boss.state = next; boss.t = 0;
   boss.history.push({ state: next, frame: typeof frameCount === 'number' ? frameCount : 0 });
   if (boss.history.length > 40) boss.history.shift();
+  run('state', next);
   renderPanel();
   return true;
 }
@@ -134,6 +136,7 @@ function stepBoss() {
   boss.t++;
   if (boss.state === 'dormant' && player.x > ARENA.start.x + 120) setState('intro');
   else if (s.frames && boss.t >= s.frames && s.next) setState(s.next);
+  else run('boss', boss.state, boss.t);
 }
 const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 // Current placement: { x, sole, height, layer, growth 0..1 }
@@ -234,7 +237,7 @@ function drawLayered(pose) {
     if (!ready(part)) continue;
     ctx.save();
     // Telegraph placeholders: highlight the weapon only (no rotation — shoulder/elbow pivots await the A24 V3 anchor sheet).
-    if ((boss.state === 'telegraphFire' && part === 'forearmRightFire') || (boss.state === 'telegraphWater' && part === 'forearmLeftWater')) {
+    if ((boss.glow === 'fire' && part === 'forearmRightFire') || (boss.glow === 'water' && part === 'forearmLeftWater')) {
       ctx.shadowColor = part === 'forearmRightFire' ? '#ff7a2e' : '#57c8ff';
       ctx.shadowBlur = 18 + 10 * Math.sin(boss.t / 4);
     }
@@ -321,7 +324,8 @@ function drawDebug() {
 function drawStatus() {
   ctx.save();
   ctx.font = '12px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,240,210,.9)';
-  ctx.fillText('3-6 B01 · ' + STATES[boss.state].label + (useReference ? ' · 參考圖：A23 V1／A24 V2（非指定版本）' : ' · 正式 Boss 圖未入庫'), CANVAS_W - 10, CANVAS_H - 10);
+  const extra = []; run('status', extra);
+  ctx.fillText(extra.join(' · ') + (extra.length ? ' · ' : '') + '3-6 · ' + STATES[boss.state].label + (useReference ? ' · 參考圖：A23 V1／A24 V2（非指定版本）' : ' · 正式 Boss 圖未入庫'), CANVAS_W - 10, CANVAS_H - 10);
   ctx.restore();
 }
 
@@ -351,12 +355,17 @@ wrap('getChapterDisplayTitle', o => function () { return active() ? '3-6 Boss �
 wrap('drawPlayer', o => function () { if (active()) trace?.push('player'); return o.apply(this, arguments); });
 wrap('update', o => function () {
   const r = o.apply(this, arguments);
-  if (active() && gameState === 'playing') stepBoss();
+  if (active() && gameState === 'playing') { stepBoss(); run('step'); }
+  return r;
+});
+wrap('drawChapter2ForegroundProps', o => function () {
+  const r = o.apply(this, arguments);
+  if (active()) run('front', cameraX);       // foreground layer: in front of platforms and the player, under the HUD
   return r;
 });
 wrap('draw', o => function () {
   const r = o.apply(this, arguments);
-  if (active() && ['playing', 'paused'].includes(gameState)) { drawDebug(); drawStatus(); }
+  if (active() && ['playing', 'paused'].includes(gameState)) { run('overlay'); drawDebug(); drawStatus(); }
   return r;
 });
 
@@ -378,6 +387,7 @@ function startArena(qa) {
   player.x = ARENA.start.x; player.y = GROUND_Y - player.h; player.vx = player.vy = 0;
   cameraX = 0;
   boss.history.length = 0;
+  run('reset', qa);
   setState(qa === 'giant' ? 'idle' : 'dormant');
   gameState = 'playing'; lastTime = 0; fixedStepAccumulator = 0;
   window.showPauseBtn?.();
@@ -407,14 +417,16 @@ function renderPanel() {
   const btn = (act, label) => '<button type="button" data-b36="' + act + '" style="margin:2px 2px 0 0;font:12px sans-serif;padding:2px 6px;border-radius:5px;border:1px solid #c9a35a;background:' + (boss.state === act ? '#7a4fb0' : '#3a2a52') + ';color:#fff">' + label + '</button>';
   panel.innerHTML = '<b>🧪 3-6 B01</b><div style="opacity:.85">' + STATES[boss.state].label + '</div>'
     + btn('dormant', '重置') + btn('intro', '登場') + btn('grow', '巨大化') + btn('idle', '巨大待機')
-    + btn('telegraphFire', '火砲') + btn('telegraphWater', '水柱') + btn('stagger', '硬直') + btn('defeated', '擊敗')
-    + '<br>' + btn('layers', debugLayers ? '圖層框 ON' : '圖層框 OFF');
+    + btn('stagger', '硬直') + btn('defeated', '擊敗')
+    + '<br>' + btn('layers', debugLayers ? '圖層框 ON' : '圖層框 OFF')
+    + hooks.panel.map(fn => { try { return fn(btn); } catch (e) { return ''; } }).join('');
 }
 panel.addEventListener('pointerdown', e => e.stopPropagation());
 panel.addEventListener('click', e => {
   const b = e.target.closest('[data-b36]'); if (!b) return;
   e.stopPropagation();
   if (b.dataset.b36 === 'layers') { debugLayers = !debugLayers; renderPanel(); return; }
+  if (B36.actions[b.dataset.b36]) { B36.actions[b.dataset.b36](); renderPanel(); return; }
   if (b.dataset.b36 === 'dormant') { player.x = ARENA.start.x; player.vx = 0; }
   setState(b.dataset.b36);
 });
@@ -433,6 +445,17 @@ window.boss36 = Object.freeze({
     platforms: platforms.filter(p => p.b36).map(p => ({ id: p.b36Id, x: p.x, y: p.y, w: p.w, turret: p.b36Turret })),
     vents: windVents.map(v => ({ id: v.id, x: v.x, w: v.w, h: v.h })), dogSafe: ARENA.dogSafe, camera: cameraX,
     stage: LEVELS[currentLevelIndex]?.stageId,
+    ...Object.assign({}, ...hooks.debug.map(fn => fn())),
   }),
 });
+// Internal namespace for the B02 / B03 modules (loaded after this file, same QA entry only).
+const B36 = window.B36 = {
+  VERSION, ARENA, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query,
+  A24_CANVAS, renderPanel, run,
+  // A24 shared-canvas point → screen point at the current Boss pose (formal canvas coordinates)
+  canvasToScreen(cx, cy, pose = bossPose()) {
+    const k = pose.height / (A24_CANVAS.sole - 21);
+    return { x: pose.x + (cx - A24_CANVAS.centerX) * k, y: pose.sole + (cy - A24_CANVAS.sole) * k, k };
+  },
+};
 })();

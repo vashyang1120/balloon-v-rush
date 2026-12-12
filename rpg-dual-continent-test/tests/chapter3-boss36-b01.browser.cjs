@@ -25,7 +25,7 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
   t.after(() => browser.close());
 
   for (const touch of [false, true]) await t.test(touch ? 'touch' : 'keyboard', async () => {
-    const { context, page, errors } = await open(browser, '&devtools=1&ch3test=3-6&bossart=v2ref', touch);
+    const { context, page, errors } = await open(browser, '&devtools=1&ch3test=3-6&bossart=v2ref&b36combat=off', touch);
     const go = page.locator('#btn-start-gate-go');
     if (touch) await go.tap(); else await go.click();
     await page.waitForFunction(() => gameState === 'playing' && boss36.debug().active, undefined, { timeout: 30000 });
@@ -73,7 +73,7 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     await page.waitForFunction(() => player.onGround && Math.abs(player.y + player.h - (GROUND_Y - 96)) < 2, undefined, { timeout: 5000 });
     // state machine: every state reachable from the QA panel, attack states time out back to idle with no damage
     const hp = await page.evaluate(() => player.hp);
-    for (const s of ['telegraphFire', 'telegraphWater', 'stagger']) {
+    for (const s of ['stagger']) {
       await page.locator('[data-b36="' + s + '"]')[touch ? 'tap' : 'click']();
       assert.equal(await page.evaluate(() => boss36.debug().state), s);
       await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 5000 });

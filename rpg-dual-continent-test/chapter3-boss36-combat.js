@@ -1,0 +1,432 @@
+// Chapter 3-6 — B02 Combat (詐術師 Boss).
+// Loaded after chapter3-boss36.js; does nothing unless that arena registered window.B36 (3-6 QA entry only).
+// Spec (docs/development/chapter3-boss36/DESIGN.md §B02):
+//   ・火砲 fire cannon: aim like the 橘子王 lob (telegraph line), limited lead (prediction) + sweep; shots fly straight,
+//     never steer after leaving the muzzle
+//   ・水砲 water gun: no HP; breaks the balloon / turret grip; wetness exactly as 3-3/3-4 (C34.water constants + art)
+//   ・雨傘 umbrella: 3-4 active block (hold Z with the umbrella, on the ground), loose box, blocks by source side;
+//     success = short slide back, no wetness. The umbrella does not block fire.
+//   ・氫氣 explosion hurts 小V and the Boss; 氦氣 burst staggers the Boss, no HP. No chain explosions.
+//   ・Boss HP / damage follow the 橘子王 references and are parameters (window.B36_PARAMS) until the producer's playtest.
+(() => {
+'use strict';
+const B = window.B36;
+if (!B) return;
+
+// ── Parameters (all provisional; producer playtest decides) ─────────────────────────────────────
+const P = window.B36_PARAMS = window.B36_PARAMS || {};
+Object.assign(P, {
+  maxHp: 8,                 // ORANGE_KING.MAX_HP
+  h2BossDamage: 1,          // one hydrogen explosion = 1 (橘子王 cooldown cap was 2 per window)
+  bossInvulnMs: 300,        // ORANGE_KING.HURT_INVULN_MS
+  idleBeforeAttackMs: 1100, // ORANGE_KING_TIMING.IDLE_BEFORE_PATTERN
+  betweenAttacksMs: 650,    // ORANGE_KING_TIMING.BETWEEN_ATTACKS
+  pattern: ['fire', 'water', 'fireSweep', 'water'],
+  fire: {
+    aimMs: 1250,            // ORANGE_KING_TIMING.LOB_AIM
+    leadFrames: 14,         // limited prediction: aim at where 小V will be in N frames …
+    maxLeadPx: 110,         // … but never further than this from 小V
+    aimTrackPx: 7,          // the aim point follows at most this many px per frame (it can be outrun)
+    speed: 7.5, radius: 15, gravity: 0,
+    sweepShots: 5, sweepSpreadDeg: 28, sweepGapMs: 170,
+    recoverMs: 800,         // ORANGE_KING_TIMING.LOB_RECOVER
+  },
+  water: {
+    aimMs: 1100,            // ORANGE_KING_TIMING.SPRAY_WARN
+    leadFrames: 0, maxLeadPx: 0, aimTrackPx: 6,
+    jetMs: 750,             // ORANGE_KING_TIMING.SPRAY_FIRE
+    width: 30, length: 1200,
+    recoverMs: 450,         // ORANGE_KING_TIMING.SPRAY_RECOVER
+  },
+  block: { slidePx: 44, slideFrames: 10, looseX: 26, looseY: 24 },
+  explosion: { h2Radius: 92, heRadius: 84, ms: 520 },
+  staggerMs: 1600,
+  // Muzzles / hurt area on the A24 shared canvas (measured from the approved V2 parts; replace with the A24 V3
+  // anchor sheet when it arrives).
+  canvas: { fireMuzzle: [170, 557], waterMuzzle: [1625, 550], hurt: [700, 120, 1090, 900] },
+});
+
+const C = {
+  hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
+  aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null,
+  hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
+  paused: false,
+};
+const off = B.query.get('b36combat') === 'off';   // layering / B01 tests can switch combat off
+const ms = f => f * 1000 / 60;
+const frames = m => Math.round(m * 60 / 1000);
+
+// States driven by this module (no automatic frames → transitions happen in the 'boss' hook below)
+Object.assign(B.STATES, {
+  fireAim:    { label: '火砲瞄準（預判有限）' },
+  fireShoot:  { label: '火砲發射' },
+  waterAim:   { label: '水柱瞄準' },
+  waterJet:   { label: '高壓水柱' },
+  recover:    { label: '收招' },
+  awakenWait: { label: '戰鬥暫停：等待拾取覺醒寶物' },
+});
+B.STATES.stagger = { label: '氦氣僵直（不扣血）', frames: frames(P.staggerMs), next: 'idle' };
+B.STATES.defeated = { label: '擊敗（結局未製作）' };
+
+// ── Geometry ─────────────────────────────────────────────────────────────────────────────────────
+function muzzle(kind) { const [x, y] = P.canvas[kind === 'fire' ? 'fireMuzzle' : 'waterMuzzle']; return B.canvasToScreen(x, y); }
+function hurtRect() {
+  const [x1, y1, x2, y2] = P.canvas.hurt, a = B.canvasToScreen(x1, y1), b = B.canvasToScreen(x2, y2);
+  return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+}
+const center = () => ({ x: player.x + player.w / 2, y: player.y + player.h / 2 });
+const circleRect = (cx, cy, r, q) => {
+  const nx = Math.max(q.x, Math.min(cx, q.x + q.w)), ny = Math.max(q.y, Math.min(cy, q.y + q.h));
+  return (cx - nx) ** 2 + (cy - ny) ** 2 <= r * r;
+};
+const playerBox = () => ({ x: player.x + 6, y: player.y + 6, w: player.w - 12, h: player.h - 6 });   // playerHazardRect
+function segRect(x1, y1, x2, y2, half, q) {
+  // capsule (segment + half width) vs rect, sampled along the segment
+  const len = Math.hypot(x2 - x1, y2 - y1), n = Math.max(2, Math.ceil(len / 10));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    if (circleRect(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, half, q)) return true;
+  }
+  return false;
+}
+const bossFighting = () => B.bossPose().growth >= 1 && !['dormant', 'intro', 'grow', 'defeated', 'awakenWait'].includes(B.boss.state);
+
+// ── Aim (limited prediction, limited tracking speed) ────────────────────────────────────────────
+function aimTarget(cfg) {
+  const c = center();
+  let lx = player.vx * cfg.leadFrames, ly = Math.min(0, player.vy) * cfg.leadFrames * 0.5;
+  const d = Math.hypot(lx, ly);
+  if (d > cfg.maxLeadPx) { lx *= cfg.maxLeadPx / d; ly *= cfg.maxLeadPx / d; }
+  return { x: c.x + lx, y: c.y + ly };
+}
+function trackAim(cfg) {
+  const t = aimTarget(cfg);
+  if (!C.aim) { C.aim = t; return; }
+  const dx = t.x - C.aim.x, dy = t.y - C.aim.y, d = Math.hypot(dx, dy);
+  const step = Math.min(d, cfg.aimTrackPx);
+  if (d > 0) { C.aim.x += dx / d * step; C.aim.y += dy / d * step; }
+}
+
+// ── Attacks ──────────────────────────────────────────────────────────────────────────────────────
+function startPattern() {
+  const kind = P.pattern[C.patternIdx % P.pattern.length];
+  C.patternIdx++;
+  C.aim = null;
+  C.current = kind;
+  B.boss.glow = kind === 'water' ? 'water' : 'fire';
+  B.setState(kind === 'water' ? 'waterAim' : 'fireAim');
+}
+function fireShot(dir) {
+  const m = muzzle('fire'), f = P.fire;
+  C.shots.push({ x: m.x, y: m.y, vx: Math.cos(dir) * f.speed, vy: Math.sin(dir) * f.speed, r: f.radius, g: f.gravity, age: 0 });
+  try { sfxPlay('cannonFire'); } catch (e) {}
+}
+function bossStep(state, t) {
+  if (off) return;
+  if (C.hp <= 0 && state !== 'defeated') { B.setState('defeated'); return; }
+  const f = P.fire, w = P.water;
+  switch (state) {
+    case 'idle':
+      B.boss.glow = null;
+      if (B.bossPose().growth >= 1 && t >= frames(C.patternIdx === 0 ? P.idleBeforeAttackMs : P.betweenAttacksMs)) startPattern();
+      break;
+    case 'fireAim':
+      trackAim(f);
+      if (t >= frames(f.aimMs)) {
+        const m = muzzle('fire');
+        C.aimLocked = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+        const n = C.current === 'fireSweep' ? f.sweepShots : 1;
+        const spread = f.sweepSpreadDeg * Math.PI / 180;
+        // sweep from above the locked line to below it (the locked line is the middle shot)
+        C.sweep = { left: n, next: 0, angles: Array.from({ length: n }, (_, i) => C.aimLocked + (n === 1 ? 0 : -spread / 2 + spread * i / (n - 1))) };
+        B.setState('fireShoot');
+      }
+      break;
+    case 'fireShoot':
+      if (C.sweep.left > 0 && t >= C.sweep.next) {
+        fireShot(C.sweep.angles[C.sweep.angles.length - C.sweep.left]);
+        C.sweep.left--; C.sweep.next = t + frames(f.sweepGapMs);
+      }
+      if (C.sweep.left <= 0) { C.recoverFrames = frames(f.recoverMs); B.setState('recover'); }
+      break;
+    case 'waterAim':
+      trackAim(w);
+      if (t >= frames(w.aimMs)) {
+        const m = muzzle('water');
+        const dir = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+        C.jet = { dir, age: 0, released: false };
+        B.setState('waterJet');
+      }
+      break;
+    case 'waterJet':
+      if (t >= frames(w.jetMs)) { C.jet = null; C.recoverFrames = frames(w.recoverMs); B.setState('recover'); }
+      break;
+    case 'recover':
+      B.boss.glow = null;
+      if (t >= C.recoverFrames) B.setState('idle');
+      break;
+    case 'awakenWait':
+      stepTreasure();
+      break;
+  }
+}
+
+// ── Player hits ──────────────────────────────────────────────────────────────────────────────────
+function hitPlayer(kind) {
+  if (player.invincible > 0 || gameState !== 'playing') return false;
+  B.run('playerHit', kind);          // B03: forced release of balloon / turret
+  damagePlayer();
+  return true;
+}
+function wetPlayer() {
+  const first = C.wet <= 0;
+  C.wet = C34.water.steps;           // 3-3 / 3-4 wetness: same duration and the same slowdown below
+  if (first) { C.hits.waterWet++; try { showHint('💧 被水柱噴溼了！身體變重，暫時跑不快也跳不高', 160); } catch (e) {} }
+}
+function umbrellaBlocks(srcX) {
+  // 3-4 active block: hold Z with the umbrella out, standing; the source must be in front of 小V
+  if (!(typeof umbEquipped === 'function' && umbEquipped() && player.c2Block)) return false;
+  const front = player.facingRight ? srcX >= player.x + player.w / 2 : srcX <= player.x + player.w / 2;
+  return front;
+}
+function looseBlockBox() {
+  const b = c2BlockBox(), L = P.block;
+  return { x: b.x - L.looseX / 2, y: b.y - L.looseY, w: b.w + L.looseX, h: b.h + L.looseY * 2 };
+}
+function stepJet() {
+  if (!C.jet) return;
+  C.jet.age++;
+  const m = muzzle('water'), w = P.water;
+  const ex = m.x + Math.cos(C.jet.dir) * w.length, ey = m.y + Math.sin(C.jet.dir) * w.length;
+  C.jet.end = { x: ex, y: ey };
+  if (umbrellaBlocks(m.x) && segRect(m.x, m.y, ex, ey, w.width / 2, looseBlockBox())) {
+    if (!C.slide) {
+      C.hits.waterBlocked++;
+      const away = m.x < player.x ? 1 : -1;
+      C.slide = { dir: away, left: P.block.slideFrames, per: P.block.slidePx / P.block.slideFrames };
+      try { sfxPlay('c2UmbrellaBlock'); } catch (e) {}
+      try { if (typeof c2BlockFxStart === 'function') c2BlockFxStart({ x: m.x, w: 0, face: -away }, c2BlockBox()); } catch (e) {}
+    }
+    C.jet.blockedAt = C.jet.age;
+    return;
+  }
+  if (segRect(m.x, m.y, ex, ey, w.width / 2, playerBox())) {
+    if (!C.jet.released) { C.jet.released = true; B.run('playerHit', 'water'); }
+    wetPlayer();
+  }
+}
+function stepShots() {
+  const pb = playerBox();
+  for (const s of C.shots) {
+    s.age++; s.vy += s.g; s.x += s.vx; s.y += s.vy;
+    if (!s.dead && circleRect(s.x, s.y, s.r, pb)) { s.dead = true; if (hitPlayer('fire')) C.hits.fire++; }
+    if (s.x < -60 || s.x > CANVAS_W + 60 || s.y > GROUND_Y + 10 || s.y < -80) s.dead = true;
+  }
+  C.shots = C.shots.filter(s => !s.dead);
+}
+function stepSlide() {
+  if (!C.slide) return;
+  player.x = Math.max(cameraX + 30, Math.min(LEVEL_LENGTH - 20 - player.w, player.x + C.slide.dir * C.slide.per));
+  if (--C.slide.left <= 0) C.slide = null;
+}
+function stepWet() {
+  if (C.wet <= 0) return;
+  const inWind = windVents.some(v => windLiftAt(v, player) > 0);
+  C.wet = Math.max(0, C.wet - (inWind ? C34.water.windDryRate : 1));
+}
+
+// ── Explosions (B03 balloons call these; QA buttons too) ────────────────────────────────────────
+function explode(x, y, kind, source) {
+  const r = kind === 'h2' ? P.explosion.h2Radius : P.explosion.heRadius;
+  const e = { x, y, r, kind, age: 0, source: source || 'qa', chain: false };
+  C.explosions.push(e);
+  try { sfxPlay(kind === 'h2' ? 'bossWallImpact' : 'balloonPickup'); } catch (er) {}
+  // No chain explosions: an explosion never pops balloons and never triggers another explosion.
+  const pb = playerBox();
+  if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
+  if (bossFighting() && circleRect(x, y, r, hurtRect())) {
+    if (kind === 'he') { B.setState('stagger'); C.lastStagger = frameCount; return e; }
+    damageBoss(P.h2BossDamage, x, y);
+  }
+  return e;
+}
+function damageBoss(amount, x, y) {
+  if (C.invulnMs > 0 || C.hp <= 0) return false;
+  C.hp = Math.max(0, C.hp - amount);
+  C.invulnMs = P.bossInvulnMs;
+  C.bossDamageLog.push({ amount, hp: C.hp, frame: frameCount });
+  B.run('bossDamaged', { x, y, hp: C.hp });          // B03: drops (balloon / coin / bandage)
+  if (!C.firstDamage) { C.firstDamage = true; startAwakening(); }
+  else if (C.hp <= 0) { C.shots.length = 0; C.jet = null; B.setState('defeated'); }
+  return true;
+}
+
+// ── Awakening (aligned with the 橘子王 golden-ring flow) ────────────────────────────────────────
+function startAwakening() {
+  C.shots.length = 0; C.jet = null; B.boss.glow = null;
+  const h = hurtRect(), sx = h.x + h.w / 2, sy = h.y + h.h * 0.35, T = 48;   // dropOrangeKingRing
+  C.treasure = { state: 'flying', x: sx, y: sy, vx: (P.treasureLandX - sx) / T, vy: -9 };
+  C.ringHint = 0;
+  B.setState('awakenWait');
+}
+P.treasureLandX = P.treasureLandX ?? 300;
+function stepTreasure() {
+  const r = C.treasure;
+  if (!r) return;
+  if (r.state === 'flying') {
+    r.vy += 0.38; r.x += r.vx; r.y += r.vy;                     // updateOrangeKingRing
+    const landY = GROUND_Y - 34;
+    if (r.vy > 0 && r.y >= landY) {
+      r.y = landY; r.x = P.treasureLandX; r.state = 'grounded';
+      try { showHint('✨ 覺醒寶物掉下來了！快去撿起來！', 220); } catch (e) {}
+    }
+  } else if (r.state === 'grounded') {
+    C.ringHint += 1;
+    if (C.ringHint >= frames(5000)) { C.ringHint = 0; try { showHint('✨ 撿起地上發光的覺醒寶物！', 200); } catch (e) {} }
+    const pb = playerBox();
+    if (rectsOverlap(pb.x, pb.y, pb.w, pb.h, r.x - 36, r.y - 70, 72, 100)) collectTreasure();
+  }
+}
+function collectTreasure() {
+  try { sfxPlay('ringGet'); } catch (e) {}
+  C.treasure.state = 'collected';
+  C.awakened = true;
+  C.aura = frames(1400);
+  try { showHint('小V的氣球雨傘變成「蒼穹守護傘」了！（不會損壞，但擋不住火）', 230); } catch (e) {}
+  C.pendingHint = { msg: '💡 用火砲打爆 Boss 前面的紅色氫氣球！', at: frameCount + frames(3500) };
+  B.setState('idle');
+}
+
+// ── Hooks ────────────────────────────────────────────────────────────────────────────────────────
+B.hooks.boss.push(bossStep);
+B.hooks.step.push(() => {
+  if (C.invulnMs > 0) C.invulnMs -= 1000 / 60;
+  if (C.aura > 0) C.aura--;
+  if (C.pendingHint && frameCount >= C.pendingHint.at) { try { showHint(C.pendingHint.msg, 220); } catch (e) {} C.pendingHint = null; }
+  stepShots(); stepJet(); stepSlide(); stepWet();
+  C.explosions.forEach(e => e.age++);
+  C.explosions = C.explosions.filter(e => e.age < frames(P.explosion.ms));
+});
+B.hooks.reset.push(() => {
+  Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
+    aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null });
+  for (const k of Object.keys(C.hits)) C.hits[k] = 0;
+});
+B.hooks.state.push(next => {
+  if (next === 'dormant') { C.hp = P.maxHp; C.firstDamage = false; C.awakened = false; C.treasure = null; C.shots.length = 0; C.jet = null; }
+  if (next === 'stagger' || next === 'defeated') { C.jet = null; B.boss.glow = null; }
+});
+
+// Wetness: same slowdown as 3-3 / 3-4 (C34.water.wetSpeed / wetHeight) while the 3-6 stage is active.
+const motion = window.c34Motion;
+window.c34Motion = function () {
+  if (B.active() && C.wet > 0) return { move: C34.water.wetSpeed, height: C34.water.wetHeight, swim: false };
+  return motion.apply(this, arguments);
+};
+const wetDraw = window.c34DrawWetStatus;
+window.c34DrawWetStatus = function (cx) {
+  if (!B.active()) return wetDraw.apply(this, arguments);
+  if (C.wet <= 0) return;
+  try { c34Art.drop(player.x + player.w / 2 - cx, c34Art.landPose().top - 5, C.wet / C34.water.steps); } catch (e) {}
+};
+// Umbrella durability: 3-6 never consumes it (spec: no damage before awakening; 蒼穹守護傘 is unbreakable).
+const consume = window.c2UmbConsume;
+window.c2UmbConsume = function () { if (B.active()) return; return consume.apply(this, arguments); };
+
+// ── Drawing (foreground layer; projectiles / FX have no formal art yet → plain QA shapes) ───────
+function dashed(fn) { ctx.save(); ctx.setLineDash([6, 5]); fn(); ctx.restore(); }
+B.hooks.front.push(cx => {
+  const s = B.boss.state;
+  // aim telegraph (like the 橘子王 lob prediction line)
+  if ((s === 'fireAim' || s === 'waterAim') && C.aim) {
+    const m = muzzle(s === 'fireAim' ? 'fire' : 'water');
+    dashed(() => {
+      ctx.strokeStyle = s === 'fireAim' ? 'rgba(255,140,60,.85)' : 'rgba(90,200,255,.85)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(m.x - cx, m.y); ctx.lineTo(C.aim.x - cx, C.aim.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(C.aim.x - cx, C.aim.y, 14, 0, Math.PI * 2); ctx.stroke();
+    });
+  }
+  if (C.jet && C.jet.end) {
+    const m = muzzle('water');
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(120,215,255,.8)'; ctx.lineWidth = P.water.width;
+    ctx.beginPath(); ctx.moveTo(m.x - cx, m.y); ctx.lineTo(C.jet.end.x - cx, C.jet.end.y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(235,250,255,.9)'; ctx.lineWidth = P.water.width * 0.35; ctx.stroke();
+    ctx.restore();
+  }
+  for (const sh of C.shots) {
+    ctx.save();
+    const g = ctx.createRadialGradient(sh.x - cx, sh.y, 2, sh.x - cx, sh.y, sh.r);
+    g.addColorStop(0, '#fff3b0'); g.addColorStop(0.5, '#ff8a2a'); g.addColorStop(1, 'rgba(200,40,10,.9)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sh.x - cx, sh.y, sh.r, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  for (const e of C.explosions) {
+    const p = e.age / frames(P.explosion.ms);
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.fillStyle = e.kind === 'h2' ? 'rgba(255,120,40,.55)' : 'rgba(110,180,255,.5)';
+    ctx.beginPath(); ctx.arc(e.x - cx, e.y, e.r * (0.5 + 0.5 * p), 0, Math.PI * 2); ctx.fill();
+    dashed(() => { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x - cx, e.y, e.r, 0, Math.PI * 2); ctx.stroke(); });
+    ctx.restore();
+  }
+  const r = C.treasure;
+  if (r && r.state !== 'collected') {
+    // Awakening treasure: formal art not delivered → explicit QA frame
+    const x = r.x - cx, y = r.y, bob = r.state === 'grounded' ? Math.sin(frameCount / 10) * 4 : 0;
+    dashed(() => {
+      ctx.fillStyle = 'rgba(255,224,120,.35)'; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(x - 26, y - 46 + bob, 52, 52, 8); ctx.fill(); ctx.stroke();
+    });
+    ctx.save(); ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('覺醒寶物', x, y - 24 + bob); ctx.font = '9px sans-serif'; ctx.fillText('QA 框', x, y - 11 + bob); ctx.restore();
+  }
+  if (C.aura > 0 || C.awakened) {
+    ctx.save();
+    ctx.globalAlpha = C.aura > 0 ? 0.55 : 0.18;
+    ctx.strokeStyle = '#9fe0ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(player.x + player.w / 2 - cx, player.y + player.h / 2, player.w * 0.9, player.h * 0.7, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  if (B.query.get('bossdebug') === '1') {
+    const h = hurtRect();
+    ctx.save(); ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 2; ctx.strokeRect(h.x - cx, h.y, h.w, h.h);
+    ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 12px monospace'; ctx.fillText('Boss 受傷判定（氫氣爆炸）', h.x - cx + 4, h.y + 14); ctx.restore();
+  }
+});
+B.hooks.overlay.push(() => {
+  if (B.bossPose().growth < 1) return;
+  // HP bar (same placement idea as the 橘子王 bar: top centre)
+  const w = 300, x = (CANVAS_W - w) / 2, y = 66;
+  ctx.save();
+  ctx.fillStyle = 'rgba(20,10,30,.75)'; ctx.fillRect(x - 4, y - 4, w + 8, 18);
+  ctx.fillStyle = C.invulnMs > 0 ? '#fff' : '#b45cff'; ctx.fillRect(x, y, w * C.hp / P.maxHp, 10);
+  ctx.strokeStyle = '#e0c27a'; ctx.strokeRect(x - 4, y - 4, w + 8, 18);
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('詐術師 ' + C.hp + ' / ' + P.maxHp + (C.awakened ? '　☂ 蒼穹守護傘' : ''), CANVAS_W / 2, y + 26);
+  ctx.restore();
+});
+B.hooks.status.push(list => { if (off) list.push('戰鬥關閉'); });
+B.hooks.debug.push(() => ({
+  combat: {
+    hp: C.hp, maxHp: P.maxHp, awakened: C.awakened, treasure: C.treasure && C.treasure.state, wet: C.wet,
+    shots: C.shots.map(s => ({ x: Math.round(s.x), y: Math.round(s.y), vx: +s.vx.toFixed(2), vy: +s.vy.toFixed(2) })),
+    jet: C.jet ? { dir: C.jet.dir, blockedAt: C.jet.blockedAt || null } : null, aim: C.aim, aimLocked: C.aimLocked,
+    explosions: C.explosions.length, hits: Object.assign({}, C.hits), slide: !!C.slide, damageLog: C.bossDamageLog.slice(),
+    muzzles: { fire: muzzle('fire'), water: muzzle('water') }, hurt: hurtRect(), off,
+  },
+}));
+// QA panel buttons
+Object.assign(B.actions, {
+  b02fire: () => { C.patternIdx = 0; C.current = 'fire'; C.aim = null; B.boss.glow = 'fire'; B.setState('fireAim'); },
+  b02sweep: () => { C.current = 'fireSweep'; C.aim = null; B.boss.glow = 'fire'; B.setState('fireAim'); },
+  b02water: () => { C.current = 'water'; C.aim = null; B.boss.glow = 'water'; B.setState('waterAim'); },
+  b02h2: () => { const h = hurtRect(); explode(h.x + h.w / 2, h.y + h.h * 0.6, 'h2', 'qa'); },
+  b02he: () => { const h = hurtRect(); explode(h.x + h.w / 2, h.y + h.h * 0.6, 'he', 'qa'); },
+  b02hp: () => { C.hp = P.maxHp; C.firstDamage = false; C.awakened = false; C.treasure = null; },
+});
+B.hooks.panel.push(btn => '<br><b style="font-size:11px">B02</b> ' + btn('b02fire', '火砲') + btn('b02sweep', '掃射') + btn('b02water', '水柱')
+  + btn('b02h2', '氫爆') + btn('b02he', '氦爆') + btn('b02hp', 'HP重置'));
+B.combat = { P, C, explode, damageBoss, hurtRect, muzzle, wetPlayer, bossFighting };
+B.renderPanel();
+})();
