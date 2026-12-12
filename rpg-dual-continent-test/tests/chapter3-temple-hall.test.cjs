@@ -55,7 +55,7 @@ const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../chapter3-temple.js'),'utf8');
 const shaftSource=source.slice(source.indexOf('const WELL_DEPTH=980;'),source.indexOf('const shrineSites='));
 const platformSource=source.slice(source.indexOf('const exitPlatforms='),source.indexOf('const FIRE_START='));
-const setup=()=>{const env={floor:470,W:960,HALL_END:8085,surface:{goal:7935},
+const setup=()=>{const env={floor:470,WELL_HAY_TOP:445,W:960,HALL_END:8085,surface:{goal:7935},
   scene:'under',p:{x:5032,y:470}};vm.createContext(env);
   vm.runInContext(shaftSource+platformSource+'\nglobalThis.shaft=EXIT_SHAFT;globalThis.decks=exitPlatforms;globalThis.cy=shaftCameraY;globalThis.cx=templeCameraX;globalThis.well=WELL_DEPTH;globalThis.rewards=shaftRewards;globalThis.sites=shaftFireSites;globalThis.phase=shaftFireState;globalThis.bounds=shaftFireBounds;globalThis.contact=shaftFireContact;',env);return env;};
 test('shaft follows approved 1360px layout while the well stays 980px',()=>{
@@ -143,8 +143,8 @@ test('shaft adjacent decks can be landed on by local jumps and unchanged helium 
     for(let frame=0;frame<200;frame++){
       const oldY=y;
       if(holding&&y<=to.y-28&&Math.abs(x-target)<.1)holding=false;
-      vy=holding?Math.max(-2.9,vy-.78):Math.min(12,vy+.55);
-      y=holding?Math.max(limit,y+vy):y+vy;
+      if(holding){const next=flight.ascentStep(y,vy,from.y,points,-Infinity);y=next.y;vy=next.vy;}
+      else{vy=Math.min(12,Math.max(0,vy)+.55);y+=vy;}
       x+=dir*Math.min(3.8,Math.abs(target-x));
       if(x>to.x-9&&x<to.x+to.w+9&&oldY<=to.y+.5&&y>=to.y&&vy>=0){land=true;break;}
     }

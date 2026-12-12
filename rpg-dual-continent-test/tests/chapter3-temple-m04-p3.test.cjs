@@ -19,8 +19,7 @@ function setup(){
   const env={floor:470,flight,img,assetReady:a=>Boolean(a),document:{createElement:()=>({getContext:()=>({drawImage:a=>{painted=a;},getImageData:()=>({data:painted.data})})})}};
   vm.createContext(env);
   vm.runInContext(source.slice(source.indexOf('const exitPlatforms='),source.indexOf('const FIRE_START='))+
-    source.slice(source.indexOf('function shaftAscentHeight('),source.indexOf('const shrineSites='))+
-    '\nglobalThis.api={shaftFireFrame,shaftFireVisibleContact,shaftFireBounds,shaftFireSites,shaftAscentHeight};',env);
+    '\nglobalThis.api={shaftFireFrame,shaftFireVisibleContact,shaftFireBounds,shaftFireSites};',env);
   return env;
 }
 test('21 official flame frames play in manifest order and real alpha gates harm',()=>{
@@ -41,22 +40,6 @@ test('21 official flame frames play in manifest order and real alpha gates harm'
     assert.equal(api.shaftFireVisibleContact(site,178,b.left,b.right,b.top,b.bottom),null);
     assert.equal(api.shaftFireVisibleContact(site,180,b.left,b.right,b.top,b.bottom),null);
   }
-});
-test('1360px shaft full ascent uses unchanged speed, airtime and well lift ratio',()=>{
-  const {api}=setup(),required=1360*flight.well/flight.equivalent;
-  for(const [gas,count] of [['H',14],['He',17],['U',14]]){
-    assert.equal(flight.count(gas,required),count);
-    const points=flight.lift(gas,Array(count).fill(1),count);
-    assert.equal(api.shaftAscentHeight(points,1360),1360);
-    assert.ok(api.shaftAscentHeight(points-flight.pointsPerBalloon[gas],1360)<=250);
-    // Isolated vertical movement, not a whole-stage or hazard navigation playthrough.
-    let y=470,vy=0,frames=0;const speed=gas==='He'?2.9:4.3;
-    while(y>-890&&frames<flight.flightFrames(points)){vy=Math.max(-speed,vy-.78);y=Math.max(-890,y+vy);frames++;}
-    assert.equal(y,-890);assert.ok(frames<flight.flightFrames(points));
-  }
-  assert.equal(api.shaftAscentHeight(40,1360),flight.normalHeight(40));
-  assert.equal(api.shaftAscentHeight(40,160),160);
-  assert.equal(flight.well,120);assert.equal(flight.normalHeight(170),250);
 });
 test('3-5 home departure reuses mandatory dog gate and action prompt',()=>{
   let gate={kind:'blocked',msg:'3-4 需要氣球小狗同行。',fix:{card:'recipes'}};

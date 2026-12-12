@@ -18,12 +18,31 @@
     sizes.slice(0,used).reduce((sum,size)=>sum+liftMultiplier(gas,size),0)*pointsPerBalloon[gas];
   const baseHeight = 50, heightPerPoint = 1.8;
   const wallClearance = height => height-1;
-  const normalHeight = points => Math.min(250,baseHeight+points*heightPerPoint);
+  // At 120 points continuous lift is governed by terrain and remaining airtime.
+  const normalHeight = points => enough(points,well)?Infinity:baseHeight+points*heightPerPoint;
   const clearsWall = (points,height) => enough(normalHeight(points),wallClearance(height));
   const wallCount = (gas,height) =>
     Math.ceil((wallClearance(height)-baseHeight)/(heightPerPoint*pointsPerBalloon[gas]));
   const flightFrames = points => Math.ceil(240+points*2);
-  const wellSpeed = points => Math.min(5,3.2+(points-well)*.035);
+  // Same speed curve in every region; 120 points retains 3.2 px/tick.
+  // Approach (but never plateau at) 5 px/tick so H stays faster than He
+  // for equal standard counts even with a large supply.
+  const ascentSpeed = points => points<well?3.2+(points-well)*.012:
+    3.2+1.8*(points-well)/(points-well+1.8/.035);
+  const wellSpeed = ascentSpeed;
+  function ascentStep(y,vy,origin,points,ceiling){
+    const limit=Math.max(ceiling,origin-normalHeight(points));
+    // A pop or change in terrain may raise the limiting Y above the player.
+    // Drift down at a bounded speed rather than snapping or teleporting.
+    if(y<limit){
+      const down=Math.min(5,Math.max(0,vy)+.55),next=Math.min(limit,y+down);
+      return {y:next,vy:next===limit?0:down,limit};
+    }
+    const up=Math.max(-ascentSpeed(points),vy-.78),next=Math.max(limit,y+up);
+    return {y:next,vy:next===limit?0:up,limit};
+  }
+  const remainingFrames = (points,elapsed,remaining) =>
+    Math.max(0,Math.min(remaining,flightFrames(points)-elapsed));
   const heatLoss = Object.freeze({H:'accident',He:'one-balloon',U:'accident'});
   // Tie offsets from the raised hand, drawn back to front. The third value is depth scale.
   const layouts=[
@@ -61,7 +80,7 @@
     return Number.isFinite(result)?Number(result.toPrecision(12)):null;
   }
   const model=Object.freeze({pointsPerBalloon,minimum,well,equivalent,enough,count,inflation,lift,
-    normalHeight,clearsWall,wallCount,flightFrames,wellSpeed,heatLoss,visible,calculate});
+    normalHeight,clearsWall,wallCount,flightFrames,wellSpeed,ascentSpeed,ascentStep,remainingFrames,heatLoss,visible,calculate});
   if(typeof module!=='undefined'&&module.exports)module.exports=model;
   else root.c35FlightModel=model;
 })(globalThis);

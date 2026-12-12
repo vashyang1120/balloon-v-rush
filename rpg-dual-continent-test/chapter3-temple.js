@@ -616,13 +616,8 @@ const inFinalShaft=()=>scene==='under'&&p.x>=EXIT_SHAFT.left;
 const shaftCameraY=()=>inFinalShaft()?Math.max(EXIT_SHAFT.top,Math.min(0,p.y-300)):0;
 const templeCameraX=()=>scene==='hall'?Math.max(0,Math.min(HALL_END-W,p.x-380)):
   inFinalShaft()?shaftCamX:Math.max(0,Math.min(4440,p.x-380));
-let shaftFlightOrigin=null;
-// Shaft-specific ascent eligibility: same lift/1000px ratio as the old well.
-// Normal short flights keep the 250px cap; no changes to the shared model.
-function shaftAscentHeight(points,remaining){
-  const threshold=Math.max(0,remaining)*flight.well/flight.equivalent;
-  return flight.enough(points,threshold)?remaining:flight.normalHeight(points);
-}
+let flightOrigin=null,flightElapsed=0;
+const WELL_EXIT_Y=WELL_HAY_TOP-WELL_DEPTH;
 const shrineSites=encounters.shrines;
 // A46 runtime atlas measurements, in source pixels. All six crawl cells
 // have their last visible foot edge at y=350.
@@ -1086,7 +1081,7 @@ function selectGear(id){
   gas=currentGear()[4]||'';
   if(waitingForTank())controls.lessonEvent('cycle',id);
 }
-function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!hallExitTravel&&!shaftKnockFrames}
+function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!hallExitTravel&&!shaftKnockFrames&&!wellTravel}
 function nextGear(){
   if(!canSwitch()&&!waitingForTank())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
@@ -1601,7 +1596,8 @@ function releaseAction(){
 }
 
 function releaseFlight(){
-  shaftFlightOrigin=null;
+  if(attached&&p.vy<0)p.vy=0;
+  flightOrigin=null;flightElapsed=0;
   attached=false;
   wear=false;
   wellFlying=false;
@@ -1610,7 +1606,7 @@ function releaseFlight(){
 }
 function nearWell(){return Math.abs(p.x-START)<=86}
 function startFlight(){
-  if(!p.ground||!keys.float||!currentGear()[0].startsWith('ball')||!stock[gas])return;
+  if(attached||!p.ground||!keys.float||!currentGear()[0].startsWith('ball')||!stock[gas])return;
   const bundle=countFor(gas);
   const points=capacity(gas,bundle);
   if(!flight.enough(points,flight.minimum)){
@@ -1621,7 +1617,7 @@ function startFlight(){
   if(scene==='under'&&nearWell())wellHeatSeen=new Set();
   if(!wellFlying&&scene==='under'&&nearWell()&&!horizontalInput())notify('這束氣球還飛不出古井，可查看井底告示牌');
   airLeft=flight.flightFrames(points);
-  shaftFlightOrigin=inFinalShaft()?p.y:null;
+  flightOrigin=p.y;flightElapsed=0;
   attached=true;
   flightGas=gas;
   flightCount=bundle;
@@ -1636,8 +1632,29 @@ function popFlightBalloon(){
   stock[flightGas]=sizes[flightGas].length;
   persistTemple();
   flightCount--;
+  const points=capacity(flightGas,flightCount);
+  airLeft=flight.remainingFrames(points,flightElapsed,airLeft);
   sound('pop');
   notify(GAS_NAMES[flightGas]+'破了一顆，這束剩 '+flightCount+' 顆');
+  if(!flight.enough(points,flight.minimum)||airLeft<=0)releaseFlight();
+}
+// One motion and airtime step for every actual flight, including the old well.
+function advanceFloatMotion(top){
+  const points=attached?capacity(flightGas,flightCount):0;
+  wear=attached&&keys.float&&airLeft>0&&flight.enough(points,flight.minimum);
+  if(attached&&!wear)releaseFlight();
+  if(!wear)return false;
+  airLeft--;flightElapsed++;
+  const next=flight.ascentStep(p.y,p.vy,flightOrigin,points,top);
+  p.y=next.y;p.vy=next.vy;p.ground=false;
+  return true;
+}
+function terrainFlightCeiling(x=p.x){
+  if(scene==='hall')return 69;
+  if(wellFlying)return WELL_EXIT_Y;
+  if(x>=EXIT_SHAFT.left)return EXIT_SHAFT.top+75;
+  if(Math.abs(x-START)<=86)return 75;
+  return attached?(x>=2150&&x<FIRE_START?225:ceiling(x)+145):ceiling(x)+75;
 }
 function crossingWall(oldX,nextX,nextY){
   for(const {x,height} of WALLS){
@@ -1687,9 +1704,30 @@ function wellReturn(){
   wellTravel.bundle=bundle;
 }
 function enterWell(){
+  releaseFlight();
   openWellFor('underground');
   persistTemple();
   startWellTravel(1);
+}
+// The bottom viewport already covers part of the 980px well. Continue
+// the SAME world position/velocity/airtime in the scrolling ascent view.
+function beginWellAscentView(){
+  stopGuardFootsteps();
+  wellTravel={direction:-1,physical:true,position:Math.max(0,p.y-WELL_EXIT_Y)};
+}
+function stepWellAscent(){
+  if(!advanceFloatMotion(WELL_EXIT_Y)){
+    p.vy=Math.min(12,p.vy+.55);p.y+=p.vy;
+  }
+  wellTravel.position=Math.max(0,p.y-WELL_EXIT_Y);
+  if(p.y<=WELL_EXIT_Y&&wear&&wellFlying){
+    releaseFlight();releaseAction();
+    openWellFor('underground');persistTemple();finishWellTravel(-1);
+  }else if(p.y>=75&&p.vy>0){
+    // Let a released/expired flight fall into the bottom viewport, without
+    // resetting the launch or replenishing its airtime.
+    wellTravel=null;
+  }
 }
 function finishWellTravel(direction){
   wellTravel=null;
@@ -1715,23 +1753,26 @@ function drawWellTravel(){
   const y=wellTravel.position;
   const center=W/2;
   rect(0,0,W,H,'#231513');
-  drawWellShaft(center,y,floor+WELL_DEPTH-y,true);
-  drawHallGround(center,WELL_TRANSIT_MOUTH-y,center-720,center+720,false);
-  drawWellTorches(center,WELL_DEPTH-y);
+  const physical=wellTravel.physical;
+  const feet=wellTravelerFeet(y);
+  const offset=physical?feet-p.y:WELL_DEPTH-y;
+  const mouth=physical?WELL_EXIT_Y+offset:WELL_TRANSIT_MOUTH-y;
+  drawWellShaft(center,WELL_TRANSIT_MOUTH-mouth,floor+offset,true);
+  drawHallGround(center,mouth,center-720,center+720,false);
+  drawWellTorches(center,offset);
   const shade=g.createLinearGradient(0,0,0,H);
   shade.addColorStop(0,'rgba(18,11,20,'+Math.min(.56,y/WELL_DEPTH*.47)+')');
   shade.addColorStop(1,'rgba(18,11,20,'+Math.min(.65,.12+y/WELL_DEPTH*.48)+')');
   rect(0,0,W,H,shade);
   if(y>WELL_DEPTH-300){
-    const ground=floor+WELL_DEPTH-y;
+    const ground=floor+offset;
     stone(center-360,ground,720,80,true);
     sprite('well_landing_hay',center,ground+5,45);
   }
-  const feet=wellTravelerFeet(y);
   const ending=(feet-300)/(WELL_HAY_TOP-300);
-  if(wellTravel.direction>0)drawHeroPose('hero_fall',center,feet);
+  if(wellTravel.direction>0||(physical&&!attached))drawHeroPose('hero_fall',center,feet);
   else{
-    const bundle=wellTravel.bundle;
+    const bundle=physical?{gas:flightGas,count:flightCount}:wellTravel.bundle;
     if(bundle)drawBalloonBundle(center,feet,1,bundle.gas,bundle.count);
     drawFloatPose(center,feet,1);
   }
@@ -1833,13 +1874,13 @@ function heatCheck(oldY,oldX){
         wellHeatSeen.add(level);
         if(flight.heatLoss[flightGas]==='accident'){injury(flightGas,contact);return}
         popFlightBalloon();
-        if(!flightCount){releaseFlight();return;}
+        if(!attached||!flightCount)return;
         if(wellFlying&&!flight.enough(capacity('He',flightCount),flight.well)){
-          releaseFlight();notify('浮力不足，落回乾草區再準備');return;
+          wellFlying=false;notify('浮力不足，落回乾草區再準備');return;
         }
       }
     }
-    if(wellFlying){if(p.y<=75)wellReturn();return;}
+    if(wellFlying){if(p.y<=75)beginWellAscentView();return;}
   }
   if(inFinalShaft()){checkShaftFire(oldY,oldX);return;}
   const firstContact=attached&&!fireSeen.has(FIRE_TORCH)&&balloonTorchContact(FIRE_TORCH,oldY,oldX);
@@ -1883,7 +1924,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=hallExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){flightOrigin=null;flightElapsed=0;shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=hallExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -2394,6 +2435,7 @@ function update(){
     }
   }
   if(wellTravel){
+    if(wellTravel.physical){stepWellAscent();return;}
     wellTravel.position+=wellTravel.direction*WELL_TRANSIT_SPEED;
     if(wellTravel.position>=WELL_DEPTH||wellTravel.position<=0)finishWellTravel(wellTravel.direction);
     return;
@@ -2482,41 +2524,23 @@ function update(){
   const oldY=p.y, oldX=p.x;
   const escapeLeap=scene==='hall'&&scarabLesson==='chase'&&encounters.escapeJump(p,HALL_EXIT,p.vx<0);
   if(!knocked&&!blocking&&!staggered&&(pressed.Space||pressed.ArrowUp||escapeLeap)&&p.ground&&!attached){p.vy=-11.4;p.ground=false;sound('player_jump')}
-  wear=attached&&keys.float&&airLeft>0;
-  if(attached&&!wear)releaseFlight();
-  if(wear){
-    airLeft--;
-    const points=capacity(flightGas,flightCount);
-    const lift=wellFlying?flight.wellSpeed(points):flightGas==='He'?2.9:4.3;
-    p.vy=Math.max(-lift,p.vy-.78);
-    p.ground=false;
-  }else{
-    p.vy=Math.min(12,p.vy+.55);
-    if(currentGear()[0]==='umbrella'&&p.vy>0)p.vy=withNativePose(()=>{
-      c2UmbrellaFallCap();
-      return player.vy;
-    });
-  }
   p.x=Math.max(wellFlying?START-86:24,Math.min(wellFlying?START+86:scene==='hall'?HALL_END-30:5400,p.x+p.vx));
   // Do not let players leave the raised shaft through its side wall. The
   // lower opening is still freely walkable in both directions.
   if(scene==='under'&&oldX>=EXIT_SHAFT.left&&oldY<155)
     p.x=Math.max(EXIT_SHAFT.left+TORCH_SUPPORT_WIDTH+9,Math.min(EXIT_SHAFT.right-TORCH_SUPPORT_WIDTH-9,p.x));
-  const inExit=inFinalShaft();
-  const top=scene==='hall'?69:wellFlying?65:inExit?EXIT_SHAFT.top+75:
-    attached?(p.x>=2150&&p.x<FIRE_START?225:ceiling(p.x)+145):nearWell()?75:ceiling(p.x)+75;
-  // Apply the unchanged gas formula per launch from an actual shaft deck,
-  // rather than the distant dungeon floor. No additional lift or airtime.
-  const flightBase=inExit&&shaftFlightOrigin!==null?shaftFlightOrigin:floor;
-  const liftPoints=wear?capacity(flightGas,flightCount):0;
-  const liftHeight=inExit&&shaftFlightOrigin!==null?
-    shaftAscentHeight(liftPoints,Math.max(0,shaftFlightOrigin-EXIT_SHAFT.ledgeY)):flight.normalHeight(liftPoints);
-  const liftLimit=wear&&!wellFlying?Math.max(top,flightBase-liftHeight):top;
-  const nextY=p.y+p.vy;
-  if(wear&&!wellFlying&&p.y<liftLimit){
-    p.vy=Math.min(5,Math.max(0,p.vy)+.55);
-    p.y=Math.min(liftLimit,p.y+p.vy);
-  }else p.y=Math.max(liftLimit,nextY);
+  // Do not advance sideways into a lower solid ceiling; altitude changes
+  // from gas loss are handled by the shared bounded vertical step instead.
+  if(scene==='under'&&terrainFlightCeiling(p.x)>terrainFlightCeiling(oldX)&&p.y<terrainFlightCeiling(p.x))p.x=oldX;
+  const top=terrainFlightCeiling();
+  if(!advanceFloatMotion(top)){
+    p.vy=Math.min(12,p.vy+.55);
+    if(currentGear()[0]==='umbrella'&&p.vy>0)p.vy=withNativePose(()=>{
+      c2UmbrellaFallCap();
+      return player.vy;
+    });
+    p.y=Math.max(top,p.y+p.vy);
+  }
   if(scene==='under'&&landed)p.x=crossingWall(oldX,p.x,p.y);
   if(scene==='hall'){
     p.x=surface.crossGate(surfaceState,oldX,p.x,p.y,player.h,player.w/2);
@@ -2831,8 +2855,9 @@ let grad=g.createLinearGradient(0,y,0,y+h);grad.addColorStop(0,under?'#9e794e':'
 function syncTorchAudio(playing){
   let distance=Infinity;
   if(playing&&wellTravel){
-    const offset=WELL_DEPTH-wellTravel.position;
-    const ear=wellTravelerFeet(wellTravel.position)-62;
+    const feet=wellTravelerFeet(wellTravel.position);
+    const offset=wellTravel.physical?feet-p.y:WELL_DEPTH-wellTravel.position;
+    const ear=feet-62;
     for(const {level} of WELL_HEAT)distance=Math.min(distance,
       Math.hypot(WELL_TORCH_INSET,ear-(level-111+offset)));
   }else if(playing&&inFinalShaft()){
@@ -4507,6 +4532,13 @@ if(advDevMode()&&window.c35LaunchQa){
     if(scenario==='m04-shaft-return'){
       returnFromFinalShaft();return;
     }
+    if(['m04-p4-hall-flight','m04-p4-under-flight','m04-p4-high-flight'].includes(scenario)){
+      scarabLesson=null;templeState().scarabEscapeComplete=true;
+      scene=scenario==='m04-p4-under-flight'?'under':'hall';landed=scene==='under';
+      moveToSafe(scenario==='m04-p4-high-flight'?3750:scene==='hall'?260:1370,scenario==='m04-p4-high-flight'?surface.lift.high:floor);
+      for(const type of ['H','He','U']){sizes[type]=Array(flight.count(type,flight.well)).fill(1);stock[type]=sizes[type].length;}
+      gear='ballH';cam=templeCameraX();camY=shaftCameraY();return;
+    }
     if(scenario==='hall-art'||scenario==='m04-hall-high'){
       moveToSafe(scenario==='hall-art'?260:3750,scenario==='hall-art'?floor:surface.lift.high);
       cam=Math.max(0,Math.min(HALL_END-W,p.x-380));
@@ -4532,7 +4564,7 @@ if(advDevMode()&&window.c35LaunchQa){
       'well-helium':START,'vendor-disguised':SHOP-80,'hurt-art':FIRE_RETRY,'gas-note-art':gasNotePlaces.under.x-290,
       'dungeon-start':START,'vendor-notes':gasNotePlaces.under.x-185,'fire-route':FIRE_RETRY,
       'exit-shaft':EXIT_SHAFT.left+32,'m04-exit-top':EXIT_SHAFT.goalX-30,'m04-p2-well-low':START};
-    moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:scenario==='dungeon-start'?WELL_HAY_TOP:scenario==='m04-exit-top'?EXIT_SHAFT.ledgeY:floor);
+    moveToSafe(locations[scenario]??START,scenario==='terrain-east'?365:(scenario==='dungeon-start'||scenario.startsWith('well-')&&['well-helium','well-accident','well-foil-accident'].includes(scenario))?WELL_HAY_TOP:scenario==='m04-exit-top'?EXIT_SHAFT.ledgeY:floor);
     const shaftQa={
       'm04-shaft-jump':{x:5277,y:floor},'m04-p3-shaft-H':{x:5202,y:floor,gas:'H'},'m04-p3-shaft-He':{x:5202,y:floor,gas:'He'},'m04-p3-shaft-U':{x:5202,y:floor,gas:'U'},'m04-shaft-fire-a':{deck:3,fire:0},
       'm04-shaft-fire-b':{deck:8,fire:1},'m04-shaft-fire-c':{deck:13,fire:2},
@@ -4575,7 +4607,7 @@ if(advDevMode()&&window.c35LaunchQa){
       }
       gear=scenario==='m04-shaft-jump'?'sword':'ballHe';
       if(scenario==='m04-shaft-jump'){sizes.H=[];sizes.U=[];stock.H=stock.U=0;tankGas.He=0;}
-      if(shaftQa?.gas){const type=shaftQa.gas;unlocked[type]=true;sizes[type]=Array(flight.count(type,1360*flight.well/flight.equivalent)).fill(1);stock[type]=sizes[type].length;gear='ball'+type;}
+      if(shaftQa?.gas){const type=shaftQa.gas;unlocked[type]=true;sizes[type]=Array(flight.count(type,flight.well)).fill(1);stock[type]=sizes[type].length;gear='ball'+type;}
       checkpoint=shaftQa?{x:5277,y:floor}:{x:p.x,y:p.y};
     }
     if(scenario==='m04-p2-well-low'){
