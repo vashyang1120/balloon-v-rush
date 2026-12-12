@@ -13,6 +13,20 @@ function installChapter3TreasureItems() {
   });
   V395_BAG.caps.balloonDice = 1;
   H2_ICON.balloonDice = { path: CH3_TREASURE_ART + 'item_balloon_dice.png', emoji: '🎲' };
+  Object.defineProperty(SHOP_ITEMS, 'heartPatch', {value: {id:'heartPatch',name:'愛心貼布',type:'healing',healAmount:1,description:'回復 1 HP'}, configurable:true});
+  const previousRows=window.v396BagRows;
+  window.v396BagRows=function(temple){
+    const rows=previousRows.apply(this,arguments), n=Number(playerInventory.items?.heartPatch)||0;
+    if(v396Bag.tab!=='supply'||!n)return rows;
+    const full=player.hp>=player.maxHp;
+    return h2RowHtml({iconHtml:h2Icon('heartPatch'),badge:'<span class="h2-count">'+n+'</span>',name:'愛心貼布',desc:'回復 1 HP　持有 '+n,side:'<button type="button" class="h2-pill h2-pill--green h2-pill--sm" onclick="useHealingItem(\'heartPatch\')"'+(full?' disabled':'')+'>'+(full?'生命已滿':'使用')+'</button>'})+rows;
+  };
+  const previousUse=window.useHealingItem;
+  window.useHealingItem=function(id){
+    const before=player.hp,result=previousUse.apply(this,arguments);
+    if(id==='heartPatch'&&player.hp>before)showHint('使用愛心貼布，恢復 '+(player.hp-before)+' HP！',200);
+    return result;
+  };
 }
 
 function chapter3TreasureSpots(stageId) {
@@ -74,27 +88,36 @@ function restoreDiceCount(snapshot, inventory) {
   return Math.max(0, (snapshot.craftedItems?.balloonDice || 0) - spentAfterSnapshot);
 }
 
-function spendDiceForReward() {
-  if (!levelStartSnapshot || v395Count(CH3_DICE_RECIPE) < 1) return false;
+function spendDiceForReward(preserveStageCoins = false) {
+  if ((!preserveStageCoins && !levelStartSnapshot) || v395Count(CH3_DICE_RECIPE) < 1) return false;
   const craftedItems = { ...playerInventory.craftedItems, [CH3_DICE_RECIPE]: v395Count(CH3_DICE_RECIPE) - 1 };
   const balloonDiceSpent = diceSpentTotal(playerInventory.balloonDiceSpent) + 1;
   // Persist the debit with the pre-attempt balances, including in an isolated stage slot.
   if (!saveInventory({
     ...playerInventory, craftedItems, balloonDiceSpent,
-    coins: levelStartSnapshot.coins,
+    coins: preserveStageCoins ? playerInventory.coins : levelStartSnapshot.coins,
   })) return false;
   Object.assign(playerInventory, { craftedItems, balloonDiceSpent });
-  levelStartSnapshot.craftedItems[CH3_DICE_RECIPE] =
-    Math.max(0, (levelStartSnapshot.craftedItems[CH3_DICE_RECIPE] || 0) - 1);
-  levelStartSnapshot.balloonDiceSpent = balloonDiceSpent;
+  if(levelStartSnapshot){
+    levelStartSnapshot.craftedItems[CH3_DICE_RECIPE] =
+      Math.max(0, (levelStartSnapshot.craftedItems[CH3_DICE_RECIPE] || 0) - 1);
+    levelStartSnapshot.balloonDiceSpent = balloonDiceSpent;
+  }
   advGuardWrite('dice-spend');
   return true;
 }
 
 function ch3TreasureClaim(source, rolls) {
-  if (diceRewardAttempt.claims.has(source.id) || (source.tier && !bringBalloonDog)) return null;
+  if ((!source.claimStageReward && diceRewardAttempt.claims.has(source.id)) || (source.tier && !bringBalloonDog)) return null;
   const base = source.tier ? chapter3TreasureDice.tiers[source.tier] : source.coins;
   const result = chapter3TreasureDice.payoutCoins(base, rolls);
+  if (source.claimStageReward) {
+    if (source.isClaimed?.()) return null;
+    if (rolls && !spendDiceForReward(true)) return null;
+    if (!source.claimStageReward(result.coins)) return null;
+    sfxPlay('coinPickup');
+    return result;
+  }
   if (rolls && !spendDiceForReward()) return null;
   diceRewardAttempt.claims.add(source.id);
   diceRewardAttempt.coins += result.coins;
@@ -144,14 +167,19 @@ function offerDiceReward(source) {
         if (ch3TreasureClaim(source, null)) rpgClose('finished');
         return;
       }
-      const rolls = { player: chapter3TreasureDice.rollFace(), spirit: chapter3TreasureDice.rollFace() };
-      const result = ch3TreasureClaim(source, rolls);
+      const deferred=Boolean(source.claimStageReward);
+      const pending=source.pendingStageRoll?.();
+      const rolls = pending||{ player: chapter3TreasureDice.rollFace(), spirit: chapter3TreasureDice.rollFace() };
+      if(deferred&&!pending)source.saveStageRoll?.(rolls);
+      // Temple rewards must remain in the world until the duel is revealed.
+      const result = deferred?chapter3TreasureDice.payoutCoins(source.coins,rolls):ch3TreasureClaim(source, rolls);
       if (!result) {
         choice.text = '未能儲存這次挑戰，請再試一次。';
         rpgShowPage(scene.pages.indexOf(choice));
         return;
       }
-      showDiceDuel(scene, rolls, result);
+      scene.onOption=()=>{};
+      showDiceDuel(scene, rolls, result,deferred?()=>ch3TreasureClaim(source,rolls):null);
     },
   };
   const opened = rpgOpen(scene);
@@ -170,7 +198,7 @@ function closeChapter3TreasureChoice() {
   if (rpgActive?.id === 'chapter3-treasure-invite') rpgClose('reset');
 }
 
-async function showDiceDuel(scene, rolls, result) {
+async function showDiceDuel(scene, rolls, result, settle=null) {
   const overlay = document.getElementById('rpg-overlay');
   const board = overlay.querySelector('.rpg-dice-board');
   const g = board.getContext('2d');
@@ -216,4 +244,9 @@ async function showDiceDuel(scene, rolls, result) {
   };
   scene.onOption = () => rpgClose('finished');
   rpgShowPage(0);
+  // Reveal the faces and outcome first; only then change the temple coin ledger.
+  if(settle&&!settle()){
+    scene.pages[0].text+='\n結算尚未儲存，請返回後重新領取。';
+    rpgShowPage(0);
+  }
 }

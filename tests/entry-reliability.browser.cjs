@@ -185,14 +185,23 @@ test('isolated browser, real chapter and minigame assets', { timeout: 420000, co
         await page.unroute(bgm);
         await page.locator('.adv-load-err [data-k="cont"]').click();
       }
+      const cancellation = Promise.withResolvers();
+      let waitingForCancel = true;
       await page.route(whackAsset, async route => {
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        // Keep the first load pending until the test has exercised the cancel button.
+        if (waitingForCancel) await cancellation.promise;
+        else await new Promise(resolve => setTimeout(resolve, 2000));
         try { await route.abort(); } catch {}
       });
-      await page.evaluate(() => { whStart(); whStart(); });
-      await page.waitForFunction(() => ADV_LOAD.st?.scene === 'WHACK' && ADV_LOAD.st.realP > 0);
-      await page.screenshot({ path: artifacts + '/' + artifactName + '-whack-loading.png' });
-      await page.locator('#whack-loading-back').click();
+      try {
+        await page.evaluate(() => { whStart(); whStart(); });
+        await page.waitForFunction(() => ADV_LOAD.st?.scene === 'WHACK' && ADV_LOAD.st.realP > 0);
+        await page.screenshot({ path: artifacts + '/' + artifactName + '-whack-loading.png' });
+        await page.locator('#whack-loading-back').click();
+      } finally {
+        waitingForCancel = false;
+        cancellation.resolve();
+      }
       assert.equal((await balances(page)).coins, 50);
       assert.equal((await balances(page)).plays, 1);
       await launch.click();
@@ -342,8 +351,9 @@ test('isolated browser, real chapter and minigame assets', { timeout: 420000, co
         await page.waitForFunction(() => advCurrentStageId() === '3-1' && !assetGateBusy, undefined, { timeout: 90000 });
         assert.deepEqual(await page.evaluate(() => [
           v395BagLevel(), playerInventory.coins, playerInventory.balloon260,
-          playerInventory.roundBalloon, playerInventory.craftedItems.basicHammer, bringBalloonDog
-        ]), [2, 5, 13, 3, 1, true]);
+          playerInventory.roundBalloon, playerInventory.craftedItems.basicHammer, bringBalloonDog,
+          playerInventory.unlockedRecipes.basicHammer
+        ]), [2, 5, 13, 3, 1, true, true]);
         console.log(artifactName, 'LV2 and trip inventory carried from 2-4 into 3-1');
       }
   })));

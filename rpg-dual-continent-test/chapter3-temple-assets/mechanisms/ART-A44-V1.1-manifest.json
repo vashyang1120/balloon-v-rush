@@ -1,0 +1,43 @@
+{
+  "art": "ART-A44 V1.1",
+  "platform_source_sha256": "63b6dab73a6a0c2429a1e5dffeb3778d2fe4d3e3db136bc4c6eda2765216e2b4",
+  "platform_canvas": [
+    2172,
+    440
+  ],
+  "platform_standing_reference_y": 145,
+  "rail_modules": {
+    "top": [
+      2172,
+      530
+    ],
+    "middle": [
+      2172,
+      590
+    ],
+    "bottom": [
+      2172,
+      272
+    ]
+  },
+  "rail_centers_x": [
+    205,
+    1967
+  ],
+  "slot_width_px": 106,
+  "carriage_canvas": [
+    2172,
+    220
+  ],
+  "carriage_relative_to_platform_top": [
+    0,
+    -115
+  ],
+  "placement": "align platform and rail canvas x origin; carriage moves with platform; rail behind carriage behind platform, cumulative rail heights no gaps or overlaps",
+  "join_max_rgba_delta": 0,
+  "preview_platform_y_offsets": [
+    420,
+    2070
+  ],
+  "travel": "illustrative only; no official travel limits or collision changes"
+}
