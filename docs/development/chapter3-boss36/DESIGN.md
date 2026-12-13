@@ -145,6 +145,10 @@ Patch 3 階段驗收後，不加新玩法，先接正式美術。細節與提交
 | 判定顯示 | QA 開關顯示半徑、Boss 受擊區、命中／未命中；半徑不變。 |
 | 正式美術 | A03 V1.1 氣球、C V1.1 氦爆、P0-01 V1 火砲台（charge_ring 不用）；D 第一階段攤販只做 QA 預覽。 |
 
+## P0-02 製作人定版 Boss 骨架（2026-12-13）
+
+巨大 Boss 改用製作人定版圖集拆出的獨立部件與骨架（細節、錨點、切換規則、圖層、對玩法的影響見 `P0-02.md`）。預警線、蓄力光效、攻擊起點改為實際砲口；時間、判定參數與 Boss 受擊區不變；表情：待機／攻擊／受傷／僵直。
+
 ## LOCK
 
 - 不改 3-5、共用物理、既有關卡。
@@ -158,3 +162,4 @@ Patch 3 階段驗收後，不加新玩法，先接正式美術。細節與提交
 - B04：`rpg-dual-continent-test/chapter3-boss36-intro.js`（見 `B04.md`、`COMPAT-3-5.md`）
 - B05：既有 3-6 檔案（見 `B05.md`、`ANIMATION-REQUIREMENTS.md`、`ASSET-INVENTORY.md`）
 - 正式美術批次：`ART-BATCH-2026-12-13.md`
+- P0-02 Boss 骨架：`rpg-dual-continent-test/chapter3-boss36-rig.js`、`boss36-rig-preview.html`（見 `P0-02.md`）
