@@ -22,11 +22,11 @@ test('A43 entire measured body width accepts stomp and hammer',()=>{
   assert.equal(surface.strike(s4,{x:control.x+45,w:2,y:strikeY-1,h:2}),false);
 });
 test('A57 fixed dog uses all eight manifest anchors, exact 140ms frame timing and no independent motion',()=>{
-  const e=shaftEnv(),m=readManifest('A57');
+  const e=shaftEnv(),m=readManifest('A57/v2.1');
   for(let f=0;f<8;f++){
     const result=e.api.shaftClimbArtFrame(Math.ceil(f*140*60/1000));
-    assert.equal(result.frame,f);assert.deepEqual([result.dogX,result.dogY],m.frames[f].dog_top_left);
-    assert.deepEqual([result.sx,result.sy],[(f%4)*310,Math.floor(f/4)*625]);
+    assert.equal(result.frame,f);assert.equal(result.sole,m.frames[f].hero_bbox[3]);assert.deepEqual([result.dogX,result.dogY],m.frames[f].dog_top_left);
+    assert.deepEqual([result.sx,result.sy],[(f%4)*320,Math.floor(f/4)*410]);
   }
   assert.ok(source.includes('if(shaftClimbDogFollowing&&assetReady(carried))'));
 });

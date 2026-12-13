@@ -420,7 +420,7 @@ const A57_LADDER_FILES={
 const officialArt={
   ...accidentModel.files,
   ...A57_LADDER_FILES,
-  a57Climb:'shaft/A57/climb-sheet.png',a57Dog:'shaft/A57/dog-fixed.png',
+  a57Climb:'shaft/A57/v2.1/climb-sheet.png',a57Dog:'shaft/A57/v2.1/dog-fixed.png',
   a58Idle:'shaft/A58/idle.png',a58Warning:'shaft/A58/warning.png',a58Cooldown:'shaft/A58/cooldown.png',
   ...Object.fromEntries([['start',4],['loop',12],['end',5]].flatMap(([part,count])=>
     Array.from({length:count},(_,i)=>{const frame=part+'-'+String(i+1).padStart(2,'0');return ['a58FX-'+frame,'shaft/A58/v1.1/'+frame+'.png'];}))),
@@ -718,16 +718,17 @@ function shaftFireContact(bounds,left,right,top,bottom){
   const l=Math.max(bounds.left,left),r=Math.min(bounds.right,right),t=Math.max(bounds.top,top),b=Math.min(bounds.bottom,bottom);
   return l<r&&t<b?{x:(l+r)/2,y:(t+b)/2}:null;
 }
-// A57/A58/A59 approved source layers; ladder parts remain the existing engineering version.
+// A57 V2.1 climber and P6 ladder are independent approved source layers.
 const SHAFT_LADDER={x:5275,bottom:-730,top:-890,halfWidth:30,speed:2.8};
-// Original A57 manifest: 310×625 cell, 4 columns × 2 rows, each frame 140ms.
-const A57={width:310,height:625,columns:4,frameMs:140,root:[155,607],dogSize:[97,125],dogAnchor:[48,45],
-  backAnchors:[[154,223],[158,223],[164,228],[172,230],[180,228],[180,224],[180,224],[173,226]]};
+// ART-A57 V2.1 manifest: 320×410, 8 frames, 140ms, head height 150.
+const A57={width:320,height:410,columns:4,frameMs:140,rootX:160,headHeight:150,dogSize:[97,125],dogAnchor:[48,45],
+  backAnchors:[[157,211],[161,212],[167,212],[175,212],[183,212],[183,212],[183,212],[176,212]],
+  soles:[384,383,372,372,386,388,388,388]};
 function shaftClimbArtFrame(ticks){
   const frame=Math.floor(ticks*1000/60/A57.frameMs)%A57.backAnchors.length;
   const [x,y]=A57.backAnchors[frame];
   return {frame,sx:frame%A57.columns*A57.width,sy:Math.floor(frame/A57.columns)*A57.height,
-    dogX:x-A57.dogAnchor[0],dogY:y-A57.dogAnchor[1]};
+    sole:A57.soles[frame],dogX:x-A57.dogAnchor[0],dogY:y-A57.dogAnchor[1]};
 }
 const shaftPunchSites=[{id:'P1',x:5340,y:32,side:-1},{id:'P2',x:5070,y:-370,side:1}];
 const SHAFT_PUNCH={warning:30,extend:8,hold:10,retract:12,cooldown:100,reach:132};
@@ -849,7 +850,7 @@ const items=[{x:90,y:floor-10,type:'He'},{x:125,y:420,type:'coin',value:24,coinB
 // Both routes use one collection ID so they cannot award duplicate copies.
 const templeNotePlaces=Object.freeze({
   gas:{id:'c35-gas-note',name:'氣體知識筆記',under:{x:1630,y:420},hall:surface.gasNote},
-  bossWeakness:{id:'c35-boss-weakness-note',name:'Boss 弱點知識筆記',under:{x:5230,y:EXIT_SHAFT.ledgeY-38},hall:surface.bossNote}
+  bossWeakness:{id:'c35-boss-weakness-note',name:'Boss 弱點知識筆記',under:{x:5295,y:-608},hall:surface.bossNote}
 });
 const gasNotePlaces=templeNotePlaces.gas;
 const gasNoteId=gasNotePlaces.id;
@@ -3285,9 +3286,9 @@ function drawAccidentEffects(){
 // Reuse the approved flame atlas horizontally; dedicated jet/nozzle artwork is pending.
 // The exact same rectangle drives visible flames, warning telegraph and contact.
 // Temporary engineering visualization only; A57/A58/A59 will replace these layers.
-// Idle WebP visible head width 120 on a 300px body, mapped to the native
-// 387px standing body; A57 rear head width 149px (frame 1). Preserve feet.
-function shaftClimbScale(){return player.w*HERO_DRAW_SCALE/standingHeroArt.size*(120*387/300)/149;}
+// V2.1 approved Idle comparison: visible body/head-height ratio ≈ 2.48.
+ // Use the actual standing visible height (not old rear-head width or old 625px sheet).
+function shaftClimbScale(){return player.w*HERO_DRAW_SCALE/standingHeroArt.size*((standingHeroArt.sole-standingHeroArt.top)/2.48)/A57.headHeight;}
 // Exact ART-A57-ladder-seam-fix manifest geometry. One uniform scale for
 // every module and all three existing ladder instances. The 126 px
 // outlet's visible span determines scale; middle pieces add two rungs.
@@ -3331,12 +3332,23 @@ function drawShaftLadder(){
   drawTempleLadder(EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-126,EXIT_SHAFT.ledgeY);
   txt('↑ 往地面',EXIT_SHAFT.goalX,EXIT_SHAFT.ledgeY-143,14,'#fff3c9');
 }
+// Align the supporting sole to the nearest real rung only during interior
+// climbing. This is a draw-only correction (≤ half a rung); exits retain
+// the exact standing-foot position and all collision coordinates.
+function shaftClimbVisualFoot(feet){
+  if(!shaftClimb)return feet;
+  const poses=officialLadderLayout(SHAFT_LADDER.x,SHAFT_LADDER.top-12,SHAFT_LADDER.bottom),first=poses[0];
+  const count=4+(poses.length-2)*2;
+  const rungs=Array.from({length:count},(_,i)=>first.y+(i===0?537:i===1?757.5:i===2?979:1200.5+(i-3)*221)*first.k-1);
+  const nearest=rungs.reduce((a,b)=>Math.abs(a-feet)<=Math.abs(b-feet)?a:b);
+  return Math.abs(nearest-feet)<=A57_LADDER_LAYOUT.rungPitch*first.k/2?nearest:feet;
+}
 function drawShaftClimber(){
   const art=img.a57Climb,carried=img.a57Dog;
-  if(!assetReady(art))return;
+  if(!assetReady(art)||art.naturalWidth!==A57.width*A57.columns||art.naturalHeight!==A57.height*2)return;
   const frame=shaftClimbArtFrame(shaftClimbFrame);
   const k=shaftClimbScale();
-  const left=p.x-A57.root[0]*k,top=p.y+standingSoleOffset()-A57.root[1]*k;
+  const left=p.x-A57.rootX*k,top=shaftClimbVisualFoot(p.y+standingSoleOffset())-frame.sole*k;
   g.drawImage(art,frame.sx,frame.sy,A57.width,A57.height,left,top,A57.width*k,A57.height*k);
   if(shaftClimbDogFollowing&&assetReady(carried)){
     g.drawImage(carried,left+frame.dogX*k,top+frame.dogY*k,A57.dogSize[0]*k,A57.dogSize[1]*k);
@@ -3970,6 +3982,11 @@ for(const a of items){
     }
     finally{bringBalloonDog=oldDog;dogNoseLevel=oldLevel;dogNoseGlow=oldGlow}
   }
+}
+if(qaDebug&&cam+W>EXIT_SHAFT.left){
+  const note=templeNotePlaces.bossWeakness.under;
+  g.save();g.strokeStyle='#55f6d2';g.lineWidth=2;g.strokeRect(note.x-50,note.y-50,100,100);g.restore();
+  txt('P8 Boss Note / #13',note.x,note.y-58,14,'#55f6d2');
 }
 if(cam+W>EXIT_SHAFT.left){
   drawShaftFire();
@@ -4655,7 +4672,7 @@ if(advDevMode()&&window.c35LaunchQa){
       'm04-shaft-fire-b':{deck:8,fire:1},'m04-shaft-fire-c':{deck:13,fire:2},
       'm04-shaft-bag-9':{deck:9,bag:true},'m04-shaft-bag-15':{deck:15,bag:true},
       'm04-p2-punch-right':{deck:5},'m04-p2-punch-left':{deck:10},'m04-p2-fall':{x:SHAFT_DROP_CENTER,y:-330,fall:true},'m04-p5-drop':{x:SHAFT_DROP_CENTER,y:-330,fall:true},'m04-p2-platform-drop':{deck:7},'m04-p5-float-return':{x:5295,y:-730,gas:'He'},
-      'm04-p2-ladder':{x:SHAFT_LADDER.x,y:SHAFT_LADDER.bottom},'m04-p2-ladder-no-dog':{x:SHAFT_LADDER.x,y:SHAFT_LADDER.bottom},'m04-p2-supply':{deck:6},
+      'm04-p2-ladder':{x:SHAFT_LADDER.x,y:SHAFT_LADDER.bottom},'m04-p2-ladder-no-dog':{x:SHAFT_LADDER.x,y:SHAFT_LADDER.bottom},'m04-p2-supply':{deck:6},'m04-p8-boss-note':{deck:12},
     }[scenario];
     if(shaftQa){
       const deck=shaftQa.deck&&exitPlatforms[shaftQa.deck-1];

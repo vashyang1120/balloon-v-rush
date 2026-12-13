@@ -1,0 +1,243 @@
+{
+  "asset": "ART-A57",
+  "revision": "V2.1",
+  "canvas": [
+    320,
+    410
+  ],
+  "frame_count": 8,
+  "duration_ms": 140,
+  "cycle_ms": 1120,
+  "head_height_reference": 150,
+  "waist_y_reference": 258,
+  "support_foot_y_reference": 387,
+  "origin": "top-left",
+  "sprite_sheet": {
+    "columns": 4,
+    "rows": 2
+  },
+  "dog_size": [
+    97,
+    125
+  ],
+  "dog_independent_animation": false,
+  "frames": [
+    {
+      "frame": 1,
+      "hero_file": "climb-01.png",
+      "carry_file": "carry-01.png",
+      "dog_layer": "dog-layer-01.png",
+      "back_anchor": [
+        157,
+        211
+      ],
+      "dog_top_left": [
+        109,
+        166
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        53,
+        15,
+        285,
+        384
+      ],
+      "method": "approved key pose, uniform display scale only",
+      "duration_ms": 140
+    },
+    {
+      "frame": 2,
+      "hero_file": "climb-02.png",
+      "carry_file": "carry-02.png",
+      "dog_layer": "dog-layer-02.png",
+      "back_anchor": [
+        161,
+        212
+      ],
+      "dog_top_left": [
+        113,
+        167
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        56,
+        15,
+        284,
+        383
+      ],
+      "method": "existing approved transition, piecewise vertical proportion correction",
+      "duration_ms": 140
+    },
+    {
+      "frame": 3,
+      "hero_file": "climb-03.png",
+      "carry_file": "carry-03.png",
+      "dog_layer": "dog-layer-03.png",
+      "back_anchor": [
+        167,
+        212
+      ],
+      "dog_top_left": [
+        119,
+        167
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        54,
+        15,
+        276,
+        372
+      ],
+      "method": "existing approved transition, piecewise vertical proportion correction",
+      "duration_ms": 140
+    },
+    {
+      "frame": 4,
+      "hero_file": "climb-04.png",
+      "carry_file": "carry-04.png",
+      "dog_layer": "dog-layer-04.png",
+      "back_anchor": [
+        175,
+        212
+      ],
+      "dog_top_left": [
+        127,
+        167
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        47,
+        15,
+        273,
+        372
+      ],
+      "method": "existing approved transition, piecewise vertical proportion correction",
+      "duration_ms": 140
+    },
+    {
+      "frame": 5,
+      "hero_file": "climb-05.png",
+      "carry_file": "carry-05.png",
+      "dog_layer": "dog-layer-05.png",
+      "back_anchor": [
+        183,
+        212
+      ],
+      "dog_top_left": [
+        135,
+        167
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        57,
+        16,
+        286,
+        386
+      ],
+      "method": "approved key pose, uniform display scale only",
+      "duration_ms": 140
+    },
+    {
+      "frame": 6,
+      "hero_file": "climb-06.png",
+      "carry_file": "carry-06.png",
+      "dog_layer": "dog-layer-06.png",
+      "back_anchor": [
+        183,
+        212
+      ],
+      "dog_top_left": [
+        135,
+        167
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        50,
+        15,
+        274,
+        388
+      ],
+      "method": "existing approved transition, piecewise vertical proportion correction",
+      "duration_ms": 140
+    },
+    {
+      "frame": 7,
+      "hero_file": "climb-07.png",
+      "carry_file": "carry-07.png",
+      "dog_layer": "dog-layer-07.png",
+      "back_anchor": [
+        183,
+        212
+      ],
+      "dog_top_left": [
+        135,
+        167
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        49,
+        15,
+        279,
+        388
+      ],
+      "method": "existing approved transition, piecewise vertical proportion correction",
+      "duration_ms": 140
+    },
+    {
+      "frame": 8,
+      "hero_file": "climb-08.png",
+      "carry_file": "carry-08.png",
+      "dog_layer": "dog-layer-08.png",
+      "back_anchor": [
+        176,
+        212
+      ],
+      "dog_top_left": [
+        128,
+        167
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_rotation_deg": 0,
+      "hero_bbox": [
+        53,
+        15,
+        276,
+        388
+      ],
+      "method": "existing approved transition, piecewise vertical proportion correction",
+      "duration_ms": 140
+    }
+  ],
+  "notes": "Approved original key files included unmodified. Intermediate frames use earlier approved cycle with regional vertical rescaling. Anchors manually estimated. Ladder contact not tested."
+}
