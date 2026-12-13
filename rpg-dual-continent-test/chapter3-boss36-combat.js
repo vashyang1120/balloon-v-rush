@@ -62,7 +62,7 @@ const C = {
   hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
   aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, floats: [], shakeMs: 0, shakePower: 0,
   hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
-  paused: false, resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0,
+  paused: false, hitLog: [], resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0,
 };
 const off = B.query.get('b36combat') === 'off';   // layering / B01 tests can switch combat off
 const ms = f => f * 1000 / 60;
@@ -286,6 +286,14 @@ function stepWet() {
 
 // ── Explosions (B03 balloons call these; QA buttons too) ────────────────────────────────────────
 function explode(x, y, kind, source) {
+  const e = explodeCore(x, y, kind, source);
+  // A03: judging log for the QA view (what the explosion actually did to the Boss)
+  const h = hurtRect(), nx = Math.max(h.x, Math.min(x, h.x + h.w)), ny = Math.max(h.y, Math.min(y, h.y + h.h));
+  C.hitLog.push({ kind, x: Math.round(x), y: Math.round(y), r: e.r, result: e.result || 'miss', gap: Math.round(Math.hypot(x - nx, y - ny) - e.r), frame: frameCount, source: e.source });
+  if (C.hitLog.length > 40) C.hitLog.shift();
+  return e;
+}
+function explodeCore(x, y, kind, source) {
   const r = kind === 'h2' ? P.explosion.h2Radius : P.explosion.heRadius;
   const e = { x, y, r, kind, age: 0, source: source || 'qa', chain: false };
   C.explosions.push(e);
@@ -296,7 +304,8 @@ function explode(x, y, kind, source) {
   // No chain explosions: an explosion never pops balloons and never triggers another explosion.
   const pb = playerBox();
   if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
-  if (bossFighting() && circleRect(x, y, r, hurtRect())) {
+  if (!bossFighting()) { e.result = 'not-fighting'; return e; }
+  if (circleRect(x, y, r, hurtRect())) {
     if (kind === 'he') {
       // A04: no infinite control — a burst during the stagger neither extends nor restarts it; during the resistance
       // window after it, helium does nothing to the Boss (no stagger, no interrupt). Hydrogen is never affected.
@@ -304,8 +313,8 @@ function explode(x, y, kind, source) {
       if (frameCount < C.resistUntil) { e.result = 'resist'; C.heIgnored.push({ why: 'resist', frame: frameCount }); C.floats.push({ text: '抗性', x: e.x, y: e.y - 20, ms: 0, color: '#9fd8ff' }); return e; }
       interrupt('helium'); B.setState('stagger'); C.lastStagger = frameCount; e.result = 'stagger'; return e;
     }
-    damageBoss(P.h2BossDamage, x, y);
-  }
+    e.result = damageBoss(P.h2BossDamage, x, y) ? 'hit' : 'invulnerable';
+  } else e.result = 'miss';
   return e;
 }
 // CB02-04: helium cancels whatever the Boss is doing: tracking, locking / charging, the jet, unfired sweep shots.
@@ -383,7 +392,7 @@ B.hooks.step.push(() => {
 B.hooks.reset.push(() => {
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
     aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
-    floats: [], shakeMs: 0, shakePower: 0, resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
+    floats: [], shakeMs: 0, shakePower: 0, hitLog: [], resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
   B.boss.hurtMs = 0;
   for (const k of Object.keys(C.hits)) C.hits[k] = 0;
 });
@@ -471,6 +480,34 @@ B.hooks.front.push(cx => {
   ctx.beginPath(); ctx.arc(top.x - cx, top.y + 36, 92, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
   ctx.restore();
 });
+
+// ── A03: QA judging view (?b36hits=1 or the QA button) ─────────────────────────────────────────────
+let hitView = B.query.get('b36hits') === '1';
+const RESULT = { hit: ['命中', '#4dff9a'], miss: ['未命中', '#ff5b6e'], invulnerable: ['無敵中（不扣血）', '#ffd36b'], stagger: ['命中：僵直', '#7fe6ff'],
+  'stagger-active': ['僵直中（不延長）', '#ffd36b'], resist: ['抗性（無效）', '#ffd36b'], 'not-fighting': ['Boss 非戰鬥狀態', '#aaa'] };
+B.hooks.front.push(cx => {
+  if (!hitView) return;
+  const h = hurtRect();
+  ctx.save();
+  ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 2; ctx.setLineDash([8, 5]); ctx.strokeRect(h.x - cx, h.y, h.w, h.h); ctx.setLineDash([]);
+  ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('Boss 受擊區（實際判定）', h.x - cx + 4, h.y + 14);
+  // balloon hit circles (physics radius) — compare with the drawn balloon
+  if (B.core) for (const b of B.core.S.balloons) { ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(b.x - cx, b.y, B36_PARAMS.balloons.r, 0, Math.PI * 2); ctx.stroke(); }
+  for (const e of C.hitLog) {
+    const age = frameCount - e.frame; if (age > 90) continue;
+    const [label, col] = RESULT[e.result] || [e.result, '#fff'];
+    ctx.globalAlpha = Math.max(0.25, 1 - age / 90);
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(e.x - cx, e.y, e.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(e.x - cx, e.y, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText((e.kind === 'h2' ? '氫爆 r=' : '氦爆 r=') + e.r + ' ' + label, e.x - cx, e.y - e.r - 6);
+    if (e.result === 'miss') ctx.fillText('差 ' + e.gap + ' px', e.x - cx, e.y + e.r + 14);
+  }
+  ctx.restore();
+});
+B.actions.b05hits = () => { hitView = !hitView; };
+B.hooks.panel.push(btn => '<br><b style="font-size:11px">判定</b> ' + btn('b05hits', hitView ? '判定顯示 ON' : '判定顯示 OFF'));
 
 // ── Drawing (foreground layer; projectiles / FX have no formal art yet → plain QA shapes) ───────
 function dashed(fn) { ctx.save(); ctx.setLineDash([6, 5]); fn(); ctx.restore(); }
@@ -609,7 +646,7 @@ B.hooks.debug.push(() => ({
     explosions: C.explosions.length, hits: Object.assign({}, C.hits), slide: !!C.slide, damageLog: C.bossDamageLog.slice(),
     muzzles: { fire: muzzle('fire'), water: muzzle('water') }, hurt: hurtRect(), off,
     feedback: { hurtMs: B.boss.hurtMs, floats: C.floats.map(f => f.text), shakeMs: C.shakeMs },
-    resist: Math.max(0, C.resistUntil - frameCount), heIgnored: C.heIgnored.slice(), current: C.current, enhanced: !!C.enhanced, lockFrames: C.lockFrames, turretExtended: !!C.turretExtended, onGun: onGun(),
+    hitLog: C.hitLog.slice(), hitView, resist: Math.max(0, C.resistUntil - frameCount), heIgnored: C.heIgnored.slice(), current: C.current, enhanced: !!C.enhanced, lockFrames: C.lockFrames, turretExtended: !!C.turretExtended, onGun: onGun(),
     telegraph: (t => t && { kind: t.kind, locked: t.locked, angles: t.angles.map(a => +a.toFixed(4)), charge: +t.charge.toFixed(2) })(telegraph()),
     attackLog: C.attackLog.slice(), interrupts: C.interrupts.slice(), sweepLeft: C.sweep ? C.sweep.left : 0,
   },

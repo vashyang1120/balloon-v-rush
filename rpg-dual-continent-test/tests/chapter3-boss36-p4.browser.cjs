@@ -76,5 +76,27 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
     assert.equal(r.after.result, 'stagger'); assert.equal(r.after.state, 'stagger');
   });
 
-  assert.deepEqual(errors, []);
+  await t.test('A03: QA judging view — explosion radii, Boss hit area, hit / miss results', async () => {
+    const r = await page.evaluate(() => {
+      const C = B36.combat.C; T.calm(); T.ms(3200);
+      B36.actions.b05hits();                                   // QA switch on
+      const h = B36.combat.hurtRect();
+      C.firstDamage = true; C.invulnMs = 0;
+      const hit = B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.5, 'h2', 'test');
+      const miss = B36.combat.explode(h.x - 92 - 40, h.y + h.h * 0.5, 'h2', 'test');              // 40 px outside the column
+      const inv = B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.5, 'h2', 'test');               // within the 300 ms invulnerability
+      const he = B36.combat.explode(h.x + h.w + 60, h.y + h.h * 0.5, 'he', 'test');               // 60 px out → inside 84 px
+      const texts = []; const o = ctx.fillText; ctx.fillText = function (s) { texts.push(String(s)); return o.apply(this, arguments); };
+      draw(); ctx.fillText = o;
+      return { log: boss36.debug().combat.hitLog.slice(-4), texts, on: boss36.debug().combat.hitView };
+    });
+    if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/a03-hit-view.png' }); }
+    assert.equal(r.on, true);
+    assert.deepEqual(r.log.map(x => x.result), ['hit', 'miss', 'invulnerable', 'stagger']);
+    assert.equal(r.log[0].r, 92); assert.equal(r.log[3].r, 84);
+    for (const label of ['命中', '未命中', '無敵中', 'Boss 受擊區']) assert.ok(r.texts.some(s => s.includes(label)), label + ' drawn');
+    await page.evaluate(() => B36.actions.b05hits());
+    assert.equal(await page.evaluate(() => boss36.debug().combat.hitView), false);
+    assert.deepEqual(errors, []);
+  });
 });
