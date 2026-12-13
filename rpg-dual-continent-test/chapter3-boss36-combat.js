@@ -301,6 +301,7 @@ function explodeCore(x, y, kind, source) {
   // (the 2-4 wall-impact and the balloon-pickup sounds are no longer used here)
   try { sfxPlay(kind === 'h2' ? 'b36H2Explosion' : 'balloonPop'); } catch (er) {}
   if (kind === 'h2') C.blasts.push({ x, y, ms: 0, size: r / 0.42 });   // A48 V1 visual (approved 3-5 hydrogen explosion)
+  if (kind === 'he' && B.core) B.core.S.pops.push({ x, y, ms: 0 });      // BOSS-C helium pop V1.1 (drawn by B03)
   // No chain explosions: an explosion never pops balloons and never triggers another explosion.
   const pb = playerBox();
   if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
@@ -566,6 +567,7 @@ B.hooks.front.push(cx => {
   for (const b of C.blasts) drawBlast(b, cx);
   for (const e of C.explosions) {
     if (e.kind === 'h2' && B.ready('a48_sheet')) continue;   // formal A48 visual drawn above
+    if (e.kind === 'he' && B.ready('pop_0')) continue;       // formal BOSS-C helium pop drawn by B03 (radius: QA judging view)
     const p = e.age / frames(P.explosion.ms);
     ctx.save();
     ctx.globalAlpha = 1 - p;

@@ -31,6 +31,19 @@ const ART = {
   red: 'balloon_hydrogen_red.webp', blue: 'balloon_helium_blue.webp', floatPose: 'xiaov_balloon_float_v1.webp',
 };
 for (const [k, f] of Object.entries(ART)) B.loadArt('core_' + k, f);
+// ── A02 formal art (2026-12-13) ─────────────────────────────────────────────────────────────────────
+// BOSS-A03 V1.1 (approved_scale_formal_assets): large red / blue balloons, string included, canvas 272×420.
+// Scale rule from its manifest: body height = 0.52 × 小V visible height, body ≈ 225 px in the art.
+// 小V visible height: hero_idle.png alpha rows 13…401 of a 410 px canvas drawn 120 px tall (getHeroDrawRect, idle).
+const XV_VISIBLE_H = 120 * (401 - 13) / 410;                    // ≈ 113.6 px
+const A03 = { dir: 'boss36/A03-V1.1/', scale: XV_VISIBLE_H * 0.52 / 225, body: [136.5, 149], grip: [151, 397], w: 272, h: 420 };
+B.loadArt('a03_red', A03.dir + 'balloon_red_large.png'); B.loadArt('a03_blue', A03.dir + 'balloon_blue_large.png');
+// BOSS-C helium pop V1.1 (same canvas / anchors as A03): 6 frames, 275 ms, no loop
+const POP = { dir: 'boss36/C-helium-pop-V1.1/', ms: [30, 35, 55, 65, 60, 30] };
+POP.ms.forEach((_, i) => B.loadArt('pop_' + i, POP.dir + 'frame-0' + (i + 1) + '.png'));
+const a03Ready = () => B.ready('a03_red') && B.ready('a03_blue');
+const gripDy = () => a03Ready() ? (A03.grip[1] - A03.body[1]) * A03.scale : P.balloons.r + P.hang.string - 4;
+const gripDx = () => a03Ready() ? (A03.grip[0] - A03.body[0]) * A03.scale : 0;
 const ICONS = { balloon: 'assets/adventure/items/balloon_260_blue.png', coin: 'assets/adventure/ui/items/item_coin.png', bandage: 'assets/adventure/ui/items/item_bandage.png' };
 const icons = {};
 for (const [k, path] of Object.entries(ICONS)) { const im = new Image(); im.src = resolveAdventureAssetSrc(path); icons[k] = im; }
@@ -46,7 +59,7 @@ function art(key) {
 // ── State ────────────────────────────────────────────────────────────────────────────────────────
 const S = {
   balloons: [], spawnAt: 0, rng: null, serial: 0, hold: null, turret: null, shells: [], drops: [], dropIdx: 0,
-  zWas: false, regrab: 0, stash: null, boss: 0, log: { pops: [], bossDirect: 0, autoRelease: 0, forced: [] },
+  zWas: false, regrab: 0, pops: [], stash: null, boss: 0, log: { pops: [], bossDirect: 0, autoRelease: 0, forced: [] },
   spawner: true, testBoots: false,
 };
 function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -99,6 +112,7 @@ function turretInReach() {
 }
 function grabBalloon(b) {
   b.held = true; S.hold = b; player.vx = 0; player.onGround = false;
+  b.y = player.y - gripDy();                           // the balloon comes to the hand (its string grip = 小V's hand)
   try { sfxPlay('balloonPickup'); } catch (e) {}
 }
 function releaseBalloon(why) {
@@ -198,8 +212,8 @@ window.updatePlayer = function () {
   }
   if (S.hold) {
     const b = S.hold;
-    b.x = player.x + player.w / 2;
-    player.y = b.y + P.balloons.r + P.hang.string - 4;               // hand just under the knot
+    b.x = player.x + player.w / 2 - gripDx();
+    player.y = b.y + gripDy();                                       // hand at the string grip (A03 art) / under the knot
     player.vy = -P.balloons.rise; player.onGround = false;
     if (player.y <= P.hang.ceilingHandY) releaseBalloon('ceiling');  // reached the ceiling: 小V lets go, balloon keeps rising
   }
@@ -275,10 +289,11 @@ B.hooks.step.push(() => {
   }
   S.zWas = z;
   stepBalloons(); stepShells(); stepDrops();
+  S.pops.forEach(p => { p.ms += 16.667; }); S.pops = S.pops.filter(p => p.ms < POP.ms.reduce((a, b) => a + b, 0));
 });
 B.hooks.reset.push(() => {
   S.rng = mulberry(Number(B.query.get('b36seed')) || P.balloons.seed);
-  Object.assign(S, { balloons: [], spawnAt: 0, serial: 0, hold: null, turret: null, shells: [], drops: [], dropIdx: 0, zWas: false, regrab: 0, lastPuff: null,
+  Object.assign(S, { balloons: [], spawnAt: 0, serial: 0, hold: null, turret: null, shells: [], drops: [], dropIdx: 0, zWas: false, regrab: 0, lastPuff: null, pops: [],
     log: { pops: [], bossDirect: 0, autoRelease: 0, forced: [] }, given: [], puffs: [] });
   stash();
 });
@@ -318,7 +333,13 @@ window.drawPlayer = function (cx) {
 };
 B.hooks.front.push(cx => {
   const c = P.balloons;
+  const big = a03Ready();
   for (const b of S.balloons) {
+    if (big) {
+      const im = B.images['a03_' + b.kind], k = A03.scale;
+      ctx.drawImage(im, b.x - cx - A03.body[0] * k, b.y - A03.body[1] * k, A03.w * k, A03.h * k);
+      continue;
+    }
     const im = B.images['core_' + b.kind], x = b.x - cx;
     ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(x, b.y + c.h / 2 - 4);
@@ -326,6 +347,13 @@ B.hooks.front.push(cx => {
     ctx.stroke(); ctx.restore();
     if (im && B.ready('core_' + b.kind)) ctx.drawImage(im, x - c.w / 2, b.y - c.h / 2, c.w, c.h);
     else { ctx.fillStyle = b.kind === 'red' ? '#e33' : '#39f'; ctx.beginPath(); ctx.arc(x, b.y, c.r, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // BOSS-C helium pop (frame timing from its manifest; drawn on the A03 canvas / anchors)
+  for (const p of S.pops) {
+    let t = p.ms, f = 0; while (f < POP.ms.length - 1 && t >= POP.ms[f]) { t -= POP.ms[f]; f++; }
+    if (!B.ready('pop_' + f)) continue;
+    const k = A03.scale;
+    ctx.drawImage(B.images['pop_' + f], p.x - cx - A03.body[0] * k, p.y - A03.body[1] * k, A03.w * k, A03.h * k);
   }
   for (const s of S.shells) {
     if (art('shell')) { const im = art('shell'), d = s.r * 2.6; ctx.drawImage(im, s.x - cx - d / 2, s.y - d / 2, d, d); continue; }
@@ -388,6 +416,6 @@ B.drawTurretBase = (p, cx) => {
   ctx.drawImage(im, p.x - cx + (p.w - w) / 2, p.y - h + 4, w, h);
   return true;
 };
-B.core = { S, spawnBalloon, releaseAll, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
+B.core = { S, A03, POP, a03Ready, gripDy, spawnBalloon, releaseAll, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
 B.renderPanel();
 })();

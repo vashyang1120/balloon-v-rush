@@ -42,6 +42,32 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
   const { context, page, errors } = await arena(browser);
   t.after(() => context.close());
 
+  await t.test('A02: BOSS-A03 V1.1 balloons (scale 0.52 × 小V height, hand at the string grip) and BOSS-C helium pop V1.1 (275 ms)', async () => {
+    const r = await page.evaluate(() => {
+      const S = B36.core.S, A = B36.core.A03; T.calm(); T.ms(3200);
+      S.balloons.length = 0;
+      const drawn = []; const o = ctx.drawImage;
+      ctx.drawImage = function (im) { if (im === B36.images.a03_red || im === B36.images.a03_blue) drawn.push(im === B36.images.a03_red ? 'red' : 'blue'); return o.apply(this, arguments); };
+      B36.core.spawnBalloon({ kind: 'red', x: 200, y: 260 }); B36.core.spawnBalloon({ kind: 'blue', x: 760, y: 260 });
+      draw(); ctx.drawImage = o;
+      // hold a balloon: hand (player.y) at the string grip
+      T.ground(330); const b = B36.core.spawnBalloon({ kind: 'blue', x: 360, y: 300 }); T.step(2);
+      keys['KeyZ'] = true; T.step(1); keys['KeyZ'] = false; T.step(10);
+      const hold = { held: !!S.hold, grip: +(player.y - S.hold.y).toFixed(1), expect: +((A.grip[1] - A.body[1]) * A.scale).toFixed(1) };
+      keys['KeyZ'] = true; T.step(1); keys['KeyZ'] = false; T.step(2);
+      // helium pop frames
+      const pops0 = S.pops.length; B36.combat.explode(700, 300, 'he', 'test'); const p1 = S.pops.length;
+      T.ms(300); const p2 = S.pops.length;
+      return { ready: B36.core.a03Ready(), pop: [0, 1, 2, 3, 4, 5].map(i => B36.ready('pop_' + i)), drawn, hold, pops: [pops0, p1, p2],
+        bodyPx: +(225 * A.scale).toFixed(1) };
+    });
+    assert.ok(r.ready); assert.deepEqual(r.pop, [true, true, true, true, true, true]);
+    assert.ok(r.drawn.includes('red') && r.drawn.includes('blue'));
+    assert.ok(r.hold.held && Math.abs(r.hold.grip - r.hold.expect) <= 1.2, JSON.stringify(r.hold) + " (the balloon rises 1.15 px after the hold step)");
+    assert.ok(Math.abs(r.bodyPx - 59) < 1, 'body ≈ 0.52 × 113.6 px: ' + r.bodyPx);
+    assert.deepEqual(r.pops, [0, 1, 0], 'pop plays once and ends after 275 ms');
+  });
+
   await t.test('A04: 1500 ms stagger; a burst during it neither extends nor restarts it', async () => {
     const r = await page.evaluate(() => {
       T.calm(); T.ground(200); B36.combat.C.resistUntil = -1;
