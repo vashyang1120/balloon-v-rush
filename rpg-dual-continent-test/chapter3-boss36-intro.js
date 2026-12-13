@@ -235,5 +235,23 @@ Object.assign(B.actions, {
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B04</b> ' + btn('b04first', '首次登場') + btn('b04retry', '失敗重試')
   + btn('b04short', I.retry === 'full' ? 'QA 精簡重試 OFF' : 'QA 精簡重試 ON'));
-B.intro = { R, anim, cue, inputLocked, beginAttempt };
+
+// ── BOSS-D S2 stage-1 merchant (神秘攤販) — QA preview only ─────────────────────────────────────────
+// Delivered 2026-12-13 as "formal_static_asset_pending_PM_review". It is the stage-1 character, NOT A23: the
+// story binding awaits the PM's narrative, so the default intro keeps A23 and this is shown only when switched on
+// (?b36stage1=1 or the QA button). Static (no breathing / blinking); drawn from the sole anchor, height = 小V.
+const STAGE1 = { file: 'boss36/D-S2-stage1-idle-V1/stage1_merchant_idle.webp', w: 366, h: 724, sole: [221, 711], height: 628 };
+B.loadArt('stage1_merchant', STAGE1.file);
+let stage1View = B.query.get('b36stage1') === '1';
+B.hooks.front.push(cx => {
+  if (!stage1View || !B.ready('stage1_merchant')) return;
+  const k = (120 * (401 - 13) / 410) / STAGE1.height, x = 170, y = GROUND_Y;   // 小V visible height ≈ 113.6 px
+  ctx.drawImage(B.images.stage1_merchant, x - STAGE1.sole[0] * k, y - STAGE1.sole[1] * k, STAGE1.w * k, STAGE1.h * k);
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 70, y - 146, 140, 18);
+  ctx.fillStyle = '#ffd36b'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('QA 預覽：神秘攤販（劇情待 PM）', x, y - 133); ctx.restore();
+});
+B.actions.b36stage1 = () => { stage1View = !stage1View; };
+B.hooks.panel.push(btn => '<br><b style="font-size:11px">D</b> ' + btn('b36stage1', stage1View ? '攤販預覽 ON' : '攤販預覽 OFF'));
+B.intro = { R, anim, cue, inputLocked, beginAttempt, stage1: () => stage1View, STAGE1 };
 })();

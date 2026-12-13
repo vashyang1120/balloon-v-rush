@@ -1,6 +1,6 @@
 'use strict';
 // 3-6 formal-art batch (2026-12-13): A03 explosion judging QA view, A04 no infinite stagger.
-// A02 balloon / helium-pop art, P0-01 V1 formal cannon.
+// A02 balloon / helium-pop art, P0-01 V1 formal cannon, D stage-1 merchant QA preview.
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
 const { test } = require('node:test');
@@ -152,6 +152,15 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
       // grip: hand at the barrel grip when the grip lies over the ledge (it is clamped near the ledge ends)
       assert.ok(S.rows.filter(x => x.gripGap < 3).length >= 6, side + ' hand at the grip for most angles');
     }
+  });
+
+  await t.test('D: stage-1 merchant is a QA preview only (default off, A23 intro unchanged)', async () => {
+    const r = await page.evaluate(() => {
+      const count = () => { let n = 0; const o = ctx.drawImage; ctx.drawImage = function (im) { if (im === B36.images.stage1_merchant) n++; return o.apply(this, arguments); }; draw(); ctx.drawImage = o; return n; };
+      const off = count(); B36.actions.b36stage1(); const on = count(); B36.actions.b36stage1();
+      return { ready: B36.ready('stage1_merchant'), off, on, after: count(), a23: B36.ready('idle') };
+    });
+    assert.deepEqual(r, { ready: true, off: 0, on: 1, after: 0, a23: true });
   });
 
   await t.test('A03: QA judging view — explosion radii, Boss hit area, hit / miss results', async () => {
