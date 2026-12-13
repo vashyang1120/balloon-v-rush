@@ -121,7 +121,7 @@ const STATES = {
 };
 const boss = { state: 'dormant', t: 0, history: [], glow: null, hurtMs: 0 };   // glow: 'fire' | 'water' (set by B02 telegraphs)
 // Extension points for the B02 combat and B03 core-gameplay modules (same QA entry only).
-const hooks = { state: [], boss: [], step: [], front: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [] };
+const hooks = { state: [], boss: [], step: [], front: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [], unfreeze: [] };
 const run = (list, ...args) => { for (const fn of hooks[list]) { try { fn(...args); } catch (e) { console.warn('[3-6] hook ' + list, e); } } };
 function setState(next) {
   if (!STATES[next]) return false;
@@ -285,6 +285,7 @@ function rigHead() {
 }
 function rigStep() {
   if (!RIGLIB) return;
+  if (window.B36 && B36.combat && B36.combat.frozen && B36.combat.frozen() && rig.sol) return;   // Patch 4 C: Boss frozen
   if (rig.hurtFrames > 0) rig.hurtFrames--;
   const tf = rigTf(), sol = { arms: {}, head: null };
   // hands / weapons stay on screen and above the floor line (rig px)

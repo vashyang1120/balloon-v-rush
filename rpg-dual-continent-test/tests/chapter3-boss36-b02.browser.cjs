@@ -149,10 +149,12 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
     await page.waitForFunction(() => boss36.debug().combat.awakened, undefined, { timeout: 8000 });
     await page.keyboard.up('ArrowRight');
     r = await d(page);
-    assert.equal(r.combat.treasure, 'collected'); assert.equal(r.state, 'idle');
+    assert.equal(r.combat.treasure, 'collected'); assert.equal(r.state, 'awakenWait', 'Patch 4 C: still frozen during the awakening show');
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 4000 });
     await page.evaluate(() => { B36.combat.P.idleBeforeAttackMs = B36.combat.P.betweenAttacksMs = 60000; });
     // later damage keeps going down, no second awakening; invulnerability window blocks double hits
-    await page.waitForTimeout(400);
+    // Patch 4 B02: 2000 ms invulnerability after a hit (frozen while the ring waited) — wait it out first
+    await page.waitForFunction(() => B36.combat.C.invulnMs <= 0, undefined, { timeout: 5000 });
     await page.evaluate(() => { B36.actions.b02h2(); B36.actions.b02h2(); });
     r = await d(page);
     assert.equal(r.combat.hp, 6); assert.equal(r.state, 'idle');

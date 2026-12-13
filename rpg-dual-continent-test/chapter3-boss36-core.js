@@ -87,10 +87,12 @@ function spawnBalloon(force) {
   alive.push(b);
   return b;
 }
+const frozen = () => !!(B.combat && B.combat.frozen && B.combat.frozen());   // Patch 4 C: awakening wait
 function stepBalloons() {
-  const c = P.balloons;
-  if (S.spawner && S.balloons.length < c.count && frameCount >= S.spawnAt) { if (spawnBalloon()) S.spawnAt = frameCount + frames(c.spawnGapMs); }
+  const c = P.balloons, fz = frozen();
+  if (!fz && S.spawner && S.balloons.length < c.count && frameCount >= S.spawnAt) { if (spawnBalloon()) S.spawnAt = frameCount + frames(c.spawnGapMs); }
   for (const b of S.balloons) {
+    if (fz && !b.held) continue;                       // floating balloons stop; a held one still lifts 小V
     b.y -= c.rise;
     if (!b.held) { b.phase += 0.03; b.x = b.baseX + Math.sin(b.phase) * c.wobblePx; }
   }
@@ -182,7 +184,8 @@ function stepTurret() {
   if (keys['ArrowUp']) T.aim.y -= cfg.aimKeyPx;
   if (keys['ArrowDown']) T.aim.y += cfg.aimKeyPx;
   T.aim.x = Math.max(0, Math.min(CANVAS_W, T.aim.x)); T.aim.y = Math.max(0, Math.min(CANVAS_H, T.aim.y));   // any direction (360°)
-  // automatic continuous fire, unlimited ammo
+  // automatic continuous fire, unlimited ammo (not while the fight is frozen for the awakening ring)
+  if (frozen()) return;
   if (frameCount >= T.fireAt) {
     const dir = aimDir(T), m = turretMuzzle(t, dir);
     S.shells.push({ x: m.x, y: m.y, vx: Math.cos(dir) * cfg.shellSpeed, vy: Math.sin(dir) * cfg.shellSpeed, r: cfg.shellR, age: 0, dir, side: T.side });
@@ -305,9 +308,10 @@ B.hooks.step.push(() => {
     else if (S.regrab <= 0) { const b = nearestBalloon(); if (b) grabBalloon(b); }
   }
   S.zWas = z;
-  stepBalloons(); stepShells(); stepDrops();
+  stepBalloons(); if (!frozen()) stepShells(); stepDrops();
   S.pops.forEach(p => { p.ms += 16.667; }); S.pops = S.pops.filter(p => p.ms < POP.ms.reduce((a, b) => a + b, 0));
 });
+B.hooks.unfreeze.push(dur => { S.spawnAt += dur; if (S.turret) S.turret.fireAt += dur; });
 B.hooks.reset.push(() => {
   S.rng = mulberry(Number(B.query.get('b36seed')) || P.balloons.seed);
   Object.assign(S, { balloons: [], spawnAt: 0, serial: 0, hold: null, turret: null, shells: [], drops: [], dropIdx: 0, zWas: false, regrab: 0, lastPuff: null, pops: [],

@@ -59,7 +59,7 @@ Object.assign(P, {
 });
 
 const C = {
-  hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
+  hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, freezeFrom: null, frozenLog: [],
   aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, floats: [], shakeMs: 0, shakePower: 0,
   hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
   paused: false, hitLog: [], resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0,
@@ -271,6 +271,7 @@ function bossStep(state, t) {
       break;
     case 'awakenWait':
       stepTreasure();
+      if (C.treasure && C.treasure.state === 'collected' && C.aura <= 0) resumeAfterAwakening();
       break;
   }
 }
@@ -403,8 +404,13 @@ function damageBoss(amount, x, y) {
 }
 
 // ── Awakening (aligned with the 橘子王 golden-ring flow) ────────────────────────────────────────
+// Patch 4 C: while the ring waits to be picked up the whole fight is frozen — the Boss, fire balls, the water jet,
+// floating balloons, spawning, stagger / resistance / invulnerability / attack timers, and 小V's gun's auto-fire.
+// Frozen hazards do no damage, so 小V can walk to the ring without dodging. 小V moves normally (vents and a held
+// balloon still lift her). The fight resumes, from where it stopped, only after the pickup and its awakening show.
+const frozen = () => B.boss.state === 'awakenWait';
 function startAwakening() {
-  C.shots.length = 0; C.jet = null; B.boss.glow = null;
+  B.boss.glow = null; C.freezeFrom = frameCount;
   const h = hurtRect(), sx = h.x + h.w / 2, sy = h.y + h.h * 0.35, T = 48;   // dropOrangeKingRing
   C.treasure = { state: 'flying', x: sx, y: sy, vx: (P.treasureLandX - sx) / T, vy: -9 };
   C.ringHint = 0;
@@ -419,11 +425,11 @@ function stepTreasure() {
     const landY = GROUND_Y - 34;
     if (r.vy > 0 && r.y >= landY) {
       r.y = landY; r.x = P.treasureLandX; r.state = 'grounded';
-      try { showHint('✨ 覺醒寶物掉下來了！快去撿起來！', 220); } catch (e) {}
+      try { showHint('✨ 金色油管環掉下來了！快去撿起來！', 220); } catch (e) {}
     }
   } else if (r.state === 'grounded') {
     C.ringHint += 1;
-    if (C.ringHint >= frames(5000)) { C.ringHint = 0; try { showHint('✨ 撿起地上發光的覺醒寶物！', 200); } catch (e) {} }
+    if (C.ringHint >= frames(5000)) { C.ringHint = 0; try { showHint('✨ 撿起地上發光的金色油管環！', 200); } catch (e) {} }
     const pb = playerBox();
     if (rectsOverlap(pb.x, pb.y, pb.w, pb.h, r.x - 36, r.y - 70, 72, 100)) collectTreasure();
   }
@@ -432,8 +438,18 @@ function collectTreasure() {
   try { sfxPlay('ringGet'); } catch (e) {}
   C.treasure.state = 'collected';
   C.awakened = true;
-  C.aura = frames(1400);
+  C.aura = frames(1400);                                  // existing awakening show (aura); the fight stays frozen
   try { showHint('小V的氣球雨傘變成「蒼穹守護傘」了！（不會損壞，但擋不住火）', 230); } catch (e) {}
+}
+function resumeAfterAwakening() {
+  // every combat deadline counted in frames moves by the frozen time, so nothing expired while frozen
+  const dur = frameCount - (C.freezeFrom ?? frameCount);
+  if (C.resistUntil > 0) C.resistUntil += dur;
+  if (C.gunSince != null) C.gunSince += dur;
+  if (C.pendingHint) C.pendingHint.at += dur;
+  B.run('unfreeze', dur);
+  C.frozenLog.push({ from: C.freezeFrom, frames: dur });
+  C.freezeFrom = null;
   if (P.revealCounterHint) C.pendingHint = { msg: '💡 用火砲打爆 Boss 前面的紅色氫氣球！', at: frameCount + frames(3500) };
   B.setState('idle');
 }
@@ -441,8 +457,9 @@ function collectTreasure() {
 // ── Hooks ────────────────────────────────────────────────────────────────────────────────────────
 B.hooks.boss.push(bossStep);
 B.hooks.step.push(() => {
-  if (C.invulnMs > 0) C.invulnMs -= 1000 / 60;
   if (C.aura > 0) C.aura--;
+  if (frozen()) { stepSlide(); stepWet(); C.explosions.forEach(e => e.age++); C.explosions = C.explosions.filter(e => e.age < frames(P.explosion.ms)); return; }
+  if (C.invulnMs > 0) C.invulnMs -= 1000 / 60;
   if (C.pendingHint && frameCount >= C.pendingHint.at) { try { showHint(C.pendingHint.msg, 220); } catch (e) {} C.pendingHint = null; }
   stepShots(); stepJet(); stepSlide(); stepWet();
   if (C.blockPose > 0) { C.blockPose--; player.c2Block = true; }
@@ -452,7 +469,7 @@ B.hooks.step.push(() => {
 B.hooks.reset.push(() => {
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
     aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
-    floats: [], shakeMs: 0, shakePower: 0, hitLog: [], resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
+    floats: [], shakeMs: 0, shakePower: 0, hitLog: [], resistUntil: -1, freezeFrom: null, frozenLog: [], heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
   B.boss.hurtMs = 0;
   for (const k of Object.keys(C.hits)) C.hits[k] = 0;
 });
@@ -506,6 +523,8 @@ if (typeof SFX_DEFS === 'object' && !SFX_DEFS.b36H2Explosion) {
   SFX_DEFS.b36H2Explosion = { path: 'chapter3/temple/sfx_hydrogen_explosion.mp3', vol: 0.72, minGapMs: 350, maxVoices: 1 };
   try { sfxLoad('b36H2Explosion'); } catch (e) {}
 }
+// Patch 4 C: the formal 金色油管環 (same file the 2-4 橘子王 uses)
+{ const im = new Image(); im.onload = () => { B.images.goldenRing = im; }; im.src = resolveAdventureAssetSrc('assets/bosses/orange-king/orange_king_golden_oil_ring.png'); }
 const A48 = { sheet: 'ART-A48-V1-spritesheet.webp', flash: 'ART-A48-V1-fx-flash.webp', wave: 'ART-A48-V1-fx-shockwave.webp', sparks: 'ART-A48-V1-fx-sparks.webp' };
 for (const [k, f] of Object.entries(A48)) B.loadArt('a48_' + k, f);
 const A48_FRAME_MS = [55, 65, 75, 105, 130, 170, 200, 240];   // from the approved manifest (chapter3-temple-accident.js)
@@ -658,14 +677,27 @@ B.hooks.front.push(cx => {
   }
   const r = C.treasure;
   if (r && r.state !== 'collected') {
-    // Awakening treasure: formal art not delivered → explicit QA frame
-    const x = r.x - cx, y = r.y, bob = r.state === 'grounded' ? Math.sin(frameCount / 10) * 4 : 0;
-    dashed(() => {
-      ctx.fillStyle = 'rgba(255,224,120,.35)'; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.roundRect(x - 26, y - 46 + bob, 52, 52, 8); ctx.fill(); ctx.stroke();
-    });
-    ctx.save(); ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('覺醒寶物', x, y - 24 + bob); ctx.font = '9px sans-serif'; ctx.fillText('QA 框', x, y - 11 + bob); ctx.restore();
+    // Patch 4 C: the existing formal 金色油管環 art (2-4), drawn with the 2-4 rule: breathing gold glow behind it,
+    // slow flip while flying, gentle bob on the ground; plus a guide beam so 小V finds it
+    const t = frameCount * 16.667, bob = r.state === 'grounded' ? Math.sin(t / 220) * 4 : 0;
+    const x = r.x - cx, y = r.y + bob, im = B.images.goldenRing;
+    if (r.state === 'grounded') {
+      const pulse = 0.35 + 0.25 * Math.sin(t / 160);
+      const g = ctx.createLinearGradient(x, 0, x, y);
+      g.addColorStop(0, 'rgba(255,236,150,0)'); g.addColorStop(1, 'rgba(255,236,150,' + pulse.toFixed(2) + ')');
+      ctx.save(); ctx.fillStyle = g; ctx.fillRect(x - 22, 0, 44, y); ctx.restore();
+    }
+    if (im && typeof ORANGE_KING_GOLDEN_RING_SRC === 'object') {
+      const S = ORANGE_KING_GOLDEN_RING_SRC, sc = 0.15, rr = Math.max(S.opaque[2] - S.opaque[0], S.opaque[3] - S.opaque[1]) * sc * 0.75;
+      const pulse = 0.45 + 0.3 * Math.sin(t / 160);
+      ctx.save();
+      const gr = ctx.createRadialGradient(x, y, 4, x, y, rr);
+      gr.addColorStop(0, 'rgba(255,240,150,' + pulse.toFixed(2) + ')'); gr.addColorStop(1, 'rgba(255,220,80,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(x, y); if (r.state === 'flying') ctx.rotate(Math.sin(t / 90) * 0.5);
+      ctx.drawImage(im, -S.cx * sc, -S.cy * sc, S.w * sc, S.h * sc);
+      ctx.restore();
+    }
   }
   if (C.aura > 0 || C.awakened) {
     ctx.save();
@@ -683,6 +715,7 @@ B.hooks.front.push(cx => {
 // ── B05: hit feedback timers, float texts, world shake (2-4 橘子王 rule) ───────────────────────────
 B.hooks.step.push(() => {
   const dt = 16.667;
+  if (frozen()) return;                                // Patch 4 C: flash / shake timers stop too
   if (B.boss.hurtMs > 0) B.boss.hurtMs = Math.max(0, B.boss.hurtMs - dt);
   if (C.shakeMs > 0) { C.shakeMs -= dt; if (C.shakeMs <= 0) { C.shakeMs = 0; C.shakePower = 0; } }
   C.floats.forEach(f => { f.ms += dt; f.y -= 0.6; });
@@ -745,6 +778,6 @@ Object.assign(B.actions, {
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B02</b> ' + btn('b02fire', '單發') + btn('b02sweep', '掃射3') + btn('b02sweep5', '掃射5')
   + btn('b02water', '水柱') + btn('b02h2', '氫爆') + btn('b02he', '氦爆') + btn('b02hp', 'HP重置'));
-B.combat = { P, C, explode, damageBoss, hurtRect, hurtShapes, hurtGap, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
+B.combat = { P, C, frozen, explode, damageBoss, hurtRect, hurtShapes, hurtGap, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
 B.renderPanel();
 })();
