@@ -19,25 +19,23 @@ const query = new URLSearchParams(location.search);
 if (query.get('guest') !== '1' || query.get('sandbox') !== '1' || query.get('devtools') !== '1' || query.get('ch3test') !== '3-6') return;
 if (typeof ADV_WORKSPACE === 'undefined' || !ADV_WORKSPACE || typeof advDevMode !== 'function' || !advDevMode()) return;
 
-const VERSION = 'ch3-6-boss-b01';
+const VERSION = 'ch3-6-boss-b05';
 const STAGE_ID = '3-6';
 const ASSET_DIR = 'rpg-dual-continent-test/chapter3-temple-assets/';
 
 // ── Art inventory ──────────────────────────────────────────────────────────────────────────────
-// Files listed under `missing` are named by the PM notice but are not in the repository on any branch.
-// They are NOT regenerated or replaced: the giant Boss is drawn as a labelled frame until they arrive.
+// B05 (PM 2026-12-13): A23 keeps its formal appearance (LOCK); A23 V2 / A24 V3 redraws are no longer required.
+// The approved A23 and A24 V2 files are the formal Boss art. Items under `required` are still not in the repository;
+// they are NOT regenerated or replaced (see docs/development/chapter3-boss36/ASSET-INVENTORY.md).
 const ART = {
   required: {
-    'A23 V2': { status: 'missing', note: '詐術師本體（指定 V2）— repository 只有 A23 V1 boss_trickster_idle.png' },
-    'A24 V3': { status: 'missing', note: '詐術師分層持械雙臂（指定 V3）＋正式錨點清冊 — repository 只有 A24 V2 五張拆件，無錨點清冊' },
-    '競技場背景（圖1 拱門／石柱／深藍）': { status: 'missing', note: '沒有專用競技場分層背景；暫用既有 dungeon_bg.webp' },
-    '左右火砲台': { status: 'missing', note: 'A25 獨立機關未交；以標示框代替' },
-    '紫色魔力特效': { status: 'missing', note: '沒有正式特效圖；暫用 Canvas 漸層光霧（可隨時移除）' },
+    'A22 V1 Boss 密室背景': { status: 'approved-not-in-repo', note: '美術紀錄已核可 temple_boss_arena_bg.png，檔案未入庫；暫用 dungeon_bg.webp' },
+    '左右火砲台（獨立機關）': { status: 'missing', note: 'A25 火砲已併入 A24；平台上的獨立火砲台未交；以標示框代替' },
+    '紫色魔力特效': { status: 'missing', note: '沒有正式特效圖；暫用 Canvas 漸層光霧' },
   },
-  // Approved earlier versions already in the repository. Used only when the QA switch ?bossart=v2ref is on,
-  // as a positioning reference for the assembly pipeline; the HUD labels them as reference art.
-  reference: {
-    idle: 'boss_trickster_idle.png',                       // A23 (V1), 1024×1536
+  // Formal Boss art (approved, in the repository since Revision 5). ?bossart=frame draws the old labelled frames (QA).
+  boss: {
+    idle: 'boss_trickster_idle.png',                       // A23, 1024×1536 — in-game (normal-size) Boss
     upperArmRight: 'boss_trickster_upper_arm_right.png',   // A24 V2, shared canvas 1792×1536 (screen left)
     forearmRightFire: 'boss_trickster_forearm_right_fire.png',
     body: 'boss_trickster_body.png',
@@ -61,7 +59,7 @@ const A24_CANVAS = { w: 1792, h: 1536, sole: 1522, centerX: 926 };   // sole / c
 const A23_CANVAS = { w: 1024, h: 1536, sole: 1522, centerX: 514 };
 // Draw order: arms behind the body, weapons in front (A24 V2 layer order).
 const A24_ORDER = ['upperArmRight', 'upperArmLeft', 'body', 'forearmRightFire', 'forearmLeftWater'];
-const useReference = query.get('bossart') === 'v2ref';
+const useReference = query.get('bossart') !== 'frame';   // formal art by default; 'v2ref' (old QA switch) = same
 
 const images = {};
 const assetLog = {};
@@ -123,7 +121,7 @@ const STATES = {
   stagger:       { label: '硬直（TBD）', frames: 90, next: 'idle', tbd: true },
   defeated:      { label: '擊敗（TBD：無結算）', tbd: true },
 };
-const boss = { state: 'dormant', t: 0, history: [], glow: null };   // glow: 'fire' | 'water' (set by B02 telegraphs)
+const boss = { state: 'dormant', t: 0, history: [], glow: null, hurtMs: 0 };   // glow: 'fire' | 'water' (set by B02 telegraphs)
 // Extension points for the B02 combat and B03 core-gameplay modules (same QA entry only).
 const hooks = { state: [], boss: [], step: [], front: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [] };
 const run = (list, ...args) => { for (const fn of hooks[list]) { try { fn(...args); } catch (e) { console.warn('[3-6] hook ' + list, e); } } };
@@ -237,7 +235,7 @@ function drawLayered(pose) {
   const k = pose.height / (A24_CANVAS.sole - 21);
   const w = A24_CANVAS.w * k, h = A24_CANVAS.h * k;
   const x = pose.x - A24_CANVAS.centerX * k, y = pose.sole - A24_CANVAS.sole * k;
-  const bob = boss.state === 'idle' ? Math.sin((frameCount || 0) / 40) * 3 : 0;
+  const bob = 0;   // B05: natural static idle — no breathing / looping motion (existing character animation rule)
   for (const part of A24_ORDER) {
     if (!ready(part)) continue;
     ctx.save();
@@ -265,9 +263,15 @@ function drawBoss() {
   drawAura(pose);
   // Normal size before growing (A23), layered giant from the growth midpoint on (A24).
   const giantArt = pose.growth >= 0.5;
-  if (!useReference) drawGiantFrame(pose, giantArt ? 'A24 V3 未入庫' : 'A23 V2 未入庫');
+  if (!useReference) drawGiantFrame(pose, giantArt ? 'QA 框：A24 位置' : 'QA 框：A23 位置');
   else if (giantArt) drawLayered(pose);
   else if (ready('idle')) drawSingle(pose);
+  // B05: hurt flash, same rule as the 2-4 橘子王 (260 ms, white 'lighter' pass at 0.55 on alternate 60 ms steps)
+  if (useReference && boss.hurtMs > 0 && Math.floor(boss.hurtMs / 60) % 2 === 0) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55;
+    if (giantArt) drawLayered(pose); else if (ready('idle')) drawSingle(pose);
+    trace?.push('boss-flash');
+  }
   ctx.restore();
   // Atmospheric veil: pushes the giant Boss back so the foreground (player, platforms) reads clearly.
   if (pose.growth > 0) {
@@ -330,7 +334,7 @@ function drawStatus() {
   ctx.save();
   ctx.font = '12px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,240,210,.9)';
   const extra = []; run('status', extra);
-  ctx.fillText(extra.join(' · ') + (extra.length ? ' · ' : '') + '3-6 · ' + STATES[boss.state].label + (useReference ? ' · 參考圖：A23 V1／A24 V2（非指定版本）' : ' · 正式 Boss 圖未入庫'), CANVAS_W - 10, CANVAS_H - 10);
+  ctx.fillText(extra.join(' · ') + (extra.length ? ' · ' : '') + '3-6 · ' + STATES[boss.state].label + (useReference ? '' : ' · QA 判定框模式'), CANVAS_W - 10, CANVAS_H - 10);
   ctx.restore();
 }
 
@@ -377,7 +381,7 @@ wrap('draw', o => function () {
 // ── Entry ────────────────────────────────────────────────────────────────────────────────────────
 function loadAll() {
   for (const [key, file] of Object.entries(ART.temple)) loadArt(key, file);
-  if (useReference) for (const [key, file] of Object.entries(ART.reference)) loadArt(key, file);
+  if (useReference) for (const [key, file] of Object.entries(ART.boss)) loadArt(key, file);
 }
 function startArena(qa) {
   const idx = getLevelIndexByStageId(STAGE_ID);

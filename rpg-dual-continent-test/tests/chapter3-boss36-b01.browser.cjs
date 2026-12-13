@@ -32,7 +32,7 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     await page.waitForFunction(() => boss36.debug().state === 'dormant', undefined, { timeout: 5000 });   // B04: arena entry fade first
     const d0 = await page.evaluate(() => boss36.debug());
     assert.equal(d0.stage, '3-6'); assert.equal(d0.state, 'dormant');
-    assert.deepEqual(d0.missing.slice(0, 2), ['A23 V2', 'A24 V3']);
+    assert.ok(!d0.missing.some(k => /A23|A24/.test(k)), 'B05: A23 / A24 V2 are the formal Boss art, not missing');
     assert.equal(d0.platforms.filter(p => p.turret).length, 2, 'left and right cannon-turret platforms');
     assert.ok(new Set(d0.platforms.map(p => p.y)).size >= 3, 'stone platforms at different heights');
     assert.equal(d0.vents.length, 1); assert.ok(Math.abs(d0.vents[0].x + d0.vents[0].w / 2 - 480) < 1, 'central wind vent');
@@ -90,8 +90,8 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     await context.close();
   });
 
-  await t.test('missing formal art is labelled, not replaced', async () => {
-    const { context, page, errors } = await open(browser, '&devtools=1&ch3test=3-6&b36=giant', false);
+  await t.test('QA frame mode (?bossart=frame): labelled frames, no Boss art loaded', async () => {
+    const { context, page, errors } = await open(browser, '&devtools=1&ch3test=3-6&b36=giant&bossart=frame', false);
     await page.locator('#btn-start-gate-go').click();
     await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
     const d = await page.evaluate(() => boss36.debug());

@@ -48,7 +48,7 @@ Object.assign(P, {
 
 const C = {
   hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
-  aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null,
+  aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, floats: [], shakeMs: 0, shakePower: 0,
   hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
   paused: false,
 };
@@ -254,6 +254,12 @@ function damageBoss(amount, x, y) {
   C.hp = Math.max(0, C.hp - amount);
   C.invulnMs = P.bossInvulnMs;
   C.bossDamageLog.push({ amount, hp: C.hp, frame: frameCount });
+  // B05: hit feedback aligned with the 2-4 橘子王 formal rule (flash 260 ms, red "-n" float text, 160 ms / 3 px shake).
+  // The 橘子王 hurt sound is NOT borrowed (3-6 Boss sound not delivered; see ASSET-INVENTORY.md).
+  B.boss.hurtMs = 260;
+  const h = hurtRect();
+  C.floats.push({ text: '-' + amount, x: h.x + h.w / 2, y: h.y + h.h * 0.3, ms: 0, color: '#ff5c5c' });
+  C.shakeMs = Math.max(C.shakeMs, 160); C.shakePower = Math.max(C.shakePower, 3);
   B.run('bossDamaged', { x, y, hp: C.hp });          // B03: drops (balloon / coin / bandage)
   if (!C.firstDamage) { C.firstDamage = true; startAwakening(); }
   else if (C.hp <= 0) { C.shots.length = 0; C.jet = null; B.setState('defeated'); }
@@ -309,7 +315,9 @@ B.hooks.step.push(() => {
 });
 B.hooks.reset.push(() => {
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
-    aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null });
+    aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
+    floats: [], shakeMs: 0, shakePower: 0 });
+  B.boss.hurtMs = 0;
   for (const k of Object.keys(C.hits)) C.hits[k] = 0;
 });
 B.hooks.state.push(next => {
@@ -394,6 +402,33 @@ B.hooks.front.push(cx => {
     ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 12px monospace'; ctx.fillText('Boss 受傷判定（氫氣爆炸）', h.x - cx + 4, h.y + 14); ctx.restore();
   }
 });
+// ── B05: hit feedback timers, float texts, world shake (2-4 橘子王 rule) ───────────────────────────
+B.hooks.step.push(() => {
+  const dt = 16.667;
+  if (B.boss.hurtMs > 0) B.boss.hurtMs = Math.max(0, B.boss.hurtMs - dt);
+  if (C.shakeMs > 0) { C.shakeMs -= dt; if (C.shakeMs <= 0) { C.shakeMs = 0; C.shakePower = 0; } }
+  C.floats.forEach(f => { f.ms += dt; f.y -= 0.6; });
+  C.floats = C.floats.filter(f => f.ms < 900);
+});
+B.hooks.front.push(() => {
+  for (const f of C.floats) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - f.ms / 900);
+    ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(f.text, f.x, f.y);
+    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
+    ctx.restore();
+  }
+});
+{
+  const orig = window.getOrangeKingShakeOffset;
+  if (typeof orig === 'function') window.getOrangeKingShakeOffset = function () {
+    if (!B.active()) return orig.apply(this, arguments);
+    if (C.shakeMs <= 0 || gameState !== 'playing') return null;
+    const p = C.shakePower;
+    return { x: (Math.random() * 2 - 1) * p, y: (Math.random() * 2 - 1) * p * 0.6 };   // same formula as 2-4
+  };
+}
 B.hooks.overlay.push(() => {
   if (B.bossPose().growth < 1) return;
   // HP bar (same placement idea as the 橘子王 bar: top centre)
@@ -414,6 +449,7 @@ B.hooks.debug.push(() => ({
     jet: C.jet ? { dir: C.jet.dir, blockedAt: C.jet.blockedAt || null } : null, aim: C.aim, aimLocked: C.aimLocked,
     explosions: C.explosions.length, hits: Object.assign({}, C.hits), slide: !!C.slide, damageLog: C.bossDamageLog.slice(),
     muzzles: { fire: muzzle('fire'), water: muzzle('water') }, hurt: hurtRect(), off,
+    feedback: { hurtMs: B.boss.hurtMs, floats: C.floats.map(f => f.text), shakeMs: C.shakeMs },
   },
 }));
 // QA panel buttons

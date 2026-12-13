@@ -13,7 +13,8 @@ Object.assign(P, {
   intro: {
     entryMs: 600,              // arena fade-in, controls locked
     readyMs: 900,              // "詐術師 登場！" banner after growing; controls come back when it ends
-    retry: 'full',             // retry after a defeat: 'full' (2-4 precedent: the animation replays) | 'short'
+    retry: 'full',             // retry after a defeat: 'full' = the 2-4 橘子王 formal rule (B05: the only player rule);
+                               // 'short' exists for QA only (QA panel), never offered to players
     dialogueAfter: 'intro',    // where the conversation slot sits: after the normal-size entrance, before growing
     sceneId: 'rpg036_trickster_intro',
     cues: {                    // SFX key per presentation cue; null = no 3-6 sound delivered yet (logged as missing)
@@ -209,6 +210,6 @@ Object.assign(B.actions, {
   b04short: () => { I.retry = I.retry === 'full' ? 'short' : 'full'; },
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B04</b> ' + btn('b04first', '首次登場') + btn('b04retry', '失敗重試')
-  + btn('b04short', I.retry === 'full' ? '重試：完整' : '重試：精簡'));
+  + btn('b04short', I.retry === 'full' ? 'QA 精簡重試 OFF' : 'QA 精簡重試 ON'));
 B.intro = { R, anim, cue, inputLocked, beginAttempt };
 })();
