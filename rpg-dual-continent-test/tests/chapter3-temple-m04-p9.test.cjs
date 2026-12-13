@@ -98,7 +98,7 @@ test('P9 legitimate legacy underground migration stays intact and is idempotent'
  assert.equal(e.restoreWellProgress({}),false);
 });
 
-test('P9-D01 ground-only ledger must not open well or suppress first landing on reload',{todo:'Known regression, reproduction only; PM approval required before runtime fix'},()=>{
+test('P9-D01 ground-only ledger must not open well or suppress first landing on reload',()=>{
  const e=run(wellHelpers,{}),saved={pendingStageCoins:{'p2-hall-coin-0':1}};
  assert.equal(e.restoreWellProgress(saved),false);
  assert.notEqual(saved.wellOpened,true);assert.notEqual(saved.firstLandingSeen,true);

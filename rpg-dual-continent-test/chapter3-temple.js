@@ -935,10 +935,15 @@ let tankGas, sizes, charge, flightGas, airLeft, wellFlying, wellHeatSeen, return
 let vendorIncident=false;
 function vendorDisguised(accidents){return Boolean(accidents?.U);}
 function restoreWellProgress(saved){
-  if(saved.wellOpened)return false;
-  // The merchant, helium cylinder and stage coin ledger were exclusive to the underground route.
+  // Explicit modern state (including false) is authoritative. Never rewrite
+  // an opened well or infer a fall from a new save that intentionally skipped it.
+  if(typeof saved.wellOpened==='boolean')return false;
+  // Only historical underground coin IDs count. The same stage ledger now
+  // includes named hall coins, so a nonempty ledger alone proves nothing.
+  const legacyUndergroundIds=new Set(['125','280','485','610','740','1340','1720','1840','2290','3040','3475','3750','4050','4300','4530','4850']);
+  const undergroundCoin=id=>legacyUndergroundIds.has(id)||/^p2-under-coin-[0-5]$/.test(id)||/^shaft-(1|4|7|9|12|15)$/.test(id);
   const explored=saved.vendorMet||saved.unlocked?.He||saved.tankGas?.He>0||
-    Object.keys(saved.pendingStageCoins??{}).length||Object.keys(saved.spentStageCoins??{}).length;
+    [saved.pendingStageCoins,saved.spentStageCoins].some(ledger=>Object.keys(ledger??{}).some(undergroundCoin));
   if(!explored)return false;
   saved.wellOpened=true;
   saved.wellOpenedBy='legacy-underground';
@@ -4141,6 +4146,10 @@ function begin(fresh=false,resetBattle=false){
     saveInventory();
   }
   if(restoreWellProgress(saved))saveInventory();
+  else if(typeof saved.wellOpened!=='boolean'){
+    // Mark a current, unvisited well before any new stage reward can be saved.
+    saved.wellOpened=false;saveInventory();
+  }
   if((retryAfterDeath||resetBattle)&&saved.parasite){
     delete saved.parasite;
     saveInventory();
