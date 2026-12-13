@@ -23,7 +23,7 @@
     .split(',').map(s => Number(s.trim())).filter(n => n > 0);
   const STORE_PREFIX = 'balloonVAdventureHome__notesV1';   // 開頭符合既有冒險存檔規則 → 自動套用正式／開發者副本／測試存檔的隔離
   const STORE_VERSION = 1;
-  const VERSION = 'adventure-notes-m04-p7';
+  const VERSION = 'adventure-notes-m04-p7-a55-v2';
 
   // ── A. 筆記資料表 ───────────────────────────────────────────────────────────────
   const CATEGORIES = [
@@ -66,8 +66,9 @@
       category: 'boss',
       name: '詐術師觀察筆記',
       continent: 2, chapter: 3, stageId: '3-5', stageName: '3-5 神殿遺跡',
-      // Approved discovery locations are active; no unapproved image or weakness content.
-      artPending: true,
+      // ART-A55 V2: PM-approved original image; keep the existing permanent ID.
+      image: 'assets/adventure/notes/ART-A55-V2-trickster-observation-note.png',
+      imageKey: 'trickster_observation_note_a55_v2',
     },
   ];
   const PICKUP_ICONS = {
@@ -316,7 +317,8 @@
     const st = document.createElement('style'); st.id = 'advn-styles';
     st.textContent = [
       '.advn-tabs{display:flex;gap:0.5em;flex-wrap:wrap;margin:0 0 0.7em}',
-      '.advn-tabs small{opacity:.8;font-size:.82em}',
+      '.advn-tabs .h2-tab{display:inline-flex;align-items:center;justify-content:center;gap:0.4em}',
+      '.advn-tabs small{display:inline-block;align-self:center;flex:0 0 auto;line-height:1;opacity:.8;font-size:.82em}',
       '.advn-thumb{width:100%;height:100%;object-fit:contain;display:block}',
       '.advn-unknown{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-weight:900;font-size:1.5em;color:#8a6a3a;opacity:.7}',
       '.advn-empty{margin-bottom:.6em}',
