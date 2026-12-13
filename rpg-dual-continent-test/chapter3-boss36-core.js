@@ -68,8 +68,8 @@ function stepBalloons() {
 const balloonHit = (b, x, y, r) => (b.x - x) ** 2 + (b.y - y) ** 2 <= (P.balloons.r + r) ** 2;
 
 // ── Grab / release (Z ／ 手機「砍」; turret release E ／ 手機「放手」) ─────────────────────────
-function zDown() { return !!(keys['KeyZ'] || mobileBtn.attack); }
-function eDown() { return !!(keys['KeyE'] || S.touchRelease); }
+function zDown() { if (B.inputLocked && B.inputLocked()) return false; return !!(keys['KeyZ'] || mobileBtn.attack); }   // B04: no grabbing during the entrance
+function eDown() { if (B.inputLocked && B.inputLocked()) return false; return !!(keys['KeyE'] || S.touchRelease); }
 function nearestBalloon() {
   const c = P.balloons, px = player.x - c.grabPadX, pw = player.w + c.grabPadX * 2, py = player.y - c.grabPadY - c.h, ph = player.h + c.grabPadY;
   let best = null, bd = 1e9;

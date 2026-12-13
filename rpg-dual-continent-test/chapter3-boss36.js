@@ -149,13 +149,13 @@ function bossPose() {
   const { intro, giant } = ARENA.boss;
   let g = 0;
   if (boss.state === 'grow') g = ease(boss.t / STATES.grow.frames);
-  else if (!['dormant', 'intro'].includes(boss.state)) g = 1;
+  else if (!['entry', 'dormant', 'intro', 'talk'].includes(boss.state)) g = 1;   // B04: entry / talk are pre-growth beats
   return {
     x: intro.x + (giant.x - intro.x) * g,
     sole: intro.sole + (giant.sole - intro.sole) * g,
     height: intro.height + (giant.height - intro.height) * g,
     growth: g,
-    visible: boss.state !== 'dormant',
+    visible: boss.state !== 'dormant' && boss.state !== 'entry',
     layer: 'background',
   };
 }

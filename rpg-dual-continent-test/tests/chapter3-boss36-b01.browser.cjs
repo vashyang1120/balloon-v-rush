@@ -29,6 +29,7 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     const go = page.locator('#btn-start-gate-go');
     if (touch) await go.tap(); else await go.click();
     await page.waitForFunction(() => gameState === 'playing' && boss36.debug().active, undefined, { timeout: 30000 });
+    await page.waitForFunction(() => boss36.debug().state === 'dormant', undefined, { timeout: 5000 });   // B04: arena entry fade first
     const d0 = await page.evaluate(() => boss36.debug());
     assert.equal(d0.stage, '3-6'); assert.equal(d0.state, 'dormant');
     assert.deepEqual(d0.missing.slice(0, 2), ['A23 V2', 'A24 V3']);
@@ -52,9 +53,13 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
       await page.waitForFunction(() => boss36.debug().state !== 'dormant', undefined, { timeout: 10000 });
       await page.keyboard.up('ArrowRight');
     }
+    // B04: the entrance conversation slot (RPG pause) — close it with real input
+    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_trickster_intro', undefined, { timeout: 10000 });
+    await page.waitForTimeout(400);
+    if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space');
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 15000 });
     const d1 = await page.evaluate(() => boss36.debug());
-    assert.deepEqual(d1.history.map(h => h.state), ['dormant', 'intro', 'grow', 'idle']);
+    assert.deepEqual(d1.history.map(h => h.state), ['entry', 'dormant', 'intro', 'talk', 'grow', 'ready', 'idle']);
     assert.equal(d1.pose.growth, 1); assert.equal(d1.pose.layer, 'background');
     assert.equal(d1.camera, 0, 'fixed single-screen camera');
     for (const [k, v] of Object.entries(d1.assets)) assert.equal(v.status, 'ok', k);
