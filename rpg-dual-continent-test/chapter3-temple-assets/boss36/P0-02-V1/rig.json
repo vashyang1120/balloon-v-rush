@@ -1,0 +1,442 @@
+{
+  "name": "3-6 詐術師 Boss — P0-02 formal rig",
+  "version": "P0-02-V1",
+  "source": {
+    "file": "反派角色武器表情精靈圖集1-01.webp (producer-assembled sheet, 1920×1080; uploaded as PNG with alpha)",
+    "note": "parts cut directly from the sheet (alpha < 16 cleared, stray specks removed); no redraw, no regeneration; the bottom-right assembly is the reference only and is not used in game"
+  },
+  "units": "rig px = the cut PNG pixels (one scale for every part); x right, y down; angles in degrees, screen convention",
+  "hierarchy": "body → shoulder → upperArm → elbow → forearm → wrist → weapon hand → muzzle; head on body.neck",
+  "parts": {
+    "body": {
+      "file": "body_headless.png",
+      "w": 373,
+      "h": 349,
+      "neck": [
+        183,
+        22
+      ],
+      "shoulderR": [
+        66,
+        80
+      ],
+      "shoulderL": [
+        300,
+        80
+      ],
+      "sourceCrop": [
+        46,
+        46,
+        373,
+        349
+      ]
+    },
+    "upperArmR": {
+      "file": "upper_arm_right.png",
+      "w": 144,
+      "h": 224,
+      "shoulder": [
+        78,
+        62
+      ],
+      "elbow": [
+        64,
+        200
+      ],
+      "sourceCrop": [
+        423,
+        44,
+        144,
+        224
+      ]
+    },
+    "upperArmL": {
+      "file": "upper_arm_left.png",
+      "w": 148,
+      "h": 221,
+      "shoulder": [
+        72,
+        62
+      ],
+      "elbow": [
+        80,
+        200
+      ],
+      "sourceCrop": [
+        576,
+        43,
+        148,
+        221
+      ]
+    },
+    "forearmR": {
+      "file": "forearm_right.png",
+      "w": 139,
+      "h": 182,
+      "elbow": [
+        58,
+        30
+      ],
+      "wrist": [
+        90,
+        160
+      ],
+      "sourceCrop": [
+        918,
+        70,
+        139,
+        182
+      ]
+    },
+    "forearmL": {
+      "file": "forearm_left.png",
+      "w": 135,
+      "h": 186,
+      "elbow": [
+        82,
+        30
+      ],
+      "wrist": [
+        52,
+        166
+      ],
+      "sourceCrop": [
+        736,
+        71,
+        135,
+        186
+      ]
+    },
+    "elbowCapR": {
+      "file": "elbow_cap_right.png",
+      "w": 120,
+      "h": 113,
+      "elbow": [
+        60,
+        34
+      ],
+      "wrist": [
+        58,
+        100
+      ],
+      "sourceCrop": [
+        431,
+        279,
+        120,
+        113
+      ]
+    },
+    "elbowCapL": {
+      "file": "elbow_cap_left.png",
+      "w": 123,
+      "h": 114,
+      "elbow": [
+        62,
+        34
+      ],
+      "wrist": [
+        62,
+        100
+      ],
+      "sourceCrop": [
+        594,
+        277,
+        123,
+        114
+      ]
+    },
+    "elbowJointR": {
+      "file": "elbow_joint_right.png",
+      "w": 153,
+      "h": 107,
+      "elbow": [
+        24,
+        62
+      ],
+      "wrist": [
+        138,
+        40
+      ],
+      "sourceCrop": [
+        735,
+        269,
+        153,
+        107
+      ]
+    },
+    "elbowJointL": {
+      "file": "elbow_joint_left.png",
+      "w": 142,
+      "h": 104,
+      "elbow": [
+        118,
+        62
+      ],
+      "wrist": [
+        12,
+        40
+      ],
+      "sourceCrop": [
+        911,
+        270,
+        142,
+        104
+      ]
+    },
+    "fireIn": {
+      "file": "weapon_fire_inward.png",
+      "w": 234,
+      "h": 211,
+      "wrist": [
+        30,
+        166
+      ],
+      "rear": [
+        40,
+        75
+      ],
+      "muzzle": [
+        205,
+        68
+      ],
+      "sourceCrop": [
+        1161,
+        54,
+        234,
+        211
+      ]
+    },
+    "fireOut": {
+      "file": "weapon_fire_outward.png",
+      "w": 241,
+      "h": 210,
+      "wrist": [
+        220,
+        152
+      ],
+      "rear": [
+        190,
+        64
+      ],
+      "muzzle": [
+        62,
+        88
+      ],
+      "sourceCrop": [
+        1415,
+        54,
+        241,
+        210
+      ]
+    },
+    "waterIn": {
+      "file": "weapon_water_inward.png",
+      "w": 219,
+      "h": 228,
+      "wrist": [
+        203,
+        192
+      ],
+      "rear": [
+        200,
+        72
+      ],
+      "muzzle": [
+        52,
+        95
+      ],
+      "sourceCrop": [
+        1117,
+        329,
+        219,
+        228
+      ]
+    },
+    "waterOut": {
+      "file": "weapon_water_outward.png",
+      "w": 280,
+      "h": 222,
+      "wrist": [
+        27,
+        168
+      ],
+      "rear": [
+        80,
+        82
+      ],
+      "muzzle": [
+        245,
+        92
+      ],
+      "sourceCrop": [
+        1406,
+        303,
+        280,
+        222
+      ]
+    },
+    "headIdle": {
+      "file": "head_idle.png",
+      "w": 233,
+      "h": 217,
+      "neck": [
+        128,
+        203
+      ],
+      "sourceCrop": [
+        124,
+        409,
+        233,
+        217
+      ]
+    },
+    "headAttack": {
+      "file": "head_attack.png",
+      "w": 231,
+      "h": 218,
+      "neck": [
+        125,
+        204
+      ],
+      "sourceCrop": [
+        389,
+        408,
+        231,
+        218
+      ]
+    },
+    "headHurt": {
+      "file": "head_hurt.png",
+      "w": 230,
+      "h": 214,
+      "neck": [
+        124,
+        201
+      ],
+      "sourceCrop": [
+        636,
+        409,
+        230,
+        214
+      ]
+    },
+    "headStagger": {
+      "file": "head_stagger.png",
+      "w": 225,
+      "h": 233,
+      "neck": [
+        122,
+        220
+      ],
+      "sourceCrop": [
+        881,
+        398,
+        225,
+        233
+      ]
+    }
+  },
+  "arms": {
+    "fire": {
+      "side": -1,
+      "upper": "upperArmR",
+      "forearm": "forearmR",
+      "cap": "elbowCapR",
+      "shoulder": "shoulderR",
+      "in": "fireIn",
+      "out": "fireOut",
+      "rest": {
+        "pose": "in",
+        "aim": -4
+      }
+    },
+    "water": {
+      "side": 1,
+      "upper": "upperArmL",
+      "forearm": "forearmL",
+      "cap": "elbowCapL",
+      "shoulder": "shoulderL",
+      "in": "waterIn",
+      "out": "waterOut",
+      "rest": {
+        "pose": "out",
+        "aim": 4
+      }
+    }
+  },
+  "limits": {
+    "upperLean": 38,
+    "upperFollow": 0.42,
+    "forearmCone": {
+      "out": [
+        -55,
+        80
+      ],
+      "in": [
+        -30,
+        85
+      ]
+    },
+    "inHang": 58,
+    "inFollow": 0.3,
+    "inRange": [
+      30,
+      85
+    ],
+    "switchIn": 70,
+    "switchOut": 110
+  },
+  "layers": {
+    "out": [
+      "cap",
+      "forearm",
+      "upper",
+      "weapon"
+    ],
+    "in": [
+      "cap",
+      "upper",
+      "forearm",
+      "weapon"
+    ]
+  },
+  "heads": {
+    "idle": "headIdle",
+    "attack": "headAttack",
+    "hurt": "headHurt",
+    "stagger": "headStagger"
+  },
+  "headZone": {
+    "c": [
+      183,
+      -78
+    ],
+    "r": 122
+  },
+  "muzzleMargin": 110,
+  "holds": [
+    "reachOut",
+    "reachIn",
+    "hipSide",
+    "hipFront",
+    "extended",
+    "extendedHigh",
+    "wideLow",
+    "raisedIn",
+    "raised"
+  ],
+  "unusedParts": [
+    "elbowJointR",
+    "elbowJointL"
+  ],
+  "placement": {
+    "scaleAtGiant": 0.79,
+    "bodyBottomY": 459,
+    "centreX": 480,
+    "note": "screen = (480 − 183·k + x·k, 459 − 349·k + y·k), k = 0.79 at the giant pose"
+  },
+  "holdChoice": "among holds keeping the target ≥ muzzleMargin beyond the muzzle, without the gun over the face or the attack line across the face: the muzzle nearest the target; previous hold kept unless another is ≥ 60 rig px nearer, a new hold stays ≥ 45 frames",
+  "gripSwitch": "weapon art by the barrel direction (wrist → target): out → in past 110° from outward, in → out back within 70° (40° dead band)",
+  "motion": "per frame: joints ≤ 5°, barrel ≤ 10° (no jumps); locked attacks hold the joints and keep the barrel on the locked line",
+  "drawOrder": "body → arms in \"out\" grip (cap, forearm, upper, weapon) → arms in \"in\" grip (cap, upper, forearm) → head → \"in\" weapons"
+}
