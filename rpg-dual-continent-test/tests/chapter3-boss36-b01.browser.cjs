@@ -69,8 +69,8 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     if (touch) await page.locator('#btn-jump').tap(); else await page.keyboard.press('ArrowUp');
     await page.waitForTimeout(150);
     if (!touch) await page.keyboard.press('ArrowUp');
-    await page.evaluate(() => { player.x = 220; player.y = GROUND_Y - 55 - player.h - 40; player.vy = 0; player.onGround = false; });   // drop onto the left platform
-    await page.waitForFunction(() => player.onGround && Math.abs(player.y + player.h - (GROUND_Y - 55)) < 2, undefined, { timeout: 5000 });
+    await page.evaluate(() => { player.x = 80; player.y = GROUND_Y - 40 - player.h - 40; player.vy = 0; player.onGround = false; });   // drop onto the left platform
+    await page.waitForFunction(() => player.onGround && Math.abs(player.y + player.h - (GROUND_Y - 40)) < 2, undefined, { timeout: 5000 });
     // state machine: every state reachable from the QA panel, attack states time out back to idle with no damage
     const hp = await page.evaluate(() => player.hp);
     if (touch) await page.locator('[data-b36="collapse"]').tap();   // the QA panel starts folded on phones

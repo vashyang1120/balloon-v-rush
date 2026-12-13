@@ -23,7 +23,7 @@ async function arena(browser, extra = '') {
   return { context, page, errors };
 }
 const d = page => page.evaluate(() => boss36.debug());
-const place = (page, x, faceRight) => page.evaluate(([x, f]) => { player.x = x; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; player.facingRight = f; player.invincible = 0; }, [x, faceRight]);
+const place = (page, x, faceRight) => page.evaluate(([x, f]) => { player.x = x; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; player.facingRight = f; player.invincible = 0; if (B36.core) { B36.core.S.spawner = false; B36.core.S.balloons.length = 0; B36.core.S.hold = null; } }, [x, faceRight]);
 
 test('3-6 B02 combat', { timeout: 400000 }, async t => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
@@ -84,27 +84,41 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
     await page.evaluate(() => { B36.combat.C.wet = 0; });
   });
 
-  await t.test('umbrella blocks water by source side: slide back, not wet', async () => {
+  await t.test('block pressed before the jet arrives: auto left/right toward the source, any facing / angle, slide back, not wet', async () => {
     await page.evaluate(() => { activeSlot = 'umbrella'; });
     const m = await page.evaluate(() => B36.combat.muzzle('water'));
-    // water muzzle is on screen right → face right and hold Z
-    await place(page, 560, true);
-    const x0 = await page.evaluate(() => player.x);
+    // facing AWAY from the water gun (screen right), on the ground
+    for (const [x, face] of [[560, false], [300, true]]) {
+      await place(page, x, face);
+      const x0 = await page.evaluate(() => player.x);
+      await page.keyboard.down('KeyZ');
+      await page.evaluate(() => B36.actions.b02water());
+      await page.waitForFunction(() => boss36.debug().combat.jet, undefined, { timeout: 6000 });
+      await page.waitForTimeout(500);
+      const r = await page.evaluate(() => ({ x: player.x, wet: boss36.debug().combat.wet, face: player.facingRight, blocked: boss36.debug().combat.hits.waterBlocked }));
+      await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });   // keep blocking until the jet ends
+      await page.keyboard.up('KeyZ');
+      const wetAfter = await page.evaluate(() => boss36.debug().combat.wet);
+      assert.equal(r.wet, 0, 'not wet: ' + JSON.stringify(r));
+      assert.equal(wetAfter, 0, 'not wet for the whole jet');
+      assert.equal(r.face, true, 'turned toward the source (screen right)');
+      assert.ok(r.x < x0 - 20 && r.x > x0 - 120, 'short slide away from the source: ' + x0 + ' → ' + r.x + ' (muzzle ' + m.x + ')');
+    }
+    // steep angle from above, blocking in the air (falling with the umbrella)
+    await page.evaluate(() => { player.x = 700; player.y = 200; player.vx = 0; player.vy = 0; player.onGround = false; player.facingRight = false; player.invincible = 0; });
     await page.keyboard.down('KeyZ');
-    await page.evaluate(() => B36.actions.b02water());
-    await page.waitForFunction(() => boss36.debug().combat.hits.waterBlocked >= 1, undefined, { timeout: 6000 });
+    await page.evaluate(() => { B36.actions.b02water(); });
+    await page.waitForFunction(() => boss36.debug().state === 'waterJet', undefined, { timeout: 6000 });
+    await page.evaluate(() => { player.x = 700; player.y = 200; player.vy = 0; });
     await page.waitForTimeout(300);
-    const r = await page.evaluate(() => ({ x: player.x, wet: boss36.debug().combat.wet, dur: equippedUmbrella.currentDur }));
-    await page.keyboard.up('KeyZ');
-    assert.equal(r.wet, 0);
-    assert.ok(r.x < x0 - 20 && r.x > x0 - 120, 'short slide away from the source: ' + x0 + ' → ' + r.x + ' (muzzle ' + m.x + ')');
+    const air = await page.evaluate(() => ({ wet: boss36.debug().combat.wet, dir: boss36.debug().combat.jet && boss36.debug().combat.jet.dir }));
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });
-    // facing away: not blocked → wet
-    await place(page, 560, false);
-    await page.keyboard.down('KeyZ');
+    await page.keyboard.up('KeyZ');
+    assert.equal(air.wet, 0, 'blocked in the air at any angle: ' + JSON.stringify(air));
+    // no block pressed: wet
+    await place(page, 560, true);
     await page.evaluate(() => B36.actions.b02water());
     await page.waitForFunction(() => boss36.debug().combat.wet > 0, undefined, { timeout: 6000 });
-    await page.keyboard.up('KeyZ');
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });
     await page.evaluate(() => { B36.combat.C.wet = 0; });
   });

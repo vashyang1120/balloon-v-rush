@@ -38,7 +38,7 @@ Object.assign(P, {
     width: 30, length: 1200,
     recoverMs: 450,         // ORANGE_KING_TIMING.SPRAY_RECOVER
   },
-  block: { slidePx: 44, slideFrames: 10, looseX: 26, looseY: 24 },
+  block: { slidePx: 44, slideFrames: 10 },
   explosion: { h2Radius: 92, heRadius: 84, ms: 520 },
   staggerMs: 1600,
   // Muzzles / hurt area on the A24 shared canvas (measured from the approved V2 parts; replace with the A24 V3
@@ -183,15 +183,12 @@ function wetPlayer() {
   C.wet = C34.water.steps;           // 3-3 / 3-4 wetness: same duration and the same slowdown below
   if (first) { C.hits.waterWet++; try { showHint('💧 被水柱噴溼了！身體變重，暫時跑不快也跳不高', 160); } catch (e) {} }
 }
-function umbrellaBlocks(srcX) {
-  // 3-4 active block: hold Z with the umbrella out, standing; the source must be in front of 小V
-  if (!(typeof umbEquipped === 'function' && umbEquipped() && player.c2Block)) return false;
-  const front = player.facingRight ? srcX >= player.x + player.w / 2 : srcX <= player.x + player.w / 2;
-  return front;
-}
-function looseBlockBox() {
-  const b = c2BlockBox(), L = P.block;
-  return { x: b.x - L.looseX / 2, y: b.y - L.looseY, w: b.w + L.looseX, h: b.h + L.looseY * 2 };
+// Patch 1: pressing block (Z with the umbrella) before the jet reaches 小V is enough. The block turns toward
+// the source by itself (left / right), whatever 小V was facing and whatever the jet's angle; on the ground or in the air.
+function blockHeld() {
+  if (!(typeof umbEquipped === 'function' && umbEquipped())) return false;
+  if (B.core && (B.core.S.hold || B.core.S.turret)) return false;      // hands busy (balloon / gun)
+  return !!(keys['KeyZ'] || mobileBtn.attack || player.c2Block);
 }
 function stepJet() {
   if (!C.jet) return;
@@ -199,15 +196,17 @@ function stepJet() {
   const m = muzzle('water'), w = P.water;
   const ex = m.x + Math.cos(C.jet.dir) * w.length, ey = m.y + Math.sin(C.jet.dir) * w.length;
   C.jet.end = { x: ex, y: ey };
-  if (umbrellaBlocks(m.x) && segRect(m.x, m.y, ex, ey, w.width / 2, looseBlockBox())) {
-    if (!C.slide) {
+  if (segRect(m.x, m.y, ex, ey, w.width / 2, playerBox()) && blockHeld()) {
+    player.facingRight = m.x > player.x + player.w / 2;               // automatic left / right block toward the source
+    if (!C.jet.slid) {                                                 // one short slide per jet
+      C.jet.slid = true;
       C.hits.waterBlocked++;
       const away = m.x < player.x ? 1 : -1;
       C.slide = { dir: away, left: P.block.slideFrames, per: P.block.slidePx / P.block.slideFrames };
       try { sfxPlay('c2UmbrellaBlock'); } catch (e) {}
-      try { if (typeof c2BlockFxStart === 'function') c2BlockFxStart({ x: m.x, w: 0, face: -away }, c2BlockBox()); } catch (e) {}
     }
     C.jet.blockedAt = C.jet.age;
+    C.blockPose = 8;
     return;
   }
   if (segRect(m.x, m.y, ex, ey, w.width / 2, playerBox())) {
@@ -304,6 +303,7 @@ B.hooks.step.push(() => {
   if (C.aura > 0) C.aura--;
   if (C.pendingHint && frameCount >= C.pendingHint.at) { try { showHint(C.pendingHint.msg, 220); } catch (e) {} C.pendingHint = null; }
   stepShots(); stepJet(); stepSlide(); stepWet();
+  if (C.blockPose > 0) { C.blockPose--; player.c2Block = true; }
   C.explosions.forEach(e => e.age++);
   C.explosions = C.explosions.filter(e => e.age < frames(P.explosion.ms));
 });

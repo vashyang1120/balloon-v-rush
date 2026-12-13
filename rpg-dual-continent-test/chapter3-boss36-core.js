@@ -9,7 +9,7 @@ const P = window.B36_PARAMS;
 
 Object.assign(P, {
   lowGravity: 0.5,          // 3-6 only: gravity × 0.5
-  keepJumpHeight: true,     // jump impulse × √0.5 → same apex as everywhere else, longer hang time
+  jumpApexMul: 1.15,        // Patch 1: in low gravity 小V jumps a little higher (apex ×1.15), not fully compensated
   balloons: {
     count: 8, redShare: 0.5,                 // initial balance: 8, half red (hydrogen) half blue (helium)
     rise: 1.15, wobblePx: 5, spawnGapMs: 700, minSpacingX: 80, xMin: 40, xMax: 920,
@@ -164,9 +164,9 @@ window.updatePlayer = function () {
   if (!S.hold && !S.turret) player.vy -= GRAVITY * (1 - g);       // net gravity this step = GRAVITY × g
   const vyBefore = player.vy;
   const r = up.apply(this, arguments);
-  // any jump impulse this step (ground jump, wind-hover jump, boots) → × √g: same apex, longer hang time
-  if (P.keepJumpHeight && !S.hold && !S.turret && player.vy < vyBefore - JUMP_FORCE * 0.5) {
-    player.vy = (player.vy - GRAVITY) * Math.sqrt(g) + GRAVITY * g;
+  // any jump impulse this step (ground jump, wind-hover jump, boots) → × √(g·apexMul): apex ×apexMul, longer hang time
+  if (P.jumpApexMul && !S.hold && !S.turret && player.vy < vyBefore - JUMP_FORCE * 0.5) {
+    player.vy = (player.vy - GRAVITY) * Math.sqrt(g * P.jumpApexMul) + GRAVITY * g;
   }
   if (S.hold) {
     const b = S.hold;

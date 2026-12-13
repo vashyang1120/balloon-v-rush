@@ -88,19 +88,22 @@ const ARENA = {
   floor: GROUND_Y,
   // D01 elements, provisional positions (final layout is a later batch):
   //   left / right cannon-turret platforms, stone platforms at different heights, central wind vent, dog safe zone
-  // B03: the cannon-turret platforms must not be reachable by jumping (winged boots and platform chains included):
-  // every other standable surface is ≥ 225 px below them (boots apex 192 px + landing tolerance), and the wind column stops below the platforms.
+  // Patch 1: ordinary stone platforms are reachable by jumping; only the two cannon-turret ledges are not
+  // (plain jumps / platform chains, winged boots included). Every stone platform top is ≥ 245 px below the ledges
+  // (boots apex 221 px in 3-6 + landing tolerance). The ledges sit right beside the central wind vent, whose
+  // column lifts 小V (with the umbrella) above them — the legal ways up are the vent and the red / blue balloons.
   platforms: [
-    { id: 'TL', x: 12,  y: 155, w: 124, turret: 'left' },
-    { id: 'L1', x: 150, y: GROUND_Y - 55,  w: 150 },
-    { id: 'L2', x: 300, y: GROUND_Y - 80,  w: 130 },
-    { id: 'R2', x: 530, y: GROUND_Y - 80,  w: 130 },
-    { id: 'R1', x: 660, y: GROUND_Y - 55,  w: 150 },
-    { id: 'TR', x: 824, y: 155, w: 124, turret: 'right' },
+    { id: 'L1', x: 40,  y: GROUND_Y - 40, w: 140 },
+    { id: 'L2', x: 175, y: GROUND_Y - 60, w: 120 },
+    { id: 'TL', x: 300, y: 155, w: 140, turret: 'left' },
+    { id: 'TR', x: 520, y: 155, w: 140, turret: 'right' },
+    { id: 'R2', x: 665, y: GROUND_Y - 60, w: 120 },
+    { id: 'R1', x: 780, y: GROUND_Y - 40, w: 140 },
   ],
-  vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 70 },   // column top stays below the platform tops
+  // central wind vent: the column reaches above the gun ledges (provisional strength / height, tuned by test)
+  vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 490, maxUp: 2.5 },   // hover ≈ 130 px (above the ledges), gentle rise
   dogSafe: { x: 0, w: 132 },                // floor under the left turret platform (behaviour TBD)
-  start: { x: 150 },
+  start: { x: 60 },
   // Boss (visual reference 圖1): giant upper body behind the arena, hat near the top, weapons at mid height,
   // legs hidden behind the floor.
   boss: {
@@ -164,9 +167,7 @@ const STAGE = {
   length: ARENA.length, emoji: '🎩',
   hints: [],
   buildPlatforms: () => ARENA.platforms.map(p => ({ x: p.x, y: p.y, w: p.w, h: 22, b36: true, b36Id: p.id, b36Turret: p.turret || null })),
-  // strength follows the 3-6 low gravity (B03) so the wind column hovers at the usual height
-  buildWindVents: () => [makeWindVent({ id: ARENA.vent.id, x: ARENA.vent.x, w: ARENA.vent.w, h: ARENA.vent.h, y: GROUND_Y,
-    strength: (window.B36_PARAMS && B36_PARAMS.lowGravity) || 1, maxUp: JUMP_FORCE * Math.sqrt((window.B36_PARAMS && B36_PARAMS.lowGravity) || 1) })],
+  buildWindVents: () => [makeWindVent({ id: ARENA.vent.id, x: ARENA.vent.x, w: ARENA.vent.w, h: ARENA.vent.h, y: GROUND_Y, maxUp: ARENA.vent.maxUp })],
   spikePits: [], cameraZones: [],
   buildCoins: () => [], buildBalloons: () => [], buildSpikes: () => [], buildTackHazards: () => [],
   buildTrees: () => [], buildEnemies: () => [], buildOranges: () => [], buildRoundBalloons: () => [],

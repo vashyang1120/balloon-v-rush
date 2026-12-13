@@ -24,6 +24,8 @@ async function arena(browser, touch) {
   return { context, page, errors };
 }
 const core = page => page.evaluate(() => boss36.debug().core);
+// hold a key for a few frames so a busy machine cannot miss it between two frames
+const tap = async (page, key) => { await page.keyboard.down(key); await page.waitForTimeout(90); await page.keyboard.up(key); };
 const quiet = page => page.evaluate(() => { const S = B36.core.S; S.spawner = false; S.balloons.length = 0; S.shells.length = 0; player.invincible = 0; player.hp = 3; });
 
 test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
@@ -48,21 +50,22 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     assert.ok((await core(page)).balloons.every(b => b.y > -100), 'balloons above the screen are recycled');
   });
 
-  await t.test('low gravity keeps the jump height, longer hang time', async () => {
+  await t.test('low gravity: a little higher jump (apex ×1.15), longer hang time', async () => {
     await quiet(page);
     const r = await page.evaluate(() => {
-      player.x = 860; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; player.onGround = true;   // open floor under the high gun ledge
+      windVents.forEach(v => { v.enabled = false; });
+      player.x = 330; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; player.onGround = true;   // open floor under the left gun ledge
       for (const k in keys) keys[k] = false;
       keys['Space'] = true; let top = player.y, f = 0;
       for (; f < 400; f++) { update(1, 16.667); if (f === 2) keys['Space'] = false; top = Math.min(top, player.y); if (f > 5 && player.onGround) break; }
+      windVents.forEach(v => { v.enabled = true; });
       return { apex: GROUND_Y - player.h - top, frames: f };
     });
-    // umbrella glide (existing 3-2 rule) slows the fall further; the apex stays ≈ the normal 153 px
-    assert.ok(Math.abs(r.apex - 153.6) < 8, JSON.stringify(r));
+    assert.ok(r.apex > 153.6 * 1.08 && r.apex < 153.6 * 1.22, 'apex ' + JSON.stringify(r));
     assert.ok(r.frames > 47 * 1.3, 'longer hang time: ' + r.frames);
   });
 
-  await t.test('cannon turrets cannot be reached by jumping (winged boots, platform chains, wind vent)', async () => {
+  await t.test('illegal: plain jumps and platform chains never reach the gun ledges (winged boots too); stone platforms are reachable', async () => {
     await quiet(page);
     const res = await page.evaluate(() => {
       const plats = platforms.filter(p => p.b36);
@@ -70,6 +73,8 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
       const surfaces = [{ x: 30, w: 900, y: GROUND_Y }, ...plats.filter(p => !p.b36Turret)];
       const onTurret = () => player.onGround && turrets.some(t => Math.abs(player.y + player.h - t.y) < 3 && player.x + player.w > t.x && player.x < t.x + t.w);
       let runs = 0, reached = [];
+      const stoneHits = {};
+      windVents.forEach(v => { v.enabled = false; });          // the vent is a legal way up — tested separately below
       for (const boots of [false, true]) {
         B36.core.S.testBoots = boots;
         for (const s of surfaces) for (let x = s.x; x <= s.x + s.w - player.w; x += 25) for (const dir of ['ArrowLeft', 'ArrowRight']) for (const delay of [0, 8, 'spam']) {
@@ -81,34 +86,74 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
             keys['Space'] = delay === 'spam' ? (f % 3 === 0) : f === delay;
             update(1, 16.667);
             if (onTurret()) { reached.push({ boots, x, y: s.y, dir, delay }); break; }
+            if (player.onGround) { const st = plats.find(p => !p.b36Turret && Math.abs(player.y + player.h - p.y) < 3 && player.x + player.w > p.x && player.x < p.x + p.w); if (st) stoneHits[st.b36Id] = (stoneHits[st.b36Id] || 0) + 1; }
           }
         }
       }
       for (const k in keys) keys[k] = false;
       B36.core.S.testBoots = false;
-      player.invincible = 0; player.x = 300; player.y = GROUND_Y - player.h;
-      return { runs, reached: reached.slice(0, 5), n: reached.length };
+      windVents.forEach(v => { v.enabled = true; });
+      player.invincible = 0; player.x = 330; player.y = GROUND_Y - player.h;
+      return { runs, reached: reached.slice(0, 5), n: reached.length, stone: Object.keys(stoneHits).sort() };
     });
     assert.ok(res.runs > 300);
     assert.equal(res.n, 0, JSON.stringify(res.reached));
+    assert.deepEqual(res.stone, ['L1', 'L2', 'R1', 'R2'], 'every ordinary stone platform can be reached by jumping');
+  });
+
+  await t.test('legal: red balloon, blue balloon and umbrella + wind vent all reach a gun ledge', async () => {
+    await quiet(page);
+    const r = await page.evaluate(() => {
+      const ledges = platforms.filter(p => p.b36Turret);
+      const onLedge = () => player.onGround && ledges.find(t => Math.abs(player.y + player.h - t.y) < 3 && player.x + player.w > t.x && player.x < t.x + t.w);
+      const S = B36.core.S, out = {};
+      const reset = x => { S.balloons.length = 0; S.hold = null; S.regrab = 0; player.x = x; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; player.onGround = true; player.invincible = 9999; for (const k in keys) keys[k] = false; S.zWas = false; };
+      // balloons: grab with Z under a ledge, ride to the ceiling (auto release), land on the ledge
+      for (const [kind, x, steer] of [['red', 330, null], ['blue', 560, null]]) {
+        reset(x);
+        B36.core.spawnBalloon({ kind, x: x + 30, y: GROUND_Y - player.h - 20 });
+        keys['KeyZ'] = true; update(1, 16.667); keys['KeyZ'] = false;
+        let got = null;
+        for (let f = 0; f < 900 && !got; f++) { update(1, 16.667); const l = onLedge(); if (l) got = l.b36Id; }
+        out[kind] = { ledge: got, autoRelease: S.log.autoRelease };
+      }
+      // umbrella + wind vent: walk into the vent, let it lift 小V, then drift left / right onto a ledge
+      for (const dir of ['ArrowLeft', 'ArrowRight']) {
+        reset(CANVAS_W / 2 - player.w / 2);                   // stand on the vent
+        let got = null, umb = umbEquipped();
+        for (let f = 0; f < 260; f++) update(1, 16.667);
+        keys[dir] = true;
+        for (let f = 0; f < 600 && !got; f++) { update(1, 16.667); const l = onLedge(); if (l) got = l.b36Id; }
+        for (const k in keys) keys[k] = false;
+        out['vent-' + dir] = { ledge: got, umbrella: umb };
+      }
+      player.invincible = 0; reset(330); player.invincible = 0;
+      return out;
+    });
+    assert.equal(r.red.ledge, 'TL', JSON.stringify(r));
+    assert.equal(r.blue.ledge, 'TR', JSON.stringify(r));
+    assert.equal(r['vent-ArrowLeft'].ledge, 'TL', JSON.stringify(r));
+    assert.equal(r['vent-ArrowRight'].ledge, 'TR', JSON.stringify(r));
+    assert.ok(r['vent-ArrowLeft'].umbrella, 'with the umbrella out');
   });
 
   await t.test('grab a balloon with Z, rise, release with Z; ceiling releases automatically', async () => {
     await quiet(page);
     await page.evaluate(() => { player.x = 300; player.y = GROUND_Y - player.h; B36.core.spawnBalloon({ kind: 'blue', x: 345, y: GROUND_Y - player.h - 30 }); });
-    await page.keyboard.press('KeyZ');
+    await tap(page, 'KeyZ');
     await page.waitForFunction(() => boss36.debug().core.hold, undefined, { timeout: 2000 });
     const y0 = await page.evaluate(() => player.y);
     await page.waitForTimeout(600);
     assert.ok(await page.evaluate(y => player.y < y - 20, y0), 'a single balloon lifts 小V');
-    await page.keyboard.press('KeyZ');
+    await tap(page, 'KeyZ');
     assert.equal((await core(page)).hold, null);
     // grab again later and ride to the ceiling
     await page.evaluate(() => { B36.core.S.balloons.length = 0; B36.core.S.regrab = 0; player.x = 300; player.y = GROUND_Y - player.h; player.vy = 0; B36.core.spawnBalloon({ kind: 'blue', x: 330, y: GROUND_Y - player.h - 20 }); });
     await page.waitForTimeout(100);
-    await page.keyboard.press('KeyZ');
+    await tap(page, 'KeyZ');
     await page.waitForFunction(() => boss36.debug().core.hold, undefined, { timeout: 2000 });
-    await page.waitForFunction(() => boss36.debug().core.log.autoRelease >= 1, undefined, { timeout: 15000 });
+    const ar0 = await page.evaluate(() => B36.core.S.log.autoRelease);
+    await page.waitForFunction(n => boss36.debug().core.log.autoRelease > n, ar0, { timeout: 15000 });
     const c = await core(page);
     assert.equal(c.hold, null);
     assert.ok(c.balloons.length === 1 && !c.balloons[0].held, 'balloon keeps rising after 小V lets go');
@@ -118,11 +163,11 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
   await t.test('turret: reach by balloon, Z grab, auto fire, aim, E release, forced release by the Boss', async () => {
     await quiet(page);
     const tl = await page.evaluate(() => { const t = B36.core.turrets().find(p => p.b36Turret === 'left'); return { x: t.x, y: t.y, w: t.w }; });
-    // hang from a balloon above the left gun and press Z
-    await page.evaluate(t => { player.x = t.x + 30; player.y = t.y - player.h - 40; player.vy = 0; B36.core.spawnBalloon({ kind: 'blue', x: t.x + 60, y: t.y - player.h - 70 }); }, tl);
-    await page.keyboard.press('KeyZ');
+    // hang from a balloon just above the left gun and press Z (reaching the ledge legally is covered by the 'legal' test)
+    await page.evaluate(t => { player.x = t.x + 30; player.y = t.y - player.h - 10; player.vy = 0; B36.core.spawnBalloon({ kind: 'blue', x: t.x + 60, y: t.y - player.h - 30 }); }, tl);
+    await tap(page, 'KeyZ');
     await page.waitForFunction(() => boss36.debug().core.hold || boss36.debug().core.turret, undefined, { timeout: 2000 });
-    if (!(await core(page)).turret) await page.keyboard.press('KeyZ');
+    if (!(await core(page)).turret) await tap(page, 'KeyZ');
     await page.waitForFunction(() => boss36.debug().core.turret, undefined, { timeout: 3000 });
     await page.waitForFunction(() => boss36.debug().core.turret.shots >= 3, undefined, { timeout: 5000 });
     // keyboard aim
@@ -136,12 +181,11 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     const a2 = (await core(page)).turret.aim;
     assert.ok(Math.abs(a2.x - 720) < 6 && Math.abs(a2.y - 108) < 6, JSON.stringify(a2));
     // shells fall with gravity
-    const sh = await page.evaluate(() => new Promise(r => { const a = boss36.debug().core.shells[0]; setTimeout(() => r([a, boss36.debug().core.shells.find(s => true)]), 100); }));
-    assert.ok(sh[0], 'shells in flight');
-    await page.keyboard.press('KeyE');
+    await page.waitForFunction(() => boss36.debug().core.shells.length > 0, undefined, { timeout: 2000 });   // shells in flight
+    await tap(page, 'KeyE');
     assert.equal((await core(page)).turret, null);
     // forced release: water jet hits the gunner
-    await page.keyboard.press('KeyZ');
+    await tap(page, 'KeyZ');
     await page.waitForFunction(() => boss36.debug().core.turret, undefined, { timeout: 2000 });
     await page.evaluate(() => B36.hooks.playerHit.forEach(fn => fn('water')));
     assert.equal((await core(page)).turret, null);
