@@ -30,7 +30,6 @@ const ASSET_DIR = 'rpg-dual-continent-test/chapter3-temple-assets/';
 const ART = {
   required: {
     'A22 V1 Boss 密室背景': { status: 'approved-not-in-repo', note: '美術紀錄已核可 temple_boss_arena_bg.png，檔案未入庫；暫用 dungeon_bg.webp' },
-    '左右火砲台（獨立機關）': { status: 'missing', note: 'A25 火砲已併入 A24；平台上的獨立火砲台未交；以標示框代替' },
     '紫色魔力特效': { status: 'missing', note: '沒有正式特效圖；暫用 Canvas 漸層光霧' },
   },
   // Formal Boss art (approved, in the repository since Revision 5). ?bossart=frame draws the old labelled frames (QA).
@@ -302,17 +301,9 @@ function drawPlatform(p, cx) {
   return true;
 }
 function drawTurretFrame(p, cx) {
-  // CB03-05: formal turret base art (filled in by B03 when delivered) replaces the frame
-  if (window.B36 && B36.drawTurretBase && B36.drawTurretBase(p, cx)) return;
-  // Cannon turret: formal art not delivered — labelled frame on its platform.
-  const w = 84, h = 62, x = p.x - cx + (p.w - w) / 2, y = p.y - h;
-  ctx.save();
-  ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,170,90,.95)'; ctx.fillStyle = 'rgba(60,24,20,.55)';
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke();
-  ctx.setLineDash([]); ctx.fillStyle = '#ffd9a8'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(p.b36Turret === 'left' ? '左火砲台' : '右火砲台', x + w / 2, y + 26);
-  ctx.font = '10px sans-serif'; ctx.fillText('素材未入庫', x + w / 2, y + 42);
-  ctx.restore();
+  // P0-01 V1 formal cannon base (drawn by core). The old labelled "素材未入庫" frame is removed; if the art fails to
+  // load the ledge simply shows no base (the barrel still has a plain fallback line).
+  if (window.B36 && B36.drawTurretBase) B36.drawTurretBase(p, cx);
 }
 let debugLayers = query.get('bossdebug') === '1';
 function drawDebug() {
@@ -465,7 +456,7 @@ window.boss36 = Object.freeze({
 });
 // Internal namespace for the B02 / B03 modules (loaded after this file, same QA entry only).
 const B36 = window.B36 = {
-  VERSION, ARENA, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query,
+  VERSION, ARENA, ART, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query,
   A24_CANVAS, renderPanel, run,
   // A24 shared-canvas point → screen point at the current Boss pose (formal canvas coordinates)
   canvasToScreen(cx, cy, pose = bossPose()) {

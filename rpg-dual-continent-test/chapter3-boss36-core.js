@@ -17,12 +17,11 @@ Object.assign(P, {
   },
   hang: { string: 14, ceilingHandY: 56, regrabFrames: 24 },
   turret: { fireGapMs: 260, shellSpeed: 10.5, shellGravity: 0.16, shellR: 6, aimKeyPx: 6, aimTouchMul: 1.6, grabPadY: 96,
-    // CB03-01: barrel pivot above the gun ledge; the muzzle sits at the barrel tip and turns with it (360°).
-    pivotDy: -34, barrelLen: 40,
     // Boss direct hit: shells pass through the background Boss (no HP, "無效" shown at most this often)
     directPuffGapMs: 600,
-    // CB03-05: formal art slots — fill with delivered file names (chapter3-temple-assets/) to replace the QA shapes
-    art: { base: null, barrel: null, shell: null, crosshair: null, barrelPivot: null },
+    cannonScale: 0.18,      // P0-01 V1 display scale: base 596 px → 107 px wide, 83 px tall (beside a 114 px 小V)
+    shellDrawPx: 22,        // projectile art drawn this size (physics radius shellR unchanged)
+    reticlePx: 40,
   },
   drops: { kinds: ['balloon', 'coin', 'bandage'], lifeMs: 8000, blinkMs: 2500, coin: 3, landXMin: 200, landXMax: 760 },
 });
@@ -48,13 +47,18 @@ const ICONS = { balloon: 'assets/adventure/items/balloon_260_blue.png', coin: 'a
 const icons = {};
 for (const [k, path] of Object.entries(ICONS)) { const im = new Image(); im.src = resolveAdventureAssetSrc(path); icons[k] = im; }
 
-// CB03-05: formal turret / shell / crosshair art (file names filled in P.turret.art when delivered)
-const artImgs = {};
-function art(key) {
-  const f = P.turret.art[key]; if (!f) return null;
-  if (!artImgs[key] || artImgs[key].file !== f) { artImgs[key] = { file: f, ok: false }; B.loadArt('turret_' + key, f); }
-  return B.ready('turret_' + key) ? B.images['turret_' + key] : null;
-}
+// ── P0-01 V1 formal cannon (PM art review PASS, 2026-12-13) ────────────────────────────────────────
+// Anchors from boss36/P0-01-V1/manifest.json (local PNG pixels, x right, y down). The same art serves both guns;
+// it is mirrored for a left-facing barrel. charge_ring.png is delivered but has no matching mechanic → not used.
+const CANNON = {
+  dir: 'boss36/P0-01-V1/',
+  base: { file: 'base.png', w: 596, h: 461, mount: [298, 128], ground: [298, 445] },
+  barrel: { file: 'barrel.png', w: 597, h: 425, pivot: [305, 180], muzzle: [548, 184], grip: [141, 371] },
+  projectile: { file: 'projectile.png', w: 243, h: 253, center: [121, 126] },
+  reticle: { file: 'reticle.png', w: 277, h: 277, center: [138, 138] },
+};
+for (const k of ['base', 'barrel', 'projectile', 'reticle']) B.loadArt('cannon_' + k, CANNON.dir + CANNON[k].file);
+const cannonImg = k => B.ready('cannon_' + k) ? B.images['cannon_' + k] : null;
 
 // ── State ────────────────────────────────────────────────────────────────────────────────────────
 const S = {
@@ -124,9 +128,7 @@ function releaseBalloon(why) {
 }
 function grabTurret(t) {
   releaseBalloon('turret');
-  const right = t.b36Turret === 'left';                // left turret faces right
   S.turret = { p: t, side: t.b36Turret, fireAt: frameCount + 10, aim: null, lastDir: null };
-  player.facingRight = right;
   const h = B.combat.hurtRect();
   S.turret.aim = { x: h.x + h.w / 2, y: h.y + h.h * 0.55 };
 }
@@ -138,25 +140,40 @@ function releaseTurret(why) {
 function releaseAll(why) { if (S.hold) { releaseBalloon(why); S.log.forced.push(why); } releaseTurret(why); }
 B.hooks.playerHit.push(kind => releaseAll('boss-' + kind));   // Boss attacks (fire / water / hydrogen) force release
 
-function turretPivot(t) { return { x: t.x + t.w / 2, y: t.y + P.turret.pivotDy }; }
+function turretPivot(t) {
+  // the barrel pivot sits on the base mount; the base stands on the ledge (manifest ground anchor)
+  const k = P.turret.cannonScale, B0 = CANNON.base;
+  return { x: t.x + t.w / 2 + (B0.mount[0] - B0.ground[0]) * k, y: t.y - (B0.ground[1] - B0.mount[1]) * k };
+}
 function aimDir(T) {
   const p = turretPivot(T.p), dx = T.aim.x - p.x, dy = T.aim.y - p.y, d = Math.hypot(dx, dy);
   return d < 1 ? (T.lastDir ?? -Math.PI / 2) : (T.lastDir = Math.atan2(dy, dx));
 }
-// CB03-01: the muzzle turns with the barrel; a shell never starts inside a platform (it is pushed along the barrel
-// direction until it is clear of every platform, so aiming straight down off the ledge works).
+// A barrel point (local art pixels) → world, for a barrel pointing along dir. The art points right; a left-facing
+// barrel is the mirrored art rotated by (π − dir), so the hose always hangs below.
+function barrelPoint(t, dir, pt) {
+  const p = turretPivot(t), k = P.turret.cannonScale, Bl = CANNON.barrel;
+  const lx = (pt[0] - Bl.pivot[0]) * k, ly = (pt[1] - Bl.pivot[1]) * k;
+  const mirror = Math.cos(dir) < 0, th = mirror ? Math.PI - dir : dir;
+  const rx = lx * Math.cos(th) - ly * Math.sin(th), ry = lx * Math.sin(th) + ly * Math.cos(th);
+  return { x: p.x + (mirror ? -rx : rx), y: p.y + ry };
+}
+// CB03-01: the muzzle turns with the barrel (manifest muzzle anchor); a shell never starts inside a platform
 function turretMuzzle(t, dir) {
-  const p = turretPivot(t), L = P.turret.barrelLen, r = P.turret.shellR;
-  if (dir == null) return { x: p.x, y: p.y };
-  let x = p.x + Math.cos(dir) * L, y = p.y + Math.sin(dir) * L;
+  if (dir == null) return turretPivot(t);
+  const r = P.turret.shellR; let { x, y } = barrelPoint(t, dir, CANNON.barrel.muzzle);
   const inside = () => platforms.some(q => x + r > q.x && x - r < q.x + q.w && y + r > q.y && y - r < q.y + (q.h || 22));
   for (let i = 0; i < 40 && inside(); i++) { x += Math.cos(dir) * 2; y += Math.sin(dir) * 2; }
   return { x, y };
 }
+const turretGrip = (t, dir) => barrelPoint(t, dir, CANNON.barrel.grip);
 function stepTurret() {
   const T = S.turret, t = T.p, cfg = P.turret;
-  // lock 小V beside the gun
-  player.x = t.x + t.w / 2 - player.w / 2 + (T.side === 'left' ? -18 : 18);
+  // 小V holds the barrel grip (manifest anchor): facing along the barrel, front hand at the grip, feet on the ledge
+  const dir0 = aimDir(T), g = turretGrip(t, dir0), right = Math.cos(dir0) >= 0;
+  player.facingRight = right;
+  const hand = right ? 0.72 : 0.28;
+  player.x = Math.max(t.x - 22, Math.min(t.x + t.w - player.w + 22, g.x - player.w * hand));
   player.y = t.y - player.h; player.vx = player.vy = 0; player.onGround = true;
   // keyboard aim (mouse / touch are event driven below)
   // keyboard arrows; on phones the left control area is a relative aim pad while on the gun (◀▶ do not move)
@@ -356,34 +373,34 @@ B.hooks.front.push(cx => {
     ctx.drawImage(B.images['pop_' + f], p.x - cx - A03.body[0] * k, p.y - A03.body[1] * k, A03.w * k, A03.h * k);
   }
   for (const s of S.shells) {
-    if (art('shell')) { const im = art('shell'), d = s.r * 2.6; ctx.drawImage(im, s.x - cx - d / 2, s.y - d / 2, d, d); continue; }
+    const im = cannonImg('projectile');
+    if (im) { const P0 = CANNON.projectile, k = P.turret.shellDrawPx / P0.w; ctx.drawImage(im, s.x - cx - P0.center[0] * k, s.y - P0.center[1] * k, P0.w * k, P0.h * k); continue; }
     ctx.fillStyle = '#2b2b33'; ctx.beginPath(); ctx.arc(s.x - cx, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2; ctx.stroke();
   }
   for (const p of S.puffs || []) { ctx.save(); ctx.globalAlpha = 1 - p.age / 24; ctx.fillStyle = '#ddd'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('無效', p.x - cx, p.y - p.age); ctx.restore(); }
-  // gun barrels: both guns always show their barrel (QA shape until the formal turret art arrives); the held one
-  // turns with the aim, and its crosshair is shown
+  // P0-01 cannon barrels (both guns; the held one turns with the aim) + reticle
   for (const t of turrets()) {
     const held = S.turret && S.turret.p === t, p = turretPivot(t);
-    const dir = held ? aimDir(S.turret) : (t.b36Turret === 'left' ? -0.35 : Math.PI + 0.35);
-    const tip = turretMuzzle(t, dir);
+    const dir = held ? aimDir(S.turret) : (t.b36Turret === 'left' ? 0 : Math.PI);    // idle: facing the Boss side
+    const im = cannonImg('barrel');
     ctx.save();
-    if (art('barrel')) {
-      const im = art('barrel'), pv = P.turret.art.barrelPivot || [0, im.naturalHeight / 2], k = (P.turret.barrelLen + 8) / (im.naturalWidth - pv[0]);
-      ctx.translate(p.x - cx, p.y); ctx.rotate(dir); ctx.drawImage(im, -pv[0] * k, -pv[1] * k, im.naturalWidth * k, im.naturalHeight * k);
-    } else {
-      ctx.lineCap = 'round'; ctx.strokeStyle = held ? '#ffb35c' : 'rgba(255,179,92,.55)'; ctx.lineWidth = 9;
-      ctx.beginPath(); ctx.moveTo(p.x - cx, p.y); ctx.lineTo(p.x - cx + Math.cos(dir) * P.turret.barrelLen, p.y + Math.sin(dir) * P.turret.barrelLen); ctx.stroke();
-      ctx.fillStyle = '#6b4a2a'; ctx.beginPath(); ctx.arc(p.x - cx, p.y, 9, 0, Math.PI * 2); ctx.fill();
+    if (im) {
+      const k = P.turret.cannonScale, Bl = CANNON.barrel, mirror = Math.cos(dir) < 0;
+      ctx.translate(p.x - cx, p.y);
+      if (mirror) { ctx.scale(-1, 1); ctx.rotate(Math.PI - dir); } else ctx.rotate(dir);
+      ctx.drawImage(im, -Bl.pivot[0] * k, -Bl.pivot[1] * k, Bl.w * k, Bl.h * k);
+    } else {                                                                            // load failure fallback only
+      const tip = turretMuzzle(t, dir);
+      ctx.lineCap = 'round'; ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.moveTo(p.x - cx, p.y); ctx.lineTo(tip.x - cx, tip.y); ctx.stroke();
     }
     ctx.restore();
     if (held) {
-      const a = S.turret.aim;
-      if (art('crosshair')) { const im = art('crosshair'); ctx.drawImage(im, a.x - cx - 20, a.y - 20, 40, 40); }
+      const a = S.turret.aim, rim = cannonImg('reticle');
+      if (rim) { const R = CANNON.reticle, k = P.turret.reticlePx / R.w; ctx.drawImage(rim, a.x - cx - R.center[0] * k, a.y - R.center[1] * k, R.w * k, R.h * k); }
       else {
         ctx.save(); ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(a.x - cx, a.y, 14, 0, Math.PI * 2); ctx.moveTo(a.x - cx - 20, a.y); ctx.lineTo(a.x - cx + 20, a.y); ctx.moveTo(a.x - cx, a.y - 20); ctx.lineTo(a.x - cx, a.y + 20); ctx.stroke();
-        ctx.setLineDash([4, 6]); ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(tip.x - cx, tip.y); ctx.lineTo(a.x - cx, a.y); ctx.stroke();
-        ctx.restore();
+        ctx.beginPath(); ctx.arc(a.x - cx, a.y, 14, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       }
     }
   }
@@ -411,11 +428,14 @@ Object.assign(B.actions, {
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B03</b> ' + btn('b03spawn', S.spawner ? '氣球生成 ON' : '氣球生成 OFF') + btn('b03drop', '掉落'));
 B.drawTurretBase = (p, cx) => {
-  const im = art('base'); if (!im) return false;
-  const w = p.w * 0.7, h = w * im.naturalHeight / im.naturalWidth;
-  ctx.drawImage(im, p.x - cx + (p.w - w) / 2, p.y - h + 4, w, h);
+  // P0-01 base: ground anchor on the ledge top, centred; mirrored for the right-hand gun (faces left)
+  const im = cannonImg('base'); if (!im) return false;
+  const k = P.turret.cannonScale, B0 = CANNON.base, gx = p.x - cx + p.w / 2, gy = p.y;
+  ctx.save(); ctx.translate(gx, gy); if (p.b36Turret === 'right') ctx.scale(-1, 1);
+  ctx.drawImage(im, -B0.ground[0] * k, -B0.ground[1] * k, B0.w * k, B0.h * k);
+  ctx.restore();
   return true;
 };
-B.core = { S, A03, POP, a03Ready, gripDy, spawnBalloon, releaseAll, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
+B.core = { S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, releaseAll, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
 B.renderPanel();
 })();

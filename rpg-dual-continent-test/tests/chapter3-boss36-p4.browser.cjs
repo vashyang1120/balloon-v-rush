@@ -1,6 +1,6 @@
 'use strict';
 // 3-6 formal-art batch (2026-12-13): A03 explosion judging QA view, A04 no infinite stagger.
-// (A02 / P0-01 art checks are added to this file with their commits.)
+// A02 balloon / helium-pop art, P0-01 V1 formal cannon.
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
 const { test } = require('node:test');
@@ -100,6 +100,58 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
     assert.equal(r.he.result, 'resist'); assert.equal(r.he.state, 'fireCharge', 'attack not interrupted'); assert.ok(r.he.tele);
     assert.equal(r.h2, 1, 'hydrogen damage unaffected');
     assert.equal(r.after.result, 'stagger'); assert.equal(r.after.state, 'stagger');
+  });
+
+  await t.test('P0-01: formal cannon — manifest anchors, 360° aim, muzzle turns with the barrel, grip, no QA frame', async () => {
+    const r = await page.evaluate(() => {
+      const S = B36.core.S, K = B36.core.CANNON, k = B36_PARAMS.turret.cannonScale; T.calm(); T.ms(3200);
+      const out = { ready: ['base', 'barrel', 'projectile', 'reticle'].every(n => B36.ready('cannon_' + n)), sides: {} };
+      for (const side of ['left', 'right']) {
+        const t = B36.core.turrets().find(q => q.b36Turret === side);
+        player.x = t.x + 30; player.y = t.y - player.h; player.onGround = true; B36.core.grabTurret(t);
+        const pv = B36.core.turretPivot(t), rows = [];
+        for (let deg = 0; deg < 360; deg += 30) {
+          const a = deg * Math.PI / 180; S.turret.aim = { x: pv.x + Math.cos(a) * 200, y: pv.y + Math.sin(a) * 200 }; S.turret.fireAt = frameCount + 9999;
+          T.step(1); S.shells.length = 0;
+          const dir = B36.core.aimDir(S.turret), m = B36.core.turretMuzzle(t, dir), raw = B36.core.barrelPoint(t, dir, K.barrel.muzzle);
+          const md = Math.atan2(raw.y - pv.y, raw.x - pv.x), err = Math.abs(Math.atan2(Math.sin(md - dir), Math.cos(md - dir)));
+          const g = B36.core.turretGrip(t, dir), hand = player.x + player.w * (player.facingRight ? 0.72 : 0.28);
+          S.turret.fireAt = frameCount; T.step(1); const shell = S.shells[0];
+          const sv = shell ? Math.atan2(shell.vy, shell.vx) : null;
+          rows.push({ deg, err: +err.toFixed(3), muzzleDist: +Math.hypot(m.x - pv.x, m.y - pv.y).toFixed(1), gripGap: +Math.abs(g.x - hand).toFixed(1), facing: player.facingRight, fired: !!shell, sv });
+        }
+        out.sides[side] = { pivotAboveLedge: +(t.y - pv.y).toFixed(1), expectPivot: +((K.base.ground[1] - K.base.mount[1]) * k).toFixed(1), rows };
+        B36.core.releaseTurret(); S.shells.length = 0;
+      }
+      // drawing: base / barrel / projectile / reticle art used, no '素材未入庫' frame text
+      const t = B36.core.turrets()[0]; player.x = t.x + 30; player.y = t.y - player.h; B36.core.grabTurret(t);
+      S.turret.aim = { x: 600, y: 200 }; S.turret.fireAt = frameCount; T.step(3);
+      const used = new Set(), texts = []; const o = ctx.drawImage, f = ctx.fillText;
+      ctx.drawImage = function (im) { for (const n of ['base', 'barrel', 'projectile', 'reticle']) if (im === B36.images['cannon_' + n]) used.add(n); return o.apply(this, arguments); };
+      ctx.fillText = function (s) { texts.push(String(s)); return f.apply(this, arguments); };
+      draw(); ctx.drawImage = o; ctx.fillText = f;
+      out.used = [...used].sort(); out.frameText = texts.some(s => /素材未入庫|左火砲台|右火砲台/.test(s));
+      out.missingList = Object.keys(B36.ART ? B36.ART.required || {} : {});
+      B36.core.releaseTurret(); S.shells.length = 0;
+      return out;
+    });
+    assert.equal(r.ready, true, 'P0-01 art loaded');
+    assert.deepEqual(r.used, ['barrel', 'base', 'projectile', 'reticle']);
+    assert.equal(r.frameText, false, 'QA turret frame removed');
+    assert.ok(!r.missingList.some(n => n.includes('火砲台')), 'turret no longer listed as missing art');
+    for (const side of ['left', 'right']) {
+      const S = r.sides[side];
+      assert.ok(Math.abs(S.pivotAboveLedge - S.expectPivot) < 0.5, side + ' pivot on the base mount');
+      assert.equal(S.rows.length, 12);
+      for (const row of S.rows) {
+        assert.ok(row.err < 0.06, side + ' ' + row.deg + '° muzzle follows the barrel (' + row.err + ')');
+        assert.ok(row.muzzleDist > 38, side + ' ' + row.deg + '° muzzle out at the barrel tip');
+        assert.ok(row.fired, side + ' ' + row.deg + '° fires');
+        if (row.deg % 180 !== 90) assert.equal(row.facing, Math.cos(row.deg * Math.PI / 180) > 0, side + ' ' + row.deg + '° faces along the barrel');   // straight up/down: either side
+      }
+      // grip: hand at the barrel grip when the grip lies over the ledge (it is clamped near the ledge ends)
+      assert.ok(S.rows.filter(x => x.gripGap < 3).length >= 6, side + ' hand at the grip for most angles');
+    }
   });
 
   await t.test('A03: QA judging view — explosion radii, Boss hit area, hit / miss results', async () => {

@@ -184,7 +184,8 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     await page.waitForFunction(() => boss36.debug().core.shells.length > 0, undefined, { timeout: 2000 });   // shells in flight
     await tap(page, 'KeyZ');                                  // Patch 3: Z again lets go (no E key)
     assert.equal((await core(page)).turret, null);
-    // forced release: water jet hits the gunner
+    // forced release: water jet hits the gunner (wait a few frames so the release key-up is seen before the next press)
+    await page.waitForTimeout(200);
     await tap(page, 'KeyZ');
     await page.waitForFunction(() => boss36.debug().core.turret, undefined, { timeout: 2000 });
     await page.evaluate(() => B36.hooks.playerHit.forEach(fn => fn('water')));
