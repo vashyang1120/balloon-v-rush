@@ -195,7 +195,7 @@ test('3-6 P0-02 formal Boss rig in the fight', { timeout: 600000 }, async t => {
       T.ground(150); B36.actions.b02fire(); T.until(() => boss36.debug().state === 'fireAim'); T.step(2); o.attack = heads();
       T.calm(); B36.combat.C.firstDamage = true; B36.combat.C.invulnMs = 0; const h = B36.combat.hurtRect();   // firstDamage: skip the awakening pause
       B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.6, 'h2', 'test'); T.step(2); o.hurt = heads();
-      T.step(40); o.afterHurt = heads();
+      T.step(Math.ceil(B36_PARAMS.bossInvulnMs / 16.667) + 2); o.afterHurt = heads();   // hurt face lasts the invulnerability (Patch 4 B02)
       B36.combat.C.resistUntil = -1; o.he = B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.6, 'he', 'test').result; o.st = boss36.debug().state; T.step(2); o.stagger = heads();
       T.until(() => boss36.debug().state === 'idle'); T.step(2); o.back = heads();
       return o;

@@ -18,7 +18,7 @@ const P = window.B36_PARAMS = window.B36_PARAMS || {};
 Object.assign(P, {
   maxHp: 8,                 // ORANGE_KING.MAX_HP
   h2BossDamage: 1,          // one hydrogen explosion = 1 (橘子王 cooldown cap was 2 per window)
-  bossInvulnMs: 300,        // ORANGE_KING.HURT_INVULN_MS
+  bossInvulnMs: 2000,       // Patch 4 B02: 2000 ms after an effective hydrogen hit (was ORANGE_KING.HURT_INVULN_MS 300)
   idleBeforeAttackMs: 1100, // ORANGE_KING_TIMING.IDLE_BEFORE_PATTERN
   betweenAttacksMs: 400,    // CB02: short idle after each recover window (the recover window is the counter gap)
   // CB02-06 gradual introduction: single shot → water → 3-shot sweep, then repeat. The 5-shot (enhanced) sweep is
@@ -107,9 +107,42 @@ if (B.rig) B.rig.setGoal(kind => {
   }
   return null;                                                                      // rest pose (producer's assembly)
 });
-function hurtRect() {
+// Patch 4 B01: the Boss's effective hit area follows the formal rig — head, torso and both arms (shoulder → elbow →
+// wrist). The weapons are not part of it. Shapes in rig px, turned into screen shapes every call.
+P.hurtShape = P.hurtShape || {
+  head: { c: [183, -70], r: 100 },            // hat + face
+  torso: { x0: 48, x1: 318, y0: 0 },          // coat, from the collar down to the floor line
+  upperArmR: 44, forearmR: 40,                // capsule radii (sleeve half-width)
+};
+function hurtShapes() {
+  if (!rigOn()) { const h = hurtRectOld(); return [{ type: 'rect', x: h.x, y: h.y, w: h.w, h: h.h, part: 'body' }]; }
+  const tf = B.rig.tf(), sol = B.rig.solution(), S = P.hurtShape, sc = p => B.rig.screen(p, tf), k = tf.k;
+  const hc = sc(S.head.c), t0 = sc([S.torso.x0, S.torso.y0]), t1 = sc([S.torso.x1, 0]);
+  const out = [{ type: 'circle', x: hc.x, y: hc.y, r: S.head.r * k, part: 'head' },
+    { type: 'rect', x: t0.x, y: t0.y, w: t1.x - t0.x, h: Math.max(0, GROUND_Y - t0.y), part: 'torso' }];
+  for (const kind of ['fire', 'water']) {
+    const a = sol.arms[kind], sh = sc(a.shoulder), el = sc(a.elbow), wr = sc(a.wrist);
+    out.push({ type: 'capsule', a: sh, b: el, r: S.upperArmR * k, part: kind + 'Upper' }, { type: 'capsule', a: el, b: wr, r: S.forearmR * k, part: kind + 'Forearm' });
+  }
+  return out;
+}
+function shapeGap(sh, x, y) {   // distance from (x, y) to the shape (0 inside)
+  if (sh.type === 'circle') return Math.max(0, Math.hypot(x - sh.x, y - sh.y) - sh.r);
+  if (sh.type === 'rect') { const nx = Math.max(sh.x, Math.min(x, sh.x + sh.w)), ny = Math.max(sh.y, Math.min(y, sh.y + sh.h)); return Math.hypot(x - nx, y - ny); }
+  const ab = [sh.b.x - sh.a.x, sh.b.y - sh.a.y], L2 = ab[0] ** 2 + ab[1] ** 2 || 1;
+  const t = Math.max(0, Math.min(1, ((x - sh.a.x) * ab[0] + (y - sh.a.y) * ab[1]) / L2));
+  return Math.max(0, Math.hypot(x - (sh.a.x + ab[0] * t), y - (sh.a.y + ab[1] * t)) - sh.r);
+}
+const hurtGap = (x, y) => Math.min(...hurtShapes().map(sh => shapeGap(sh, x, y)));
+function hurtRectOld() {
   const [x1, y1, x2, y2] = P.canvas.hurt, a = B.canvasToScreen(x1, y1), b = B.canvasToScreen(x2, y2);
   return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+}
+// bounding torso rect (float texts, default turret aim, ring drop) — the judging itself uses hurtShapes()
+function hurtRect() {
+  const sh = hurtShapes().find(s => s.type === 'rect'), hd = hurtShapes().find(s => s.part === 'head');
+  if (!hd) return { x: sh.x, y: sh.y, w: sh.w, h: sh.h };
+  const top = hd.y - hd.r; return { x: sh.x, y: top, w: sh.w, h: sh.y + sh.h - top };
 }
 const center = () => ({ x: player.x + player.w / 2, y: player.y + player.h / 2 });
 const circleRect = (cx, cy, r, q) => {
@@ -311,8 +344,7 @@ function stepWet() {
 function explode(x, y, kind, source) {
   const e = explodeCore(x, y, kind, source);
   // A03: judging log for the QA view (what the explosion actually did to the Boss)
-  const h = hurtRect(), nx = Math.max(h.x, Math.min(x, h.x + h.w)), ny = Math.max(h.y, Math.min(y, h.y + h.h));
-  C.hitLog.push({ kind, x: Math.round(x), y: Math.round(y), r: e.r, result: e.result || 'miss', gap: Math.round(Math.hypot(x - nx, y - ny) - e.r), frame: frameCount, source: e.source });
+  C.hitLog.push({ kind, x: Math.round(x), y: Math.round(y), r: e.r, result: e.result || 'miss', gap: Math.round(hurtGap(x, y) - e.r), frame: frameCount, source: e.source });
   if (C.hitLog.length > 40) C.hitLog.shift();
   return e;
 }
@@ -329,7 +361,7 @@ function explodeCore(x, y, kind, source) {
   const pb = playerBox();
   if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
   if (!bossFighting()) { e.result = 'not-fighting'; return e; }
-  if (circleRect(x, y, r, hurtRect())) {
+  if (hurtGap(x, y) <= r) {                            // B01: explosion circle touches head / torso / an arm
     if (kind === 'he') {
       // A04: no infinite control — a burst during the stagger neither extends nor restarts it; during the resistance
       // window after it, helium does nothing to the Boss (no stagger, no interrupt). Hydrogen is never affected.
@@ -354,13 +386,16 @@ function damageBoss(amount, x, y) {
   C.hp = Math.max(0, C.hp - amount);
   C.invulnMs = P.bossInvulnMs;
   C.bossDamageLog.push({ amount, hp: C.hp, frame: frameCount });
-  // B05: hit feedback aligned with the 2-4 橘子王 formal rule (flash 260 ms, red "-n" float text, 160 ms / 3 px shake).
+  // B05: hit feedback per the 2-4 橘子王 rule (60 ms blink, red "-n" float text, 160 ms / 3 px shake); Patch 4 B02: the
+  // blink lasts the whole 2000 ms invulnerability.
   // The 橘子王 hurt sound is NOT borrowed (3-6 Boss sound not delivered; see ASSET-INVENTORY.md).
-  B.boss.hurtMs = 260;
+  // B02: 橘子王 blink rule (60 ms on / off, 'lighter' 0.55) for the whole invulnerability; rounded up to a whole
+  // 120 ms cycle so the blink starts with a flash, like the 橘子王 260 ms
+  B.boss.hurtMs = Math.ceil(P.bossInvulnMs / 120) * 120;
   const h = hurtRect();
   C.floats.push({ text: '-' + amount, x: h.x + h.w / 2, y: h.y + h.h * 0.3, ms: 0, color: '#ff5c5c' });
   C.shakeMs = Math.max(C.shakeMs, 160); C.shakePower = Math.max(C.shakePower, 3);
-  if (B.rig) B.rig.hurt(36);                          // P0-02: hurt face 600 ms
+  if (B.rig) B.rig.hurt(frames(P.bossInvulnMs));      // hurt face for the whole invulnerability (B02)
   B.run('bossDamaged', { x, y, hp: C.hp });          // B03: drops (balloon / coin / bandage)
   if (!C.firstDamage) { C.firstDamage = true; startAwakening(); }
   else if (C.hp <= 0) { C.shots.length = 0; C.jet = null; B.setState('defeated'); }
@@ -515,11 +550,19 @@ const RESULT = { hit: ['命中', '#4dff9a'], miss: ['未命中', '#ff5b6e'], inv
   'stagger-active': ['僵直中（不延長）', '#ffd36b'], resist: ['抗性（無效）', '#ffd36b'], 'not-fighting': ['Boss 非戰鬥狀態', '#aaa'] };
 B.hooks.front.push(cx => {
   if (!hitView) return;
-  const h = hurtRect();
   ctx.save();
-  ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 2; ctx.setLineDash([8, 5]); ctx.strokeRect(h.x - cx, h.y, h.w, h.h); ctx.setLineDash([]);
-  ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left';
-  ctx.fillText('Boss 受擊區（實際判定）', h.x - cx + 4, h.y + 14);
+  ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 2; ctx.setLineDash([8, 5]); ctx.fillStyle = 'rgba(255,77,109,.10)';
+  for (const sh of hurtShapes()) {
+    ctx.beginPath();
+    if (sh.type === 'circle') ctx.arc(sh.x - cx, sh.y, sh.r, 0, Math.PI * 2);
+    else if (sh.type === 'rect') ctx.rect(sh.x - cx, sh.y, sh.w, sh.h);
+    else { const a = Math.atan2(sh.b.y - sh.a.y, sh.b.x - sh.a.x);
+      ctx.arc(sh.a.x - cx, sh.a.y, sh.r, a + Math.PI / 2, a - Math.PI / 2); ctx.arc(sh.b.x - cx, sh.b.y, sh.r, a - Math.PI / 2, a + Math.PI / 2); ctx.closePath(); }
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  { const h = hurtRect(); ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('Boss 受擊區（實際判定：頭、身體、雙臂）', h.x - cx + 4, h.y + 14); }
   // balloon hit circles (physics radius) — compare with the drawn balloon
   if (B.core) for (const b of B.core.S.balloons) { ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(b.x - cx, b.y, B36_PARAMS.balloons.r, 0, Math.PI * 2); ctx.stroke(); }
   for (const e of C.hitLog) {
@@ -702,6 +745,6 @@ Object.assign(B.actions, {
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B02</b> ' + btn('b02fire', '單發') + btn('b02sweep', '掃射3') + btn('b02sweep5', '掃射5')
   + btn('b02water', '水柱') + btn('b02h2', '氫爆') + btn('b02he', '氦爆') + btn('b02hp', 'HP重置'));
-B.combat = { P, C, explode, damageBoss, hurtRect, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
+B.combat = { P, C, explode, damageBoss, hurtRect, hurtShapes, hurtGap, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
 B.renderPanel();
 })();

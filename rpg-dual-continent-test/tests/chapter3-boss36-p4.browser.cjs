@@ -172,9 +172,12 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
       const h = B36.combat.hurtRect();
       C.firstDamage = true; C.invulnMs = 0;
       const hit = B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.5, 'h2', 'test');
-      const miss = B36.combat.explode(h.x - 92 - 40, h.y + h.h * 0.5, 'h2', 'test');              // 40 px outside the column
-      const inv = B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.5, 'h2', 'test');               // within the 300 ms invulnerability
-      const he = B36.combat.explode(h.x + h.w + 60, h.y + h.h * 0.5, 'he', 'test');               // 60 px out → inside 84 px
+      // Patch 4 B01: the hit area is head + torso + arms → pick test points by their real distance to it
+      const pts = []; for (let x = 20; x <= 940; x += 10) for (let y = 30; y <= 450; y += 10) pts.push([x, y, B36.combat.hurtGap(x, y)]);
+      const far = pts.find(p => p[2] > 92 + 40), near = pts.find(p => p[2] > 55 && p[2] < 65);
+      const miss = B36.combat.explode(far[0], far[1], 'h2', 'test');                                // > 40 px beyond the 92 px radius
+      const inv = B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.5, 'h2', 'test');               // within the 2000 ms invulnerability
+      const he = B36.combat.explode(near[0], near[1], 'he', 'test');                               // ~60 px out → inside 84 px
       const texts = []; const o = ctx.fillText; ctx.fillText = function (s) { texts.push(String(s)); return o.apply(this, arguments); };
       draw(); ctx.fillText = o;
       return { log: boss36.debug().combat.hitLog.slice(-4), texts, on: boss36.debug().combat.hitView };

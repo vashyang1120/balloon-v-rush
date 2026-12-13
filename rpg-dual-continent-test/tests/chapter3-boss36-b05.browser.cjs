@@ -54,22 +54,22 @@ test('3-6 B05-C combat engineering', { timeout: 300000 }, async t => {
     assert.equal(new Set(ys).size, 1, 'same y every frame: ' + [...new Set(ys)].join(','));
   });
 
-  await t.test('hit feedback = 橘子王 rule: 260 ms flash, red "-1", 160 ms shake; no borrowed hurt sound', async () => {
+  await t.test('hit feedback = 橘子王 rule: blink for the whole invulnerability (Patch 4: 2000 ms), red "-1", 160 ms shake; no borrowed hurt sound', async () => {
     const r = await page.evaluate(() => {
       const played = []; const o = window.sfxPlay; window.sfxPlay = function (k) { played.push(k); return o.apply(this, arguments); };
       B36.combat.C.firstDamage = true;                                   // skip the awakening pause for this check
-      const hp0 = B36.combat.C.hp; B36.combat.P.bossInvulnMs = 300; B36.combat.C.invulnMs = 0;
+      const hp0 = B36.combat.C.hp; B36.combat.C.invulnMs = 0;
       B36.combat.damageBoss(1, 480, 200);
       const d0 = boss36.debug().combat.feedback;
       const shake = getOrangeKingShakeOffset();
       const trace = boss36.traceFrame();
-      for (let i = 0; i < 20; i++) update(1, 16.667);                   // 333 ms later
+      for (let i = 0; i < 128; i++) update(1, 16.667);                  // 2133 ms later
       const d1 = boss36.debug().combat.feedback;
       window.sfxPlay = o;
       return { hp: [hp0, B36.combat.C.hp], d0, d1, shake, flash: trace.includes('boss-flash'), played };
     });
     assert.equal(r.hp[1], r.hp[0] - 1);
-    assert.equal(r.d0.hurtMs, 260); assert.deepEqual(r.d0.floats, ['-1']); assert.equal(r.d0.shakeMs, 160);
+    assert.ok(r.d0.hurtMs >= 2000 && r.d0.hurtMs < 2120, 'blink ' + r.d0.hurtMs); assert.deepEqual(r.d0.floats, ['-1']); assert.equal(r.d0.shakeMs, 160);
     assert.ok(r.shake && Math.abs(r.shake.x) <= 3 && Math.abs(r.shake.y) <= 1.8, JSON.stringify(r.shake));
     assert.ok(r.flash, 'white flash pass drawn');
     assert.equal(r.d1.hurtMs, 0); assert.equal(r.d1.shakeMs, 0);
