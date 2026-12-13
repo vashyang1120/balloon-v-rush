@@ -1,6 +1,6 @@
 # 3-6 詐術師 Boss｜正式設計文件（施工基準）
 
-來源：派對島總 PM「3-6 Boss B02＋B03」（2026-12-13）、「B02＋B03 Patch 1」（2026-12-13）、「B04 正式續行」（2026-12-13）、B01 與 Visual Reference Correction（2026-12-12）。
+來源：派對島總 PM「3-6 Boss B02＋B03」（2026-12-13）、「B02＋B03 Patch 1」（2026-12-13）、「B04 正式續行」、「B04 初審與 B05 續行」（2026-12-13）、B01 與 Visual Reference Correction（2026-12-12）。
 本文件是後續施工的基準。尚未定案的數值都已參數化（`window.B36_PARAMS`），等製作人試玩後再定。
 
 ## 視覺基準（B01 Visual Reference）
@@ -90,6 +90,26 @@
 
 只做相容性檢查與試合併，不合併。結果與方案見 `COMPAT-3-5.md`。
 
+## B05｜規格修正與後續工程（2026-12-13）
+
+B04 為初步認可，等製作人實機驗收，**沒有整體 LOCK**。
+
+| # | 規格修正 | 狀態 |
+|---|---|---|
+| 1 | 背景及遊戲內 Boss 不要求待機呼吸、眨眼或無必要的循環動畫，遵循既有角色動畫規則。 | 已套用（拿掉待機浮動） |
+| 2 | 保留自然靜態 Idle；表情與肢體變化只服務實際劇情及戰鬥事件。 | 已套用 |
+| 3 | 失敗重試以橘子王正式規則為基準，不建立新的玩家重試選項；精簡重試只留 QA。 | 已套用 |
+| 4 | 登場台詞、現身方式、正式演出順序等待總 PM 劇情確認，不自行新增。 | 維持佔位 |
+| 5 | A23 維持正式外觀 LOCK；不強制 A23 V2／A24 V3 重繪。 | 已套用：A23、A24 V2 為正式 Boss 圖 |
+
+| 項目 | 文件 |
+|---|---|
+| B05-A 正式美術整合規格（分 5 批） | `ANIMATION-REQUIREMENTS.md` |
+| B05-B 正式素材與音效清冊 | `ASSET-INVENTORY.md` |
+| B05-C 後續戰鬥工程、3-5 測試失敗交接 | `B05.md` |
+
+未定案、不設計：三型態戰鬥、劇情、結局。等總 PM 確認：正式入口 HP、地圖、小狗、通關存檔、筆記劇情。
+
 ## LOCK
 
 - 不改 3-5、共用物理、既有關卡。
@@ -100,4 +120,5 @@
 - B01：`rpg-dual-continent-test/chapter3-boss36.js`（場景、狀態機、QA 入口，見 `B01.md`）
 - B02：`rpg-dual-continent-test/chapter3-boss36-combat.js`（見 `B02.md`）
 - B03：`rpg-dual-continent-test/chapter3-boss36-core.js`（見 `B03.md`）
-- B04：`rpg-dual-continent-test/chapter3-boss36-intro.js`（見 `B04.md`、`ANIMATION-REQUIREMENTS.md`、`COMPAT-3-5.md`）
+- B04：`rpg-dual-continent-test/chapter3-boss36-intro.js`（見 `B04.md`、`COMPAT-3-5.md`）
+- B05：既有 3-6 檔案（見 `B05.md`、`ANIMATION-REQUIREMENTS.md`、`ASSET-INVENTORY.md`）

@@ -70,3 +70,5 @@
 | Ordinary 3-4 portal preserves a learned recipe without granting a hammer | 通過 | 通過 |
 
 兩項失敗在沒有 3-6 的 3-5 分支上同樣發生，不是 3-6 造成的。原因未追查（屬 3-5 範圍，本次不修改 3-5）；可能和這個環境無法連線 `vashyang1120.github.io` 有關，請 3-5 工程確認。
+
+**B05**：兩項失敗的完整測試名稱、重現指令、錯誤訊息與位置已整理給工程 8，見 `B05.md` 第 2 節。B04 試合併結果保留不變。
