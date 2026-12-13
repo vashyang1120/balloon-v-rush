@@ -23393,12 +23393,53 @@ const WORLD_MAP = {
     ],
     routes: [['1-1', '1-2b'], ['1-2b', '1-3'], ['1-3', '2-1'], ['2-1', '2-2'], ['2-2', '2-3'], ['2-3', '2-4']],
     transport: 'flyingHome',
+  }, {
+    // ART-MAP-C2 V1 PASS_LOCK: exact percentages from the approved nodes.json.
+    id: 'continent2', name: '第二大陸',
+    image: 'assets/adventure/ui/map/map_continent_02.png', w: 1672, h: 941,
+    home: 'assets/adventure/ui/map/map_flying_home.png',
+    nodes: [
+      { stageId: '3-1', label: '3-1', x: 22.248804, y: 68.119022 },
+      { stageId: '3-2', label: '3-2', x: 26.016746, y: 33.687566 },
+      { stageId: '3-3', label: '3-3', x: 38.875598, y: 50.478215 },
+      { stageId: '3-4', label: '3-4', x: 48.744019, y: 29.861849 },
+      { stageId: '3-5', label: '3-5', x: 69.37799, y: 57.70457 },
+      { stageId: '3-6', label: '3-6', x: 80.083732, y: 31.030818, boss: true },
+    ],
+    routes: [['3-1','3-2'], ['3-2','3-3'], ['3-3','3-4'], ['3-4','3-5'], ['3-5','3-6']],
+    transport: 'flyingHome',
   }],
   links: [],   // 大陸之間的交通（港口／船／火車／馬車／特殊飛行）— 尚未開放
 };
 const H2_MAP_DEV_LS = 'balloonV_dev_mapNodes';   // 只有開發工具會讀寫（正式玩家不使用）
+// Existing free practice is a first-continent mode; C2 departures must use their
+// existing entry gates (dog, umbrella, temple runtime), never the generic practice loader.
+function c2MapAnchorId() {
+  const idx = (advPlayMode === 'practice' || advPlayMode === 'bossRematch') && advHomeCtx ? advHomeCtx.levelIndex : currentLevelIndex;
+  const id = (LEVELS[idx] || {}).stageId;
+  if (id !== '3-4') return id;
+  const f = playerInventory.c2Flow || {};
+  if (f.temple?.retryAtHome || f.temple?.recovery?.atHome ||
+      (gameState === 'clear' && (f.stage35?.claimed || f.stage35Clears > 0))) return '3-5';
+  return id;
+}
+function c2MapProgress(c) {
+  const ids = c.nodes.map(n => n.stageId), cur = ids.indexOf(c2MapAnchorId());
+  const f = playerInventory.c2Flow || {}, cleared = new Set();
+  // Same saved completion records as native C2 flow; never infer completion from a dev entry.
+  for (let i = 0; i < 5; i++) {
+    const key = 'stage' + (31 + i);
+    if (f[key]?.claimed || f[key + 'Clears'] > 0) cleared.add(ids[i]);
+  }
+  // First unlocked stage plus current reached stage (direct dev entry does not mark previous clears).
+  let next = ids.slice(0, 5).findIndex((id, i) => !cleared.has(id) && (i === 0 || cleared.has(ids[i-1])));
+  if (cur >= 0 && cur < 5 && !cleared.has(ids[cur]) && (next < 0 || cur > next)) next = cur;
+  if (cur >= 0 && cur < 4 && cleared.has(ids[cur]) && gameState === 'clear' && homeEntryMode !== 'failed') next = cur + 1;
+  if (cur === 4 && cleared.has(ids[4])) next = -1;
+  return { c, ids, cur, cleared, next, practiceAt: -1 };
+}
 function h2MapContinent() {
-  const c = WORLD_MAP.continents[0];
+  const c = WORLD_MAP.continents[(ADV_WORKSPACE && !H2.mapPracticeOpening && H2.map?.mode !== 'practice' && /^3-[1-5]$/.test(c2MapAnchorId())) ? 1 : 0];
   if (H2_DEVTOOLS && !c._devApplied) {
     c._devApplied = true;
     try { const o = JSON.parse(localStorage.getItem(H2_MAP_DEV_LS) || 'null'); if (o && o.continent === c.id && o.nodes) c.nodes.forEach(n => { const v = o.nodes[n.stageId]; if (v) { n.x = +v.x; n.y = +v.y; } }); } catch (e) {}
@@ -23406,8 +23447,10 @@ function h2MapContinent() {
   return c;
 }
 function h2MapPreload() {
-  if (H2.mapPreloadT) return;
-  H2.mapPreloadT = setTimeout(() => { const c = h2MapContinent(); h2Load(c.image); h2Load(c.home); }, 4000);   // 先讓小V之家本身的圖載完
+  const c = h2MapContinent();
+  H2.mapPreloadByContinent = H2.mapPreloadByContinent || {};
+  if (H2.mapPreloadByContinent[c.id]) return;
+  H2.mapPreloadByContinent[c.id] = setTimeout(() => { h2Load(c.image); h2Load(c.home); }, 4000);   // 先讓小V之家本身的圖載完
 }
 function h2MapReady() { const c = h2MapContinent(); const a = H2.img[c.image], b = H2.img[c.home]; return !!(a && a.status === 'ok' && b && b.status === 'ok'); }
 // 目前進度（不新增存檔：只讀現有的關卡位置與正式挑戰紀錄）
@@ -23421,7 +23464,7 @@ function h2MapState() {
   return { c, ids, cur, cleared, next };
 }
 function h2MapNodeName(stageId) {
-  const i = LEVELS.findIndex(l => l.stageId === stageId); if (i < 0) return stageId;
+  const i = LEVELS.findIndex(l => l.stageId === stageId); if (i < 0) return stageId === '3-5' ? '神殿遺跡' : stageId === '3-6' ? '神殿深處' : stageId;
   try { const d = getChapterDisplayInfo(i); return d.subtitle ? d.subtitle.replace(/^第\s*\d+\s*節｜/, '') : String(d.title || '').replace(/^\d+-\d+\s*/, ''); } catch (e) { return stageId; }
 }
 function h2MapRender(opts) {
@@ -23457,8 +23500,8 @@ function h2MapRender(opts) {
   const info = h2$('h2-map-info');
   if (info && !o.keepInfo) {
     const here = st.cur >= 0 ? c.nodes[st.cur] : null, nx = st.next >= 0 ? c.nodes[st.next] : null;
-    info.innerHTML = (here ? '<span>🏠 目前位置：<b>' + h2Esc(here.label + ' ' + h2MapNodeName(here.stageId)) + '</b></span>' : '<span>目前不在第一大陸的關卡上</span>')
-      + (nx ? '<span>➜ 下一站：<b>' + h2Esc(nx.label + ' ' + h2MapNodeName(nx.stageId)) + '</b></span>' : '<span>🏆 第一大陸的關卡都完成了！</span>')
+    info.innerHTML = (here ? '<span>🏠 目前位置：<b>' + h2Esc(here.label + ' ' + h2MapNodeName(here.stageId)) + '</b></span>' : '<span>目前不在' + h2Esc(c.name) + '的關卡上</span>')
+      + (nx ? '<span>➜ 下一站：<b>' + h2Esc(nx.label + ' ' + h2MapNodeName(nx.stageId)) + '</b></span>' : (c.id === 'continent2' ? '<span>3-6 尚未開放</span>' : '<span>🏆 第一大陸的關卡都完成了！</span>'))
       + '<small>按「出發」時，氣球飛行屋才會飛往下一站。</small>';
   }
   h2MapRenderDev();
@@ -23506,11 +23549,12 @@ function h2MapClick(e) {
   }
 }
 // 出發：飛行屋從目前關卡沿路線飛到下一關（回傳 Promise；地圖還沒載好 → null，直接出發不等待）
-function h2MapDepartFlight() {
+function h2MapDepartFlight(targetStageId) {
   try {
     if (H2.flying || !h2MapReady()) return null;
     const st = h2MapState(), c = st.c;
-    const nextIdx = getNextLevelIndex(currentLevelIndex); const toId = (LEVELS[nextIdx] || {}).stageId;
+    const nextIdx = getNextLevelIndex(currentLevelIndex); const toId = targetStageId || (LEVELS[nextIdx] || {}).stageId;
+    if (c.id === 'continent2' && (toId === '3-6' || st.ids[st.next] !== toId)) return null;
     const from = st.cur >= 0 ? c.nodes[st.cur] : null, to = c.nodes.find(n => n.stageId === toId);
     if (!from || !to || from === to) return null;
     const wrap = h2$('h2-map-wrap'), home = h2$('h2-map-home'); if (!wrap || !home) return null;
@@ -24760,7 +24804,8 @@ function advStartPractice(stageId) {
 }
 function h2PracticeOpen() {
   if (h2Busy(400, 'practice')) return;
-  h2MapOpen();
+  H2.mapPracticeOpening = true;
+  try { h2MapOpen(); } finally { H2.mapPracticeOpening = false; }
   if (H2.map) { H2.map.mode = 'practice'; h2PracticeDecorate(); }
 }
 function h2PracticeDecorate() {
@@ -25093,6 +25138,7 @@ function advRestoreHomeCtx() {
   // ── 地圖：已通過＝永久解鎖 ∪ 本趟正式挑戰；下一站＝本趟要打的下一關（沒有進行中的挑戰 → 第一個還沒解鎖的）；飛行屋＝主線位置 ──
   wrapFn('h2MapState', o => function () {
     const st = o.apply(this, arguments);
+    if (st.c.id === 'continent2') return c2MapProgress(st.c);
     try {
       const cleared = new Set([...advProgressGet()].filter(id => st.ids.includes(id)));
       const d = advLoad(); const run = d.active && d.active.status === 'in_progress' ? d.active : null;

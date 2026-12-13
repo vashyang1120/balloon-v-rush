@@ -1,0 +1,101 @@
+{
+  "id": "continent2",
+  "name": "第二大陸",
+  "version": "ART-MAP-C2 V1",
+  "status": "approved_initial_coordinates",
+  "image": "assets/adventure/ui/map/map_continent_02.png",
+  "w": 1672,
+  "h": 941,
+  "home": "assets/adventure/ui/map/map_flying_home.png",
+  "transport": "flyingHome",
+  "coordinate_system": {
+    "origin": "top-left",
+    "x_y": "percentage 0-100; compatible with existing WORLD_MAP nodes",
+    "x_px_y_px": "pixel center"
+  },
+  "nodes": [
+    {
+      "stageId": "3-1",
+      "label": "3-1",
+      "name": "峽谷入口",
+      "x": 22.248804,
+      "y": 68.119022,
+      "x_px": 372,
+      "y_px": 641
+    },
+    {
+      "stageId": "3-2",
+      "label": "3-2",
+      "name": "導風遺跡",
+      "x": 26.016746,
+      "y": 33.687566,
+      "x_px": 435,
+      "y_px": 317
+    },
+    {
+      "stageId": "3-3",
+      "label": "3-3",
+      "name": "蠍群岩道",
+      "x": 38.875598,
+      "y": 50.478215,
+      "x_px": 650,
+      "y_px": 475
+    },
+    {
+      "stageId": "3-4",
+      "label": "3-4",
+      "name": "高山峽谷、瀑布、水域",
+      "x": 48.744019,
+      "y": 29.861849,
+      "x_px": 815,
+      "y_px": 281
+    },
+    {
+      "stageId": "3-5",
+      "label": "3-5",
+      "name": "神殿遺跡",
+      "x": 69.37799,
+      "y": 57.70457,
+      "x_px": 1160,
+      "y_px": 543
+    },
+    {
+      "stageId": "3-6",
+      "label": "3-6",
+      "name": "神殿深處 Boss 區域",
+      "x": 80.083732,
+      "y": 31.030818,
+      "x_px": 1339,
+      "y_px": 292,
+      "boss": true
+    }
+  ],
+  "routes": [
+    [
+      "3-1",
+      "3-2"
+    ],
+    [
+      "3-2",
+      "3-3"
+    ],
+    [
+      "3-3",
+      "3-4"
+    ],
+    [
+      "3-4",
+      "3-5"
+    ],
+    [
+      "3-5",
+      "3-6"
+    ]
+  ],
+  "notes": [
+    "Approved initial coordinates, not a requirement to freeze future adjustments.",
+    "3-5 is the outer temple entrance courtyard; 3-6 is the upper inner sanctuary entrance in the same temple complex.",
+    "Route lines and flight home remain runtime layers, not baked into base.",
+    "No continent-link rules introduced by this asset delivery."
+  ]
+}

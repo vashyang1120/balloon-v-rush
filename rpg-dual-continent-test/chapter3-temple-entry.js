@@ -270,8 +270,20 @@
     }).catch(() => h2Toast('神殿素材載入失敗，請再按一次出發。'));
   }
   window.h2Go = function () {
-    if (retryTemple() || c2Is34Clear() || recovery()?.atHome) return departTemple();
-    return go.apply(this, arguments);
+    if (H2.flying) return;
+    const temple = retryTemple() || c2Is34Clear() || recovery()?.atHome;
+    const depart = () => temple ? departTemple() : go.apply(this, arguments);
+    const id = (LEVELS[currentLevelIndex] || {}).stageId;
+    if (/^3-[1-4]$/.test(id) && gameState === 'clear' && homeEntryMode !== 'failed') {
+      const gate = h2DepartCheck();
+      const target = '3-' + (Number(id.slice(2)) + 1);
+      if (gate.kind === 'go' && (id !== '3-1' || gate.c2ready32) &&
+          !(temple && (retryTemple() || recovery()?.atHome)) && c2MapAnchorId() === id) {
+        const flight = h2MapDepartFlight(target);
+        if (flight) return flight.then(depart);
+      }
+    }
+    return depart();
   };
   const homeGoNext = window.homeGoNextLevel;
   window.homeGoNextLevel = function () {
