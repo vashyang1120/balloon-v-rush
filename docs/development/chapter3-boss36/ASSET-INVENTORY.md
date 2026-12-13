@@ -42,15 +42,15 @@
 
 | 項目 | 檔案 | 版本／紀錄 | 判定 | 3-6 用途 |
 |---|---|---|---|---|
-| 左右火砲台（獨立機關） | — | A25 只有 Boss 持械圖；3-5 美術清冊寫「獨立機關留待後續」 | **缺件** | 平台上的火砲台；現在是標示框 |
-| 砲管、準星 | — | 無 | **缺件** | 瞄準；現在是程式線條 |
-| 砲彈 | — | 無（2-4 的 `orange_king_oil_shot_arc_01.png` 是橘子油彈，造型不同） | **缺件** | 現在是程式圓點 |
+| 左右火砲台（獨立機關） | — | A25 只有 Boss 持械圖；總 PM 回報有 Batch B 火砲台製作紀錄，但所有分支都沒有檔案（2026-12-13 核對） | **缺件（等 PM 交檔）**；程式已預留 `B36_PARAMS.turret.art.base` | 平台上的火砲台；現在是標示框 |
+| 砲管、準星 | — | 同上 | **缺件（等 PM 交檔）**；預留 `art.barrel`（含 `barrelPivot` 轉軸座標）、`art.crosshair` | 瞄準；現在是程式砲管（會隨瞄準旋轉）與準星 |
+| 砲彈 | — | 同上（2-4 的 `orange_king_oil_shot_arc_01.png` 是橘子油彈，造型不同） | **缺件（等 PM 交檔）**；預留 `art.shell` | 現在是程式圓點 |
 
 ## 4. 特效
 
 | 項目 | 檔案 | 版本／紀錄 | 判定 | 3-6 用途 |
 |---|---|---|---|---|
-| 氫氣爆炸 | `T/ART-A48-V1-spritesheet.webp`（2048×1024，8 格 512×512，1040 ms）＋`…-fx-flash.webp`、`…-fx-shockwave.webp`、`…-fx-sparks.webp` | A48 V1，3-5 古井氫氣爆炸正式使用（Patch 2D、Rev 7）。Rev 6.1 Rework 曾寫「待正式美術驗收」 | 沿用候選（待 PM 確認驗收狀態） | 紅氣球氫氣爆炸；現在是程式圖形 |
+| 氫氣爆炸 | `T/ART-A48-V1-spritesheet.webp`（2048×1024，8 格 512×512，1040 ms）＋`…-fx-flash.webp`、`…-fx-shockwave.webp`、`…-fx-sparks.webp` | A48 V1，3-5 古井氫氣爆炸正式使用（Patch 2D、Rev 7） | **3-6 使用中**（Patch 3，依 CB03-05 優先沿用；畫法與幀長同 3-5） | 紅氣球氫氣爆炸 |
 | 槍口閃光 | `T/ART-A48-V1-fx-flash.webp` | 同上 | 沿用候選（待 PM） | 火砲發射 |
 | 火球（Boss 火砲） | — | A26，3-5 美術清冊「正式獨立交件待核對」 | **待核對** | 現在是程式圖形 |
 | 火焰造型參考 | `T/temple_torch_flame_sheet.png`（A14，6 格）、`T/temple_ground_fire_sheet.png`（A15） | 已核可 | 沿用候選（待 PM） | A26 沒有交件時的火球替代方案 |
@@ -91,13 +91,13 @@
 | 雨傘格擋 | `A/audio/sfx/chapter3/umbrella_block_bounce.mp3`（`c2UmbrellaBlock`） | 3-4 | **3-6 使用中**（同一個動作，可直接沿用） |
 | 撿到覺醒寶物 | `A/audio/sfx/item/golden_pipe_ring_get.mp3`（`ringGet`） | 2-4 金色油管環 | **3-6 使用中**（B02 起；請 PM 確認） |
 | 撿氣球、金幣 | `balloon_pickup.mp3`、`coin_pickup.mp3` | 共用 | **3-6 使用中**（共用道具音效，可直接沿用） |
-| 氫氣爆炸（暫代） | `A/audio/sfx/boss/boss_wall_impact.mp3`（`bossWallImpact`） | 2-4 橘子王撞牆／震地 | **3-6 使用中**（B02 起；Patch 2 補登，B05 清冊漏列）；請 PM 確認，或改用 3-5 氫氣爆炸音效 |
-| 氦氣爆破（暫代） | `balloon_pickup.mp3`（`balloonPickup`） | 撿氣球 | **3-6 使用中**（B02 起；Patch 2 補登）；用途不符，建議由 PM 指定 |
-| 氫氣爆炸 | `A/audio/sfx/chapter3/temple/sfx_hydrogen_explosion.mp3`（3-5 `c35Explosion`） | 3-5 古井爆炸 | 沿用候選（待 PM） |
+| ~~氫氣爆炸（暫代）~~ | `boss_wall_impact.mp3`（`bossWallImpact`） | 2-4 橘子王撞牆 | **Patch 3 停用** |
+| ~~氦氣爆破（暫代）~~ | `balloon_pickup.mp3`（`balloonPickup`） | 撿氣球 | **Patch 3 停用** |
+| 氫氣爆炸 | `A/audio/sfx/chapter3/temple/sfx_hydrogen_explosion.mp3`（3-6 名稱 `b36H2Explosion`，音量與 3-5 `c35Explosion` 相同） | 3-5 古井爆炸 | **3-6 使用中**（Patch 3） |
 | 火砲瞄準蓄力 | `boss_cannon_charge.mp3`（`cannonCharge`） | 2-4 | 沿用候選（待 PM） |
 | Boss 受傷 | `giant_scorpion_hurt.mp3`（2-4 `bossHurt`） | 2-4 橘子王受傷 | 沿用候選（待 PM）；**B05 受傷回饋沒有播放** |
 | 氦氣僵直 | `boss_stunned.mp3`（`bossStunned`） | 2-4 喘氣 | 沿用候選（待 PM） |
-| 氣球被砲彈打破 | `A/audio/sfx/weapon/sfx_balloon_pop.mp3`（`balloonPop`） | 共用 | 沿用候選（待 PM） |
+| 氦氣爆破（氣球被砲彈打破） | `A/audio/sfx/weapon/sfx_balloon_pop.mp3`（`balloonPop`） | 共用氣球破裂（3-5 的 pop 事件也用它） | **3-6 使用中**（Patch 3） |
 | 風口 | `A/audio/sfx/chapter3/wind_vent_loop.mp3`（`c2WindVentLoop`） | 3-x | 待核對 3-6 是否播放 |
 | 水柱噴射 | — | — | **缺件** |
 | 氦氣爆破 | — | — | **缺件** |

@@ -62,7 +62,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       const v0 = boss36.debug().combat.shots[0]; player.x = 800; T.step(20); const v1 = boss36.debug().combat.shots[0];
       out.steer = !!v1 && (v0.vx !== v1.vx || v0.vy !== v1.vy);
       const nRec = T.until(() => boss36.debug().state === 'idle');
-      out.recoverMs = Math.round((nRec + 21) * 16.667);
+      out.recoverMs = Math.round((nRec + 21) * 16.667); out.P = B36_PARAMS.fire;
       return out;
     });
     assert.equal(r.trackLocked, false);
@@ -70,12 +70,12 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
     assert.notEqual(r.a0, r.a1, 'line moved while tracking');
     assert.equal(r.lockedTele.locked, true);
     assert.deepEqual(r.lockedTele2.angles, r.lockedTele.angles, 'fixed after lock');
-    assert.ok(Math.abs(r.chargeMs - 1200) <= 34, 'charge ' + r.chargeMs);
+    assert.ok(Math.abs(r.chargeMs - r.P.chargeMs) <= 34, 'charge ' + r.chargeMs);
     assert.equal(r.shots.length, 1);
     assert.ok(Math.abs(r.shots[0] - r.lockedTele.angles[0]) < 1e-3, 'ball follows the telegraph: ' + r.shots[0] + ' vs ' + r.lockedTele.angles[0]);
     assert.equal(r.teleAtShot, null, 'telegraph removed on firing');
     assert.equal(r.steer, false, 'no steering after the shot');
-    assert.ok(r.recoverMs >= 2480 && r.recoverMs <= 2560, 'recover ' + r.recoverMs);
+    assert.ok(Math.abs(r.recoverMs - r.P.recoverMs) <= 60, 'recover ' + r.recoverMs);
   });
 
   await t.test('3-shot sweep: three balls on exactly the three telegraph lines; 5-shot sweep only from QA', async () => {
@@ -108,15 +108,15 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       while (boss36.debug().state === 'waterJet') { dirs.add(+boss36.debug().combat.jet.dir.toFixed(5)); player.x = 300 + jetFrames * 5; T.step(1); jetFrames++; }
       const teleJet = null;
       const rec = T.until(() => boss36.debug().state === 'idle');
-      return { lock, lock2, lockMs, dirs: [...dirs], jetMs: Math.round(jetFrames * 16.667), recMs: Math.round(rec * 16.667) };
+      return { lock, lock2, lockMs, dirs: [...dirs], jetMs: Math.round(jetFrames * 16.667), recMs: Math.round(rec * 16.667), P: B36_PARAMS.water };
     });
     assert.equal(r.lock.kind, 'water'); assert.equal(r.lock.locked, true);
     assert.deepEqual(r.lock2.angles, r.lock.angles);
-    assert.ok(r.lockMs >= 983, 'tracking stopped ≥ ~1 s: ' + r.lockMs);
+    assert.ok(r.lockMs >= r.P.lockMs - 17, 'tracking stopped ≥ lockMs: ' + r.lockMs);
     assert.equal(r.dirs.length, 1, 'direction fixed during the jet');
     assert.ok(Math.abs(r.dirs[0] - r.lock.angles[0]) < 1e-3, 'jet = telegraph');
     assert.ok(Math.abs(r.jetMs - 500) <= 34, 'jet ' + r.jetMs);
-    assert.ok(r.recMs >= 1950, 'safe window ' + r.recMs);
+    assert.ok(r.recMs >= r.P.recoverMs - 50, 'safe window ' + r.recMs);
   });
 
   await t.test('gun ledge: lock lasts 800 ms longer; arriving at a gun never starts an attack at once', async () => {
@@ -127,19 +127,19 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       T.calm(); onLedge(); T.step(2); B36.actions.b02fire();
       T.until(() => boss36.debug().state === 'fireCharge');
       const ext = { lockFrames: boss36.debug().combat.lockFrames, extended: boss36.debug().combat.turretExtended };
-      const n = T.until(() => boss36.debug().state !== 'fireCharge', 400);
+      const n = T.until(() => boss36.debug().state !== 'fireCharge', 600);
       T.until(() => boss36.debug().state === 'idle');
       // arrival grace: idle timers say "attack now", but 小V just reached the gun
       T.ground(330); T.calm(); B36.combat.C.patternIdx = 1; T.step(2);
       onLedge(); T.step(1);                                   // 小V arrives at the gun …
       B36_PARAMS.betweenAttacksMs = 0;                       // … at a moment the Boss would otherwise attack at once
-      const graceFrames = T.until(() => boss36.debug().state !== 'idle', 400);
+      const graceFrames = T.until(() => boss36.debug().state !== 'idle', 600);
       B36_PARAMS.betweenAttacksMs = 600000; B36.combat.C.gunSince = null; T.calm(); T.ground(200);
-      return { ext, chargeFrames: n + 1, graceMs: Math.round(graceFrames * 16.667) };
+      return { ext, chargeFrames: n + 1, graceMs: Math.round(graceFrames * 16.667), P: B36_PARAMS };
     });
     assert.equal(r.ext.extended, true);
-    assert.ok(Math.abs(r.chargeFrames * FR - 2000) <= 34, 'charge 1200 + 800 = ' + Math.round(r.chargeFrames * FR));
-    assert.ok(r.graceMs >= 1450, 'no attack right after arriving at the gun: ' + r.graceMs);
+    assert.ok(Math.abs(r.chargeFrames * FR - (r.P.fire.chargeMs + r.P.gunWarn.warnExtraMs)) <= 34, 'charge + gun extra = ' + Math.round(r.chargeFrames * FR));
+    assert.ok(r.graceMs >= r.P.gunWarn.arrivalGraceMs - 50, 'no attack right after arriving at the gun: ' + r.graceMs);
   });
 
   await t.test('helium: 3000 ms stagger, cancels charge / jet / unfired sweep shots, fired balls keep flying, no HP', async () => {
@@ -150,7 +150,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       T.calm(); T.ground(200); B36.actions.b02fire(); T.until(() => boss36.debug().state === 'fireCharge'); T.step(10);
       const hp = C.hp; he();
       out.charge = { state: boss36.debug().state, tele: T.tele(), hp: C.hp === hp };
-      const st = T.until(() => boss36.debug().state !== 'stagger', 400); out.staggerMs = Math.round((st) * 16.667);
+      const st = T.until(() => boss36.debug().state !== 'stagger', 600); out.staggerMs = Math.round((st) * 16.667);
       out.chargeShots = C.shots.length;
       // during a 5-shot sweep after the first ball → the other 4 are cancelled, the first keeps flying
       T.calm(); T.ground(200); B36.actions.b02sweep5(); T.until(() => C.shots.length === 1);
@@ -159,11 +159,11 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       he();
       T.step(30);
       out.sweep = { shots: C.shots.length, same: C.shots[0] === ball && C.shots[0].vx === v[0] && C.shots[0].vy === v[1], interrupted: C.interrupts[C.interrupts.length - 1] };
-      T.until(() => boss36.debug().state === 'idle', 400);
+      T.until(() => boss36.debug().state === 'idle', 800);
       // during the water jet → the jet ends at once
       T.calm(); T.ground(400); B36.actions.b02water(); T.until(() => boss36.debug().state === 'waterJet'); T.step(5);
       he(); out.jet = { jet: C.jet, state: boss36.debug().state };
-      T.until(() => boss36.debug().state === 'idle', 400);
+      T.until(() => boss36.debug().state === 'idle', 800);
       out.hp = C.hp;
       return out;
     });
@@ -180,7 +180,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       T.calm(); T.ground(200); B36.combat.C.patternIdx = 0;
       B36_PARAMS.idleBeforeAttackMs = 1100; B36_PARAMS.betweenAttacksMs = 400;
       const seq = [], gaps = []; let last = 'idle', recStart = -1, both = 0, f = 0;
-      for (; f < 60 * 40; f++) {
+      for (; f < 60 * 80; f++) {
         T.step(1);
         const d = boss36.debug(), s = d.state;
         if (d.combat.jet && ['fireAim', 'fireCharge', 'fireShoot'].includes(s)) both++;
@@ -196,7 +196,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
     });
     assert.deepEqual(r.seq.slice(0, 6), ['fire', 'water', 'fireSweep', 'water', 'fire', 'water']);
     assert.equal(r.both, 0, 'never two weapons at once');
-    assert.ok(r.gaps.length >= 5 && r.gaps.every(g => g >= 1950), 'counter gaps: ' + r.gaps.join(','));
+    assert.ok(r.gaps.length >= 5 && r.gaps.every(g => g >= 5950), 'counter gaps: ' + r.gaps.join(','));
   });
 
   await t.test('visible telegraphs are drawn (no text): orange line, cyan band, muzzle charge glow', async () => {

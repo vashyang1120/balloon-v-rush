@@ -160,7 +160,7 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/b03-ceiling.png' }); }
   });
 
-  await t.test('turret: reach by balloon, Z grab, auto fire, aim, E release, forced release by the Boss', async () => {
+  await t.test('turret: reach by balloon, Z grab, auto fire, aim, Z release (Patch 3), forced release by the Boss', async () => {
     await quiet(page);
     const tl = await page.evaluate(() => { const t = B36.core.turrets().find(p => p.b36Turret === 'left'); return { x: t.x, y: t.y, w: t.w }; });
     // hang from a balloon just above the left gun and press Z (reaching the ledge legally is covered by the 'legal' test)
@@ -182,7 +182,7 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     assert.ok(Math.abs(a2.x - 720) < 6 && Math.abs(a2.y - 108) < 6, JSON.stringify(a2));
     // shells fall with gravity
     await page.waitForFunction(() => boss36.debug().core.shells.length > 0, undefined, { timeout: 2000 });   // shells in flight
-    await tap(page, 'KeyE');
+    await tap(page, 'KeyZ');                                  // Patch 3: Z again lets go (no E key)
     assert.equal((await core(page)).turret, null);
     // forced release: water jet hits the gunner
     await tap(page, 'KeyZ');
@@ -249,7 +249,7 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     assert.deepEqual(errors, []);
   });
 
-  await t.test('phone: release button and relative crosshair on the left control area', async () => {
+  await t.test('phone: the action button toggles the gun (Patch 3) and the left control area aims', async () => {
     const { context: c2, page: p2, errors: e2 } = await arena(browser, true);
     await quiet(p2);
     await p2.evaluate(() => { const t = B36.core.turrets()[0]; player.x = t.x + 30; player.y = t.y - player.h; player.onGround = true; });
@@ -257,7 +257,7 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     await cdp0.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 2, x: ab.x + ab.width / 2, y: ab.y + ab.height / 2 }] });
     await p2.waitForFunction(() => boss36.debug().core.turret, undefined, { timeout: 3000 });
     await cdp0.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    assert.equal(await p2.locator('#b36-release').isVisible(), true);
+    assert.equal(await p2.evaluate(() => document.getElementById('b36-release')), null, 'no separate release button');
     const a0 = (await p2.evaluate(() => boss36.debug().core.turret.aim));
     const box = await p2.locator('#ctrl-left-group').boundingBox();
     const cdp = await c2.newCDPSession(p2);
@@ -267,9 +267,10 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const a1 = (await p2.evaluate(() => boss36.debug().core.turret.aim));
     assert.ok(a1.x > a0.x + 20 && a1.y < a0.y - 15, JSON.stringify([a0, a1]));
-    await p2.locator('#b36-release').tap();
+    await cdp0.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 2, x: ab.x + ab.width / 2, y: ab.y + ab.height / 2 }] });
+    await p2.waitForTimeout(120);
+    await cdp0.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await p2.waitForFunction(() => !boss36.debug().core.turret, undefined, { timeout: 2000 });
-    assert.equal(await p2.locator('#b36-release').isVisible(), false);
     if (evidence) await p2.screenshot({ path: evidence + '/b03-phone.png' });
     assert.deepEqual(e2, []);
     await c2.close();

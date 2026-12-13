@@ -16,7 +16,14 @@ Object.assign(P, {
     w: 46, h: 53, r: 21, grabPadX: 26, grabPadY: 30, seed: 3606,
   },
   hang: { string: 14, ceilingHandY: 56, regrabFrames: 24 },
-  turret: { fireGapMs: 260, shellSpeed: 10.5, shellGravity: 0.16, shellR: 6, aimKeyPx: 6, aimTouchMul: 1.6, grabPadY: 96 },
+  turret: { fireGapMs: 260, shellSpeed: 10.5, shellGravity: 0.16, shellR: 6, aimKeyPx: 6, aimTouchMul: 1.6, grabPadY: 96,
+    // CB03-01: barrel pivot above the gun ledge; the muzzle sits at the barrel tip and turns with it (360°).
+    pivotDy: -34, barrelLen: 40,
+    // Boss direct hit: shells pass through the background Boss (no HP, "無效" shown at most this often)
+    directPuffGapMs: 600,
+    // CB03-05: formal art slots — fill with delivered file names (chapter3-temple-assets/) to replace the QA shapes
+    art: { base: null, barrel: null, shell: null, crosshair: null, barrelPivot: null },
+  },
   drops: { kinds: ['balloon', 'coin', 'bandage'], lifeMs: 8000, blinkMs: 2500, coin: 3, landXMin: 200, landXMax: 760 },
 });
 
@@ -28,10 +35,18 @@ const ICONS = { balloon: 'assets/adventure/items/balloon_260_blue.png', coin: 'a
 const icons = {};
 for (const [k, path] of Object.entries(ICONS)) { const im = new Image(); im.src = resolveAdventureAssetSrc(path); icons[k] = im; }
 
+// CB03-05: formal turret / shell / crosshair art (file names filled in P.turret.art when delivered)
+const artImgs = {};
+function art(key) {
+  const f = P.turret.art[key]; if (!f) return null;
+  if (!artImgs[key] || artImgs[key].file !== f) { artImgs[key] = { file: f, ok: false }; B.loadArt('turret_' + key, f); }
+  return B.ready('turret_' + key) ? B.images['turret_' + key] : null;
+}
+
 // ── State ────────────────────────────────────────────────────────────────────────────────────────
 const S = {
   balloons: [], spawnAt: 0, rng: null, serial: 0, hold: null, turret: null, shells: [], drops: [], dropIdx: 0,
-  zWas: false, eWas: false, regrab: 0, stash: null, boss: 0, log: { pops: [], bossDirect: 0, autoRelease: 0, forced: [] },
+  zWas: false, regrab: 0, stash: null, boss: 0, log: { pops: [], bossDirect: 0, autoRelease: 0, forced: [] },
   spawner: true, testBoots: false,
 };
 function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -67,9 +82,8 @@ function stepBalloons() {
 }
 const balloonHit = (b, x, y, r) => (b.x - x) ** 2 + (b.y - y) ** 2 <= (P.balloons.r + r) ** 2;
 
-// ── Grab / release (Z ／ 手機「砍」; turret release E ／ 手機「放手」) ─────────────────────────
+// ── Grab / release (CB03-02: one action key — Z ／ 手機「砍」 — toggles the gun; no separate release key) ─
 function zDown() { if (B.inputLocked && B.inputLocked()) return false; return !!(keys['KeyZ'] || mobileBtn.attack); }   // B04: no grabbing during the entrance
-function eDown() { if (B.inputLocked && B.inputLocked()) return false; return !!(keys['KeyE'] || S.touchRelease); }
 function nearestBalloon() {
   const c = P.balloons, px = player.x - c.grabPadX, pw = player.w + c.grabPadX * 2, py = player.y - c.grabPadY - c.h, ph = player.h + c.grabPadY;
   let best = null, bd = 1e9;
@@ -97,21 +111,34 @@ function releaseBalloon(why) {
 function grabTurret(t) {
   releaseBalloon('turret');
   const right = t.b36Turret === 'left';                // left turret faces right
-  S.turret = { p: t, side: t.b36Turret, fireAt: frameCount + 10, aim: null };
+  S.turret = { p: t, side: t.b36Turret, fireAt: frameCount + 10, aim: null, lastDir: null };
   player.facingRight = right;
   const h = B.combat.hurtRect();
   S.turret.aim = { x: h.x + h.w / 2, y: h.y + h.h * 0.55 };
-  showReleaseButton(true);
 }
 function releaseTurret(why) {
   if (!S.turret) return;
-  S.turret = null; showReleaseButton(false);
+  S.turret = null;
   if (why) S.log.forced.push(why);
 }
 function releaseAll(why) { if (S.hold) { releaseBalloon(why); S.log.forced.push(why); } releaseTurret(why); }
 B.hooks.playerHit.push(kind => releaseAll('boss-' + kind));   // Boss attacks (fire / water / hydrogen) force release
 
-function turretMuzzle(t) { return { x: t.x + t.w / 2, y: t.y - 40 }; }
+function turretPivot(t) { return { x: t.x + t.w / 2, y: t.y + P.turret.pivotDy }; }
+function aimDir(T) {
+  const p = turretPivot(T.p), dx = T.aim.x - p.x, dy = T.aim.y - p.y, d = Math.hypot(dx, dy);
+  return d < 1 ? (T.lastDir ?? -Math.PI / 2) : (T.lastDir = Math.atan2(dy, dx));
+}
+// CB03-01: the muzzle turns with the barrel; a shell never starts inside a platform (it is pushed along the barrel
+// direction until it is clear of every platform, so aiming straight down off the ledge works).
+function turretMuzzle(t, dir) {
+  const p = turretPivot(t), L = P.turret.barrelLen, r = P.turret.shellR;
+  if (dir == null) return { x: p.x, y: p.y };
+  let x = p.x + Math.cos(dir) * L, y = p.y + Math.sin(dir) * L;
+  const inside = () => platforms.some(q => x + r > q.x && x - r < q.x + q.w && y + r > q.y && y - r < q.y + (q.h || 22));
+  for (let i = 0; i < 40 && inside(); i++) { x += Math.cos(dir) * 2; y += Math.sin(dir) * 2; }
+  return { x, y };
+}
 function stepTurret() {
   const T = S.turret, t = T.p, cfg = P.turret;
   // lock 小V beside the gun
@@ -123,11 +150,11 @@ function stepTurret() {
   if (keys['ArrowRight']) T.aim.x += cfg.aimKeyPx;
   if (keys['ArrowUp']) T.aim.y -= cfg.aimKeyPx;
   if (keys['ArrowDown']) T.aim.y += cfg.aimKeyPx;
-  T.aim.x = Math.max(0, Math.min(CANVAS_W, T.aim.x)); T.aim.y = Math.max(0, Math.min(GROUND_Y, T.aim.y));
+  T.aim.x = Math.max(0, Math.min(CANVAS_W, T.aim.x)); T.aim.y = Math.max(0, Math.min(CANVAS_H, T.aim.y));   // any direction (360°)
   // automatic continuous fire, unlimited ammo
   if (frameCount >= T.fireAt) {
-    const m = turretMuzzle(t), dx = T.aim.x - m.x, dy = T.aim.y - m.y, d = Math.hypot(dx, dy) || 1;
-    S.shells.push({ x: m.x, y: m.y, vx: dx / d * cfg.shellSpeed, vy: dy / d * cfg.shellSpeed, r: cfg.shellR, age: 0 });
+    const dir = aimDir(T), m = turretMuzzle(t, dir);
+    S.shells.push({ x: m.x, y: m.y, vx: Math.cos(dir) * cfg.shellSpeed, vy: Math.sin(dir) * cfg.shellSpeed, r: cfg.shellR, age: 0, dir, side: T.side });
     T.fireAt = frameCount + frames(cfg.fireGapMs);
     T.shots = (T.shots || 0) + 1;
     try { sfxPlay('cannonFire'); } catch (e) {}
@@ -145,10 +172,11 @@ function stepShells() {
       B.combat.explode(hitB.x, hitB.y, hitB.kind === 'red' ? 'h2' : 'he', 'shell');
       s.dead = true; continue;
     }
-    if (B.combat.bossFighting() && rectsOverlap(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2, h.x, h.y, h.w, h.h) && s.age > 6) {
-      s.dead = true; S.log.bossDirect++;                 // direct hit on the Boss: no HP
-      S.puffs = S.puffs || []; S.puffs.push({ x: s.x, y: s.y, age: 0 });
-      continue;
+    // Direct hit on the Boss: no HP (rule kept). CB03-01: the Boss is in the background layer, so shells pass through
+    // instead of being absorbed — otherwise the Boss body (which covers the space between both guns) blocked most shots.
+    if (!s.touchedBoss && B.combat.bossFighting() && rectsOverlap(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2, h.x, h.y, h.w, h.h) && s.age > 6) {
+      s.touchedBoss = true; S.log.bossDirect++;
+      if (frameCount - (S.lastPuff ?? -1e9) >= frames(P.turret.directPuffGapMs)) { S.lastPuff = frameCount; S.puffs = S.puffs || []; S.puffs.push({ x: s.x, y: s.y, age: 0 }); }
     }
     if (s.y > GROUND_Y || s.x < -40 || s.x > CANVAS_W + 40 || s.y < -200) s.dead = true;
   }
@@ -236,24 +264,22 @@ function give(kind) {
 // ── Step / reset / input ─────────────────────────────────────────────────────────────────────────
 B.hooks.step.push(() => {
   if (B.combat.P && player.hp > 0 && typeof equippedUmbrella !== 'undefined' && equippedUmbrella.id) activeSlot = 'umbrella';
-  const z = zDown(), e = eDown();
+  const z = zDown();
   if (S.regrab > 0) S.regrab--;
-  if (z && !S.zWas) {
+  if (z && !S.zWas) {                                  // one press = one action (holding Z never repeats)
     const t = !S.turret && turretInReach();
-    if (S.turret) { /* Z does not release the gun (E does) */ }
+    if (S.turret) { releaseTurret(); S.log.zRelease = (S.log.zRelease || 0) + 1; }   // CB03-02: Z again lets go
     else if (t) grabTurret(t);                       // also straight from a balloon hanging over the gun
     else if (S.hold) releaseBalloon('z');
     else if (S.regrab <= 0) { const b = nearestBalloon(); if (b) grabBalloon(b); }
   }
-  if (e && !S.eWas && S.turret) releaseTurret();
-  S.zWas = z; S.eWas = e; S.touchRelease = false;
+  S.zWas = z;
   stepBalloons(); stepShells(); stepDrops();
 });
 B.hooks.reset.push(() => {
   S.rng = mulberry(Number(B.query.get('b36seed')) || P.balloons.seed);
-  Object.assign(S, { balloons: [], spawnAt: 0, serial: 0, hold: null, turret: null, shells: [], drops: [], dropIdx: 0, zWas: false, eWas: false, regrab: 0,
+  Object.assign(S, { balloons: [], spawnAt: 0, serial: 0, hold: null, turret: null, shells: [], drops: [], dropIdx: 0, zWas: false, regrab: 0, lastPuff: null,
     log: { pops: [], bossDirect: 0, autoRelease: 0, forced: [] }, given: [], puffs: [] });
-  showReleaseButton(false);
   stash();
 });
 B.hooks.state.push(next => { if (next === 'dormant') { releaseAll(); } });
@@ -274,14 +300,7 @@ left?.addEventListener('touchmove', ev => {
   touchLast = { x: t.clientX, y: t.clientY };
 }, { passive: true });
 left?.addEventListener('touchend', () => { touchLast = null; }, { passive: true });
-// Phone "放手" (E) button, only while holding a gun
-const rel = document.createElement('button');
-rel.id = 'b36-release'; rel.type = 'button'; rel.className = 'ctrl-btn'; rel.textContent = '放手';
-rel.style.cssText = 'display:none;background:#7a4fb0;color:#fff;';
-rel.addEventListener('touchstart', ev => { ev.preventDefault(); S.touchRelease = true; }, { passive: false });
-rel.addEventListener('click', () => { S.touchRelease = true; });
-document.querySelector('#ctrl-right-group .ctrl-right-top')?.append(rel);
-function showReleaseButton(on) { rel.style.display = on ? '' : 'none'; }
+// CB03-02: no separate phone release button — the same action button (砍) grabs and lets go.
 
 // ── Drawing ──────────────────────────────────────────────────────────────────────────────────────
 const origDrawPlayer = window.drawPlayer;
@@ -308,15 +327,37 @@ B.hooks.front.push(cx => {
     if (im && B.ready('core_' + b.kind)) ctx.drawImage(im, x - c.w / 2, b.y - c.h / 2, c.w, c.h);
     else { ctx.fillStyle = b.kind === 'red' ? '#e33' : '#39f'; ctx.beginPath(); ctx.arc(x, b.y, c.r, 0, Math.PI * 2); ctx.fill(); }
   }
-  for (const s of S.shells) { ctx.fillStyle = '#2b2b33'; ctx.beginPath(); ctx.arc(s.x - cx, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#ffd36b'; ctx.stroke(); }
+  for (const s of S.shells) {
+    if (art('shell')) { const im = art('shell'), d = s.r * 2.6; ctx.drawImage(im, s.x - cx - d / 2, s.y - d / 2, d, d); continue; }
+    ctx.fillStyle = '#2b2b33'; ctx.beginPath(); ctx.arc(s.x - cx, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2; ctx.stroke();
+  }
   for (const p of S.puffs || []) { ctx.save(); ctx.globalAlpha = 1 - p.age / 24; ctx.fillStyle = '#ddd'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('無效', p.x - cx, p.y - p.age); ctx.restore(); }
-  if (S.turret) {
-    const m = turretMuzzle(S.turret.p), a = S.turret.aim;
-    ctx.save(); ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    const dx = a.x - m.x, dy = a.y - m.y, d = Math.hypot(dx, dy) || 1;
-    ctx.beginPath(); ctx.moveTo(m.x - cx, m.y); ctx.lineTo(m.x - cx + dx / d * 34, m.y + dy / d * 34); ctx.stroke();   // QA barrel
-    ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a.x - cx, a.y, 14, 0, Math.PI * 2); ctx.moveTo(a.x - cx - 20, a.y); ctx.lineTo(a.x - cx + 20, a.y); ctx.moveTo(a.x - cx, a.y - 20); ctx.lineTo(a.x - cx, a.y + 20); ctx.stroke();
+  // gun barrels: both guns always show their barrel (QA shape until the formal turret art arrives); the held one
+  // turns with the aim, and its crosshair is shown
+  for (const t of turrets()) {
+    const held = S.turret && S.turret.p === t, p = turretPivot(t);
+    const dir = held ? aimDir(S.turret) : (t.b36Turret === 'left' ? -0.35 : Math.PI + 0.35);
+    const tip = turretMuzzle(t, dir);
+    ctx.save();
+    if (art('barrel')) {
+      const im = art('barrel'), pv = P.turret.art.barrelPivot || [0, im.naturalHeight / 2], k = (P.turret.barrelLen + 8) / (im.naturalWidth - pv[0]);
+      ctx.translate(p.x - cx, p.y); ctx.rotate(dir); ctx.drawImage(im, -pv[0] * k, -pv[1] * k, im.naturalWidth * k, im.naturalHeight * k);
+    } else {
+      ctx.lineCap = 'round'; ctx.strokeStyle = held ? '#ffb35c' : 'rgba(255,179,92,.55)'; ctx.lineWidth = 9;
+      ctx.beginPath(); ctx.moveTo(p.x - cx, p.y); ctx.lineTo(p.x - cx + Math.cos(dir) * P.turret.barrelLen, p.y + Math.sin(dir) * P.turret.barrelLen); ctx.stroke();
+      ctx.fillStyle = '#6b4a2a'; ctx.beginPath(); ctx.arc(p.x - cx, p.y, 9, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
+    if (held) {
+      const a = S.turret.aim;
+      if (art('crosshair')) { const im = art('crosshair'); ctx.drawImage(im, a.x - cx - 20, a.y - 20, 40, 40); }
+      else {
+        ctx.save(); ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(a.x - cx, a.y, 14, 0, Math.PI * 2); ctx.moveTo(a.x - cx - 20, a.y); ctx.lineTo(a.x - cx + 20, a.y); ctx.moveTo(a.x - cx, a.y - 20); ctx.lineTo(a.x - cx, a.y + 20); ctx.stroke();
+        ctx.setLineDash([4, 6]); ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(tip.x - cx, tip.y); ctx.lineTo(a.x - cx, a.y); ctx.stroke();
+        ctx.restore();
+      }
+    }
   }
   const d = P.drops;
   for (const it of S.drops) {
@@ -326,12 +367,12 @@ B.hooks.front.push(cx => {
     else { ctx.fillStyle = '#fd6'; ctx.fillRect(it.x - cx - 12, it.y - 12, 24, 24); }
   }
 });
-B.hooks.status.push(list => list.push('氣球 ' + S.balloons.length + (S.hold ? '・抓握中' : '') + (S.turret ? '・火砲（E 放手）' : '')));
+B.hooks.status.push(list => list.push('氣球 ' + S.balloons.length + (S.hold ? '・抓握中' : '') + (S.turret ? '・火砲（Z 放開）' : '')));
 B.hooks.debug.push(() => ({
   core: {
     balloons: S.balloons.map(b => ({ id: b.id, kind: b.kind, x: Math.round(b.x), y: Math.round(b.y), held: b.held })),
-    hold: S.hold ? S.hold.id : null, turret: S.turret ? { side: S.turret.side, aim: S.turret.aim, shots: S.turret.shots || 0 } : null,
-    shells: S.shells.map(s => ({ x: Math.round(s.x), y: Math.round(s.y), vy: +s.vy.toFixed(2) })),
+    hold: S.hold ? S.hold.id : null, turret: S.turret ? { side: S.turret.side, aim: S.turret.aim, shots: S.turret.shots || 0, dir: aimDir(S.turret) } : null,
+    shells: S.shells.map(s => ({ x: Math.round(s.x), y: Math.round(s.y), vy: +s.vy.toFixed(2), side: s.side })),
     drops: S.drops.map(it => ({ kind: it.kind, state: it.state, life: it.life })), given: (S.given || []).slice(),
     log: JSON.parse(JSON.stringify(S.log)), stash: !!S.stash, activeSlot, dog: bringBalloonDog, lowGravity: P.lowGravity,
   },
@@ -341,6 +382,12 @@ Object.assign(B.actions, {
   b03drop: () => B.hooks.bossDamaged.forEach(fn => fn({ x: 480, y: 200 })),
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B03</b> ' + btn('b03spawn', S.spawner ? '氣球生成 ON' : '氣球生成 OFF') + btn('b03drop', '掉落'));
-B.core = { S, spawnBalloon, releaseAll, turrets, grabTurret };
+B.drawTurretBase = (p, cx) => {
+  const im = art('base'); if (!im) return false;
+  const w = p.w * 0.7, h = w * im.naturalHeight / im.naturalWidth;
+  ctx.drawImage(im, p.x - cx + (p.w - w) / 2, p.y - h + 4, w, h);
+  return true;
+};
+B.core = { S, spawnBalloon, releaseAll, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
 B.renderPanel();
 })();

@@ -27,24 +27,26 @@ Object.assign(P, {
   enhancedSweep: false,
   fire: {
     trackMs: 800,           // CB02-02: aim follows 小V (limited speed, no prediction) …
-    chargeMs: 1200,         // … then stops tracking, locks and charges (telegraph fixed, muzzle charge glow)
+    chargeMs: 2000,         // Patch 3: lock warning 2000 ms (was 1200) — telegraph fixed, muzzle charge glow
     leadFrames: 0, maxLeadPx: 0,
     aimTrackPx: 5,          // the aim point follows at most this many px per frame (it can be outrun)
     speed: 7.5, radius: 15, gravity: 0,
-    sweepShots: 3, sweepShotsEnhanced: 5, sweepSpreadDeg: 28, sweepGapMs: 170,
-    recoverMs: 2500,        // CB02-02: recover + safe window
+    sweepShots: 3, sweepShotsEnhanced: 5,
+    sweepSpreadDeg: 50,     // Patch 3: 3-shot sweep fans over 50° (25° between balls, was 14°) → walkable gaps
+    sweepSpreadDegEnhanced: 56, sweepGapMs: 170,
+    recoverMs: 6000,        // Patch 3: counter window 6000 ms (was 2500); no other attack fills it
   },
   water: {
     trackMs: 800,           // aim follows 小V …
-    lockMs: 1000,           // CB02-03: tracking stops ≥ ~1 s before the jet (telegraph fixed)
+    lockMs: 2000,           // Patch 3: lock warning 2000 ms (was 1000)
     leadFrames: 0, maxLeadPx: 0, aimTrackPx: 5,
     jetMs: 500,             // CB02-03: fixed direction for 500 ms
     width: 30, length: 1200,
-    recoverMs: 2000,        // CB02-03: clear safe window after the jet
+    recoverMs: 6000,        // Patch 3: counter window 6000 ms (was 2000)
   },
   gunWarn: {               // (P.turret belongs to B03's player gun)
-    warnExtraMs: 800,       // CB02-01: while 小V is on a gun ledge / holding a gun, the lock-charge lasts this much longer
-    arrivalGraceMs: 1500,   // CB02-01: no attack may START within this long after 小V arrives at a gun
+    warnExtraMs: 1500,      // Patch 3 (was 800): while 小V is on a gun ledge / holding a gun the lock lasts this much longer
+    arrivalGraceMs: 4000,   // Patch 3 (was 1500): no attack may START within this long after 小V arrives at a gun
   },
   tutorials: true,          // CB02-06: 星靈 tutorial slots before the first fire / water attack (lines from the PM)
   revealCounterHint: false, // CB02-06: do not reveal the counter (A55 note keeps its value); the old B02 hint is off
@@ -60,7 +62,7 @@ const C = {
   hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
   aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, floats: [], shakeMs: 0, shakePower: 0,
   hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
-  paused: false, attackLog: [], interrupts: [], tutShown: {}, tutSession: {}, gunSince: null, lockFrames: 0,
+  paused: false, blasts: [], attackLog: [], interrupts: [], tutShown: {}, tutSession: {}, gunSince: null, lockFrames: 0,
 };
 const off = B.query.get('b36combat') === 'off';   // layering / B01 tests can switch combat off
 const ms = f => f * 1000 / 60;
@@ -128,7 +130,7 @@ const onGun = () => !!(B.core && (B.core.S.turret || platforms.some(p => p.b36Tu
   && Math.abs(player.y + player.h - p.y) < 3 && player.x + player.w > p.x && player.x < p.x + p.w)));
 function sweepCount() { return C.current === 'fireSweep' ? (C.enhanced || P.enhancedSweep ? P.fire.sweepShotsEnhanced : P.fire.sweepShots) : 1; }
 function sweepAngles(center) {
-  const n = sweepCount(), spread = P.fire.sweepSpreadDeg * Math.PI / 180;
+  const n = sweepCount(), spread = (n > 3 ? P.fire.sweepSpreadDegEnhanced : P.fire.sweepSpreadDeg) * Math.PI / 180;
   return Array.from({ length: n }, (_, i) => center + (n === 1 ? 0 : -spread / 2 + spread * i / (n - 1)));
 }
 function startAttack(kind, opts) {
@@ -322,7 +324,10 @@ function explode(x, y, kind, source) {
   const r = kind === 'h2' ? P.explosion.h2Radius : P.explosion.heRadius;
   const e = { x, y, r, kind, age: 0, source: source || 'qa', chain: false };
   C.explosions.push(e);
-  try { sfxPlay(kind === 'h2' ? 'bossWallImpact' : 'balloonPickup'); } catch (er) {}
+  // CB03-05: approved sounds of the same events — 3-5 hydrogen explosion; balloon pop for the helium burst
+  // (the 2-4 wall-impact and the balloon-pickup sounds are no longer used here)
+  try { sfxPlay(kind === 'h2' ? 'b36H2Explosion' : 'balloonPop'); } catch (er) {}
+  if (kind === 'h2') C.blasts.push({ x, y, ms: 0, size: r / 0.42 });   // A48 V1 visual (approved 3-5 hydrogen explosion)
   // No chain explosions: an explosion never pops balloons and never triggers another explosion.
   const pb = playerBox();
   if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
@@ -407,7 +412,7 @@ B.hooks.step.push(() => {
 B.hooks.reset.push(() => {
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
     aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
-    floats: [], shakeMs: 0, shakePower: 0, attackLog: [], interrupts: [], tutShown: {}, gunSince: null, lockFrames: 0, sweep: null, pendingKind: null });
+    floats: [], shakeMs: 0, shakePower: 0, blasts: [], attackLog: [], interrupts: [], tutShown: {}, gunSince: null, lockFrames: 0, sweep: null, pendingKind: null });
   B.boss.hurtMs = 0;
   for (const k of Object.keys(C.hits)) C.hits[k] = 0;
 });
@@ -450,6 +455,47 @@ B.hooks.step.push(() => {
   const g = onGun();
   if (g && !C.wasOnGun) C.gunSince = frameCount;                      // CB02-01 arrival grace starts here
   C.wasOnGun = g;
+});
+
+// ── CB03-05: approved effects and sounds reused for the same events ─────────────────────────────────
+if (typeof SFX_DEFS === 'object' && !SFX_DEFS.b36H2Explosion) {
+  // same file / volume / gap as the 3-5 hydrogen explosion (chapter3-temple.js c35Explosion)
+  SFX_DEFS.b36H2Explosion = { path: 'chapter3/temple/sfx_hydrogen_explosion.mp3', vol: 0.72, minGapMs: 350, maxVoices: 1 };
+  try { sfxLoad('b36H2Explosion'); } catch (e) {}
+}
+const A48 = { sheet: 'ART-A48-V1-spritesheet.webp', flash: 'ART-A48-V1-fx-flash.webp', wave: 'ART-A48-V1-fx-shockwave.webp', sparks: 'ART-A48-V1-fx-sparks.webp' };
+for (const [k, f] of Object.entries(A48)) B.loadArt('a48_' + k, f);
+const A48_FRAME_MS = [55, 65, 75, 105, 130, 170, 200, 240];   // from the approved manifest (chapter3-temple-accident.js)
+const A48_TOTAL = A48_FRAME_MS.reduce((a, b) => a + b, 0);
+function a48Frame(ms) { for (const [i, d] of A48_FRAME_MS.entries()) { if (ms < d) return i; ms -= d; } return A48_FRAME_MS.length - 1; }
+function drawBlast(b, cx) {
+  // same drawing rule as the 3-5 drawBlast (frame sheet 4×2 of 512, anchor 256,256 + flash / wave / sparks)
+  const im = B.images, at = { x: b.x - cx, y: b.y }, size = b.size;
+  if (!B.ready('a48_sheet')) return false;
+  const f = a48Frame(b.ms);
+  ctx.save();
+  ctx.drawImage(im.a48_sheet, f % 4 * 512, Math.floor(f / 4) * 512, 512, 512, at.x - size / 2, at.y - size / 2, size, size);
+  for (const [k, start, end, mag] of [['a48_flash', 0, 110, .72], ['a48_wave', 120, 530, 1.30], ['a48_sparks', 65, 390, 1]]) {
+    if (b.ms < start || b.ms >= end || !B.ready(k)) continue;
+    const p = (b.ms - start) / (end - start), d = size * mag * (.66 + p * .52);
+    ctx.globalAlpha = (1 - p) * .76; ctx.drawImage(im[k], at.x - d / 2, at.y - d / 2, d, d);
+  }
+  ctx.restore();
+  return true;
+}
+B.hooks.step.push(() => { C.blasts.forEach(b => { b.ms += 16.667; }); C.blasts = C.blasts.filter(b => b.ms < A48_TOTAL); });
+// Stagger read-out (programmatic, removable): dizzy stars over the hat + remaining-time ring while staggered
+B.hooks.front.push(cx => {
+  if (B.boss.state !== 'stagger') return;
+  const top = B.canvasToScreen(926, 40), t = B.boss.t, left = 1 - t / B.STATES.stagger.frames;
+  ctx.save();
+  for (let i = 0; i < 5; i++) {
+    const a = t / 9 + i * Math.PI * 2 / 5, x = top.x - cx + Math.cos(a) * 70, y = top.y + 36 + Math.sin(a) * 16;
+    ctx.fillStyle = '#ffe36b'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', x, y);
+  }
+  ctx.strokeStyle = 'rgba(120,200,255,.9)'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(top.x - cx, top.y + 36, 92, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+  ctx.restore();
 });
 
 // ── Drawing (foreground layer; projectiles / FX have no formal art yet → plain QA shapes) ───────
@@ -506,7 +552,9 @@ B.hooks.front.push(cx => {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sh.x - cx, sh.y, sh.r, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
+  for (const b of C.blasts) drawBlast(b, cx);
   for (const e of C.explosions) {
+    if (e.kind === 'h2' && B.ready('a48_sheet')) continue;   // formal A48 visual drawn above
     const p = e.age / frames(P.explosion.ms);
     ctx.save();
     ctx.globalAlpha = 1 - p;

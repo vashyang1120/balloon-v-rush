@@ -258,7 +258,7 @@ function drawBoss() {
   if (!pose.visible) return;
   trace?.push('boss');
   ctx.save();
-  if (boss.state === 'stagger') ctx.translate(Math.sin(boss.t * 1.7) * 4, 0);
+  if (boss.state === 'stagger') ctx.translate(Math.sin(boss.t * 0.45) * 9, 0);
   if (boss.state === 'defeated') ctx.globalAlpha = 0.5;
   drawAura(pose);
   // Normal size before growing (A23), layered giant from the growth midpoint on (A24).
@@ -302,6 +302,8 @@ function drawPlatform(p, cx) {
   return true;
 }
 function drawTurretFrame(p, cx) {
+  // CB03-05: formal turret base art (filled in by B03 when delivered) replaces the frame
+  if (window.B36 && B36.drawTurretBase && B36.drawTurretBase(p, cx)) return;
   // Cannon turret: formal art not delivered — labelled frame on its platform.
   const w = 84, h = 62, x = p.x - cx + (p.w - w) / 2, y = p.y - h;
   ctx.save();
