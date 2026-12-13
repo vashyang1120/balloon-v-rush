@@ -51,7 +51,8 @@ Object.assign(P, {
   revealCounterHint: false, // CB02-06: do not reveal the counter (A55 note keeps its value); the old B02 hint is off
   block: { slidePx: 44, slideFrames: 10 },
   explosion: { h2Radius: 92, heRadius: 84, ms: 520 },
-  staggerMs: 3000,          // CB02-04
+  staggerMs: 1500,          // A04 (2026-12-13): 1500 ms (was 3000)
+  staggerResistMs: 3000,    // A04: after a stagger ends, helium neither staggers nor interrupts for this long
   // Muzzles / hurt area on the A24 shared canvas (measured from the approved V2 parts; replace with the A24 V3
   // anchor sheet when it arrives).
   canvas: { fireMuzzle: [170, 557], waterMuzzle: [1625, 550], hurt: [700, 120, 1090, 900] },
@@ -61,7 +62,7 @@ const C = {
   hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
   aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, floats: [], shakeMs: 0, shakePower: 0,
   hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
-  paused: false, blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0,
+  paused: false, resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0,
 };
 const off = B.query.get('b36combat') === 'off';   // layering / B01 tests can switch combat off
 const ms = f => f * 1000 / 60;
@@ -296,7 +297,13 @@ function explode(x, y, kind, source) {
   const pb = playerBox();
   if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
   if (bossFighting() && circleRect(x, y, r, hurtRect())) {
-    if (kind === 'he') { interrupt('helium'); B.setState('stagger'); C.lastStagger = frameCount; return e; }
+    if (kind === 'he') {
+      // A04: no infinite control — a burst during the stagger neither extends nor restarts it; during the resistance
+      // window after it, helium does nothing to the Boss (no stagger, no interrupt). Hydrogen is never affected.
+      if (B.boss.state === 'stagger') { e.result = 'stagger-active'; C.heIgnored.push({ why: 'stagger', frame: frameCount }); return e; }
+      if (frameCount < C.resistUntil) { e.result = 'resist'; C.heIgnored.push({ why: 'resist', frame: frameCount }); C.floats.push({ text: '抗性', x: e.x, y: e.y - 20, ms: 0, color: '#9fd8ff' }); return e; }
+      interrupt('helium'); B.setState('stagger'); C.lastStagger = frameCount; e.result = 'stagger'; return e;
+    }
     damageBoss(P.h2BossDamage, x, y);
   }
   return e;
@@ -376,11 +383,14 @@ B.hooks.step.push(() => {
 B.hooks.reset.push(() => {
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
     aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
-    floats: [], shakeMs: 0, shakePower: 0, blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
+    floats: [], shakeMs: 0, shakePower: 0, resistUntil: -1, heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
   B.boss.hurtMs = 0;
   for (const k of Object.keys(C.hits)) C.hits[k] = 0;
 });
+let prevState = null;
 B.hooks.state.push(next => {
+  if (prevState === 'stagger' && next !== 'stagger') C.resistUntil = frameCount + frames(P.staggerResistMs);   // A04
+  prevState = next;
   if (next === 'dormant') { C.hp = P.maxHp; C.firstDamage = false; C.awakened = false; C.treasure = null; C.shots.length = 0; C.jet = null; }
   if (next === 'stagger' || next === 'defeated') { C.jet = null; B.boss.glow = null; }
 });
@@ -590,7 +600,7 @@ B.hooks.overlay.push(() => {
   ctx.fillText('詐術師 ' + C.hp + ' / ' + P.maxHp + (C.awakened ? '　☂ 蒼穹守護傘' : ''), CANVAS_W / 2, y + 26);
   ctx.restore();
 });
-B.hooks.status.push(list => { if (off) list.push('戰鬥關閉'); });
+B.hooks.status.push(list => { if (off) list.push('戰鬥關閉'); if (frameCount < C.resistUntil) list.push('氦氣抗性 ' + ((C.resistUntil - frameCount) / 60).toFixed(1) + 's'); });
 B.hooks.debug.push(() => ({
   combat: {
     hp: C.hp, maxHp: P.maxHp, awakened: C.awakened, treasure: C.treasure && C.treasure.state, wet: C.wet,
@@ -599,7 +609,7 @@ B.hooks.debug.push(() => ({
     explosions: C.explosions.length, hits: Object.assign({}, C.hits), slide: !!C.slide, damageLog: C.bossDamageLog.slice(),
     muzzles: { fire: muzzle('fire'), water: muzzle('water') }, hurt: hurtRect(), off,
     feedback: { hurtMs: B.boss.hurtMs, floats: C.floats.map(f => f.text), shakeMs: C.shakeMs },
-    current: C.current, enhanced: !!C.enhanced, lockFrames: C.lockFrames, turretExtended: !!C.turretExtended, onGun: onGun(),
+    resist: Math.max(0, C.resistUntil - frameCount), heIgnored: C.heIgnored.slice(), current: C.current, enhanced: !!C.enhanced, lockFrames: C.lockFrames, turretExtended: !!C.turretExtended, onGun: onGun(),
     telegraph: (t => t && { kind: t.kind, locked: t.locked, angles: t.angles.map(a => +a.toFixed(4)), charge: +t.charge.toFixed(2) })(telegraph()),
     attackLog: C.attackLog.slice(), interrupts: C.interrupts.slice(), sweepLeft: C.sweep ? C.sweep.left : 0,
   },

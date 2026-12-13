@@ -1,0 +1,80 @@
+'use strict';
+// 3-6 formal-art batch (2026-12-13): A03 explosion judging QA view, A04 no infinite stagger.
+// (A02 / P0-01 art checks are added to this file with their commits.)
+const assert = require('node:assert/strict');
+const { mkdir } = require('node:fs/promises');
+const { test } = require('node:test');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const { serveCheckout } = require('./chapter3-static-fixture.cjs');
+
+const origin = 'http://127.0.0.1:8412';
+const evidence = process.env.B36_EVIDENCE;
+
+async function arena(browser, extra = '') {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route(/^https?:\/\/[^/]+\//, route => serveCheckout(route, origin));
+  await page.goto(origin + '/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-6&b36=giant' + extra);
+  await page.waitForFunction(() => typeof assetBootReady !== 'undefined' && assetBootReady && window.B36 && B36.intro, undefined, { timeout: 90000 });
+  await page.locator('#btn-start-gate-go').click();
+  await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
+  await page.evaluate(() => {
+    if (rpgActive) rpgClose('skipped');
+    B36_PARAMS.idleBeforeAttackMs = B36_PARAMS.betweenAttacksMs = 600000; B36.core.S.spawner = false; B36.core.S.balloons.length = 0;
+    B36.setState('idle'); player.invincible = 99999;
+    window.T = {
+      step(n) { for (let i = 0; i < n; i++) update(1, 16.667); },
+      ms(n) { this.step(Math.round(n / 16.667)); },
+      ground(x) { player.x = x; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; player.onGround = true; for (const k in keys) keys[k] = false; },
+      calm() { B36.combat.C.shots.length = 0; B36.combat.C.jet = null; B36.combat.C.gunSince = null; B36.core.releaseTurret(); B36.setState('idle'); },
+      heAtBoss() { const h = B36.combat.hurtRect(); return B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.6, 'he', 'test'); },
+      h2AtBoss() { const h = B36.combat.hurtRect(); return B36.combat.explode(h.x + h.w / 2, h.y + h.h * 0.6, 'h2', 'test'); },
+    };
+  });
+  return { context, page, errors };
+}
+
+test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 600000 }, async t => {
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
+  t.after(() => browser.close());
+  const { context, page, errors } = await arena(browser);
+  t.after(() => context.close());
+
+  await t.test('A04: 1500 ms stagger; a burst during it neither extends nor restarts it', async () => {
+    const r = await page.evaluate(() => {
+      T.calm(); T.ground(200); B36.combat.C.resistUntil = -1;
+      T.heAtBoss(); const s0 = boss36.debug().state;
+      T.ms(1000); const t1 = B36.boss.t; const e = T.heAtBoss(); const t2 = B36.boss.t;
+      let n = 0; while (boss36.debug().state === 'stagger' && n < 400) { T.step(1); n++; }
+      return { s0, sameT: t1 === t2, result: e.result, totalMs: Math.round((60 + n) * 16.667), resist: boss36.debug().combat.resist };
+    });
+    assert.equal(r.s0, 'stagger'); assert.ok(r.sameT, 'not restarted'); assert.equal(r.result, 'stagger-active');
+    assert.ok(Math.abs(r.totalMs - 1500) <= 40, 'not extended: ' + r.totalMs);
+    assert.ok(Math.abs(r.resist - 180) <= 2, '3000 ms resistance starts when it ends: ' + r.resist);
+  });
+
+  await t.test('A04: during the 3000 ms resistance helium does not stagger or interrupt; hydrogen still hurts; afterwards helium works again', async () => {
+    const r = await page.evaluate(() => {
+      const C = B36.combat.C, out = {};
+      // resistance is running from the previous test: start an attack and burst helium in its lock
+      T.ground(200); B36.actions.b02fire(); T.until = (p, m = 600) => { for (let i = 0; i < m; i++) { if (p()) return i; T.step(1); } return -1; };
+      T.until(() => boss36.debug().state === 'fireCharge');
+      const e = T.heAtBoss();
+      out.he = { result: e.result, state: boss36.debug().state, tele: !!B36.combat.telegraph() };
+      C.firstDamage = true; C.invulnMs = 0; const hp = C.hp; T.h2AtBoss(); out.h2 = hp - C.hp;
+      T.until(() => boss36.debug().state === 'recover', 600); T.calm();
+      T.ms(3200);                                               // resistance over
+      B36.actions.b02water(); T.until(() => boss36.debug().state === 'waterLock');
+      const e2 = T.heAtBoss(); out.after = { result: e2.result, state: boss36.debug().state, jet: C.jet };
+      T.until(() => boss36.debug().state === 'idle', 400); T.calm();
+      return out;
+    });
+    assert.equal(r.he.result, 'resist'); assert.equal(r.he.state, 'fireCharge', 'attack not interrupted'); assert.ok(r.he.tele);
+    assert.equal(r.h2, 1, 'hydrogen damage unaffected');
+    assert.equal(r.after.result, 'stagger'); assert.equal(r.after.state, 'stagger');
+  });
+
+  assert.deepEqual(errors, []);
+});

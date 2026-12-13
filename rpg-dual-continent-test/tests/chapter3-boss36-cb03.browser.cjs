@@ -110,7 +110,7 @@ test('3-6 Combat Balance Patch 3', { timeout: 900000 }, async t => {
   await t.test('rhythm parameters (Patch 3) and nothing fills the counter window', async () => {
     const r = await page.evaluate(() => {
       const P = B36_PARAMS;
-      const params = { fireLock: P.fire.chargeMs, waterLock: P.water.lockMs, fireRec: P.fire.recoverMs, waterRec: P.water.recoverMs, grace: P.gunWarn.arrivalGraceMs, extra: P.gunWarn.warnExtraMs, jet: P.water.jetMs, stagger: P.staggerMs };
+      const params = { fireLock: P.fire.chargeMs, waterLock: P.water.lockMs, fireRec: P.fire.recoverMs, waterRec: P.water.recoverMs, grace: P.gunWarn.arrivalGraceMs, extra: P.gunWarn.warnExtraMs, jet: P.water.jetMs, stagger: P.staggerMs, resist: P.staggerResistMs };
       T.calm(); T.ground(200); player.invincible = 99999;
       P.idleBeforeAttackMs = 1100; P.betweenAttacksMs = 400; B36.combat.C.patternIdx = 0;
       const seen = []; let last = '', recAt = -1, attackInRecover = 0, both = 0;
@@ -128,7 +128,7 @@ test('3-6 Combat Balance Patch 3', { timeout: 900000 }, async t => {
       P.idleBeforeAttackMs = P.betweenAttacksMs = 600000; T.calm();
       return { params, seen, attackInRecover, both };
     });
-    assert.deepEqual(r.params, { fireLock: 2000, waterLock: 2000, fireRec: 6000, waterRec: 6000, grace: 4000, extra: 1500, jet: 500, stagger: 3000 });
+    assert.deepEqual(r.params, { fireLock: 2000, waterLock: 2000, fireRec: 6000, waterRec: 6000, grace: 4000, extra: 1500, jet: 500, stagger: 1500, resist: 3000 });
     const recs = r.seen.filter(x => x.rec).map(x => x.rec);
     assert.ok(recs.length >= 4 && recs.every(x => x >= 5980), 'counter windows ' + recs.join(','));
     assert.equal(r.attackInRecover, 0); assert.equal(r.both, 0);
@@ -242,7 +242,7 @@ test('3-6 Combat Balance Patch 3', { timeout: 900000 }, async t => {
     // 4) aim with the mouse at balloons in different directions and pop them
     const box = await page.locator('#gameCanvas').boundingBox();
     const toScreen = (x, y) => ({ x: box.x + x * box.width / 960, y: box.y + y * box.height / 540 });
-    const targets = [{ kind: 'blue', x: 230, y: 330 }, { kind: 'blue', x: 520, y: 250 }, { kind: 'red', x: 470, y: 380 }];
+    const targets = [{ kind: 'blue', x: 230, y: 330 }, { kind: 'red', x: 470, y: 380 }, { kind: 'blue', x: 520, y: 250 }];
     for (const [i, tg] of targets.entries()) {
       const pops0 = await page.evaluate(() => B36.core.S.log.pops.length);
       await page.evaluate(tg => { const b = B36.core.spawnBalloon(tg); window.__tgt = b; }, tg);
@@ -254,8 +254,9 @@ test('3-6 Combat Balance Patch 3', { timeout: 900000 }, async t => {
         if (await page.evaluate(() => boss36.debug().state === 'stagger')) await page.waitForTimeout(10);
       }
       assert.ok(await page.evaluate(n => B36.core.S.log.pops.length > n, pops0), 'balloon ' + i + ' popped');
-      if (i === 1) await shot('3-he-stagger');
-      if (i === 2) { await page.waitForTimeout(150); await shot('4-h2-blast'); }
+      if (i === 0) await shot('3-he-stagger');
+      if (i === 1) { await page.waitForTimeout(150); await shot('4-h2-blast'); }
+      if (i === 2) await shot('5-he-resist');
     }
     // 5) let go with Z
     await tap(page, 'KeyZ');

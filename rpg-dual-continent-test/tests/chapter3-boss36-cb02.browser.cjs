@@ -142,7 +142,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
     assert.ok(r.graceMs >= r.P.gunWarn.arrivalGraceMs - 50, 'no attack right after arriving at the gun: ' + r.graceMs);
   });
 
-  await t.test('helium: 3000 ms stagger, cancels charge / jet / unfired sweep shots, fired balls keep flying, no HP', async () => {
+  await t.test('helium: stagger (A04: 1500 ms), cancels charge / jet / unfired sweep shots, fired balls keep flying, no HP', async () => {
     const r = await page.evaluate(() => {
       const he = () => B36.actions.b02he();
       const C = B36.combat.C, out = {};
@@ -152,6 +152,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       out.charge = { state: boss36.debug().state, tele: T.tele(), hp: C.hp === hp };
       const st = T.until(() => boss36.debug().state !== 'stagger', 600); out.staggerMs = Math.round((st) * 16.667);
       out.chargeShots = C.shots.length;
+      T.step(Math.ceil(B36_PARAMS.staggerResistMs / 16.667) + 2);       // A04: wait out the helium resistance
       // during a 5-shot sweep after the first ball → the other 4 are cancelled, the first keeps flying
       T.calm(); T.ground(200); B36.actions.b02sweep5(); T.until(() => C.shots.length === 1);
       const ball = C.shots[0], v = [ball.vx, ball.vy];
@@ -160,15 +161,16 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       T.step(30);
       out.sweep = { shots: C.shots.length, same: C.shots[0] === ball && C.shots[0].vx === v[0] && C.shots[0].vy === v[1], interrupted: C.interrupts[C.interrupts.length - 1] };
       T.until(() => boss36.debug().state === 'idle', 800);
+      T.step(Math.ceil(B36_PARAMS.staggerResistMs / 16.667) + 2);
       // during the water jet → the jet ends at once
       T.calm(); T.ground(400); B36.actions.b02water(); T.until(() => boss36.debug().state === 'waterJet'); T.step(5);
       he(); out.jet = { jet: C.jet, state: boss36.debug().state };
       T.until(() => boss36.debug().state === 'idle', 800);
-      out.hp = C.hp;
+      out.hp = C.hp; out.P = B36_PARAMS;
       return out;
     });
     assert.equal(r.charge.state, 'stagger'); assert.equal(r.charge.tele, null); assert.ok(r.charge.hp, 'no HP');
-    assert.ok(Math.abs(r.staggerMs - 3000) <= 34, 'stagger ' + r.staggerMs);
+    assert.ok(Math.abs(r.staggerMs - r.P.staggerMs) <= 34, 'stagger ' + r.staggerMs);
     assert.equal(r.chargeShots, 0, 'nothing fired after the interrupted charge');
     assert.equal(r.sweep.shots, 1); assert.ok(r.sweep.same, 'fired ball unchanged'); assert.equal(r.sweep.interrupted.unfired, 4);
     assert.equal(r.jet.jet, null); assert.equal(r.jet.state, 'stagger');
