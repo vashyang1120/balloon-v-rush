@@ -93,6 +93,15 @@ async function snapshot(browser, variant, scene) {
         c34Complete('3-4');
       });
       await page.waitForFunction(() => c2Is34Clear());
+      // P3 requires a planned dog for the separate Home -> temple departure.
+      const gate = await page.evaluate(() => {
+        const before = h2DepartCheck();
+        const dog = playerInventory.balloonDog;
+        if (dog?.present && dog.turnsLeft > 0) nextBringDog = true;
+        const after = h2DepartCheck();
+        return { before: before.kind, fix: before.fix?.card, after: after.kind };
+      });
+      assert.deepEqual(gate, { before: 'blocked', fix: 'dog', after: 'go' });
       await page.evaluate(() => h2Go());
       await page.waitForFunction(() => LEVELS[currentLevelIndex]?.stageId === '3-5' &&
         document.getElementById('game-wrapper').classList.contains('c35-active'), undefined, { timeout: 15000 });
@@ -115,7 +124,10 @@ test('3-4 parity at the same Home entry and dog-pool fixture', { timeout: 540000
       const original = await snapshot(browser, integration, scene);
       const revised = await snapshot(browser, null, scene);
       assert.ok(original.templeRequests.some(url => url.includes('chapter3-temple.js')));
-      assert.deepEqual(revised.templeRequests, []);
+      // The approved portal facade is part of 3-4's entrance. No temple runtime,
+      // CSS or other temple assets may load before departure.
+      assert.deepEqual(revised.templeRequests.filter(url =>
+        new URL(url).pathname !== directory + 'chapter3-temple-assets/temple-portal.webp'), []);
       assert.deepEqual(original.observed.fixture, expected.observed.fixture);
       assert.deepEqual(revised.observed, expected.observed);
     }
