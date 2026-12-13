@@ -99,6 +99,23 @@ test('3-6 B04-A Boss entrance', { timeout: 600000 }, async t => {
     await page.waitForFunction(t0 => boss36.debug().t > t0 || boss36.debug().state !== 'grow', a[1], { timeout: 3000 });
   });
 
+  await t.test('A01: after the growth the formal 星靈 (existing portrait / dialogue box) gives the two provisional lines', async () => {
+    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 6000 });
+    const r = await page.evaluate(() => ({ state: boss36.debug().state, gs: gameState, growth: boss36.debug().pose.growth,
+      name: document.querySelector('#rpg-overlay .rpg-name').textContent, right: rpgActive.right, faces: rpgActive.pages.map(p => p.face), sp: rpgActive.pages.map(p => p.sp),
+      texts: rpgActive.pages.map(p => p.text), portrait: rpgAssetState('star_spirit_normal') }));
+    assert.equal(r.state, 'spirit'); assert.equal(r.gs, 'paused'); assert.equal(r.growth, 1, 'after the growth');
+    assert.equal(r.name, '星靈'); assert.equal(r.right, 'star_spirit_normal'); assert.deepEqual(r.sp, ['spirit', 'spirit']);
+    assert.equal(r.portrait, 'loaded');
+    assert.deepEqual(r.texts, ['注意他武器的預警線！鎖定之後，就趕快離開攻擊範圍！', '試著利用氣球、風口和上方的火砲台，找出反擊的機會吧！']);
+    assert.ok(!r.texts.join('').match(/氫|氦/), 'no hydrogen / helium answer');
+    if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/a01-spirit.png' }); }
+    await page.waitForTimeout(300);
+    await tap(page, 'Space'); await page.waitForTimeout(150); await tap(page, 'Space');
+    await page.waitForTimeout(200);
+    await tap(page, 'Space'); await page.waitForTimeout(150); await tap(page, 'Space');
+  });
+
   await t.test('battle hand-off: ready banner + HP bar, then controls return and the first attack follows', async () => {
     await page.waitForFunction(() => boss36.debug().state === 'ready', undefined, { timeout: 5000 });
     const r = await page.evaluate(() => ({ locked: boss36.debug().intro.locked, hint: (document.getElementById('hint-box') || {}).textContent || '', growth: boss36.debug().pose.growth }));
@@ -109,17 +126,14 @@ test('3-6 B04-A Boss entrance', { timeout: 600000 }, async t => {
     const x0 = await page.evaluate(() => player.x);
     await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(300); await page.keyboard.up('ArrowLeft');
     assert.ok(await page.evaluate(x => player.x < x - 10, x0), 'controls are back');
-    // CB02-06: the first fire attack is preceded by the 星靈 tutorial slot (labelled placeholder, game paused)
-    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_tut_fire', undefined, { timeout: 5000 });
-    assert.match(await page.evaluate(() => rpgActive.pages.map(p => p.text).join('')), /不揭露 Boss 弱點/);
-    await page.waitForTimeout(300);
-    await tap(page, 'Space');
+    // A01: no QA 星靈 box before the first attack any more
     await page.waitForFunction(() => ['fireAim', 'waterAim'].includes(boss36.debug().state), undefined, { timeout: 5000 });
+    assert.equal(await page.evaluate(() => !!rpgActive), false);
     const d = await dbg(page);
-    assert.deepEqual(d.hist.slice(0, 8), ['entry', 'dormant', 'intro', 'talk', 'grow', 'ready', 'idle', 'tutorial']);
-    for (const ev of ['arenaEnter', 'introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'battleReady', 'battleStart'])
+    assert.deepEqual(d.hist.slice(0, 8), ['entry', 'dormant', 'intro', 'talk', 'grow', 'spirit', 'ready', 'idle']);
+    for (const ev of ['arenaEnter', 'introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'spiritStart', 'spiritEnd', 'battleReady', 'battleStart'])
       assert.ok(d.intro.events.includes(ev), ev + ' in ' + d.intro.events.join(','));
-    const order = ['introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'battleReady', 'battleStart'].map(e => d.intro.events.indexOf(e));
+    const order = ['introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'spiritStart', 'spiritEnd', 'battleReady', 'battleStart'].map(e => d.intro.events.indexOf(e));
     assert.deepEqual(order, [...order].sort((a, b) => a - b), 'event order');
     assert.ok(Object.keys(d.intro.cuesMissing).length >= 5, 'missing 3-6 sounds are reported, not substituted');
   });
@@ -140,7 +154,8 @@ test('3-6 B04-A Boss entrance', { timeout: 600000 }, async t => {
     await page.keyboard.up('ArrowRight');
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 12000 });
     d = await dbg(page);
-    assert.deepEqual(d.hist.slice(0, 7), ['entry', 'dormant', 'intro', 'talk', 'grow', 'ready', 'idle']);
+    assert.deepEqual(d.hist.slice(0, 8), ['entry', 'dormant', 'intro', 'talk', 'grow', 'spirit', 'ready', 'idle']);
+    assert.equal(d.intro.spirit.requested, false, '星靈 not replayed on the retry (same page session, 2-4 bossIntro rule)');
     assert.equal(d.intro.talk.shown, false); assert.equal(d.intro.talk.skippedReason, 'already-shown-this-session');
     assert.equal(await page.evaluate(() => !!rpgActive), false);
   });
@@ -186,6 +201,8 @@ test('3-6 B04-A Boss entrance', { timeout: 600000 }, async t => {
     await p2.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_trickster_intro', undefined, { timeout: 8000 });
     await p2.waitForTimeout(400);
     await p2.locator('#rpg-overlay .rpg-next').tap({ force: true });
+    await p2.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 8000 });
+    for (let i = 0; i < 6 && await p2.evaluate(() => !!rpgActive); i++) { await p2.waitForTimeout(300); await p2.locator('#rpg-overlay .rpg-next').tap({ force: true }); }
     await p2.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 8000 });
     assert.deepEqual(e2, []);
     await c2.close();

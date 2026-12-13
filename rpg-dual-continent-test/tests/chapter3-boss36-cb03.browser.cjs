@@ -24,7 +24,6 @@ async function arena(browser, touch) {
   await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
   await page.evaluate(() => {
     if (rpgActive) rpgClose('skipped');
-    B36_PARAMS.tutorials = false;                       // tutorial slots are covered by the CB02 test
     B36.setState('idle'); B36.combat.C.patternIdx = 0;
   });
   return { context, page, errors };

@@ -28,7 +28,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
   // shared helpers inside the page
   await page.evaluate(() => {
     const P = B36_PARAMS;
-    P.tutorials = false; P.idleBeforeAttackMs = P.betweenAttacksMs = 600000;
+    P.idleBeforeAttackMs = P.betweenAttacksMs = 600000;
     B36.core.S.spawner = false; B36.core.S.balloons.length = 0;
     if (rpgActive) rpgClose('skipped');                    // a tutorial slot may already be open from the idle timer
     window.T = {
@@ -228,24 +228,23 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
     await page.evaluate(() => T.calm());
   });
 
-  await t.test('gradual introduction: 星靈 slots before the first fire and the first water (placeholder, no weakness reveal)', async () => {
+  await t.test('gradual introduction without QA boxes: single → water → 3-sweep; no 星靈 QA slot before attacks (A01); counter hint off', async () => {
     const r = await page.evaluate(() => {
       const C = B36.combat.C, P = B36_PARAMS;
-      P.tutorials = true; C.tutShown = {}; C.tutSession = {}; C.patternIdx = 0; T.ground(200); T.calm();
-      P.idleBeforeAttackMs = 0; P.betweenAttacksMs = 0;
-      const seen = [];
-      for (let i = 0; i < 60 * 30 && seen.length < 4; i++) {
+      C.patternIdx = 0; T.ground(200); T.calm(); P.idleBeforeAttackMs = 0; P.betweenAttacksMs = 0;
+      const seq = [], rpg = [];
+      for (let i = 0; i < 60 * 35 && seq.length < 3; i++) {
         T.step(1);
-        if (rpgActive) { seen.push({ id: rpgActive.id, text: rpgActive.pages.map(p => p.text).join(''), next: C.pendingKind }); rpgClose('finished'); }
-        if (boss36.debug().state === 'fireAim' && C.current === 'fireSweep' && !seen.some(s => s.id === 'sweep')) seen.push({ id: 'sweep' });
+        if (rpgActive) { rpg.push(rpgActive.id); rpgClose('finished'); }
+        const s = boss36.debug().state; if ((s === 'fireAim' || s === 'waterAim') && seq[seq.length - 1]?.t !== B36.combat.C.attackLog.length) seq.push({ k: C.current, t: B36.combat.C.attackLog.length });
       }
-      P.tutorials = false; P.idleBeforeAttackMs = P.betweenAttacksMs = 600000; T.calm();
-      return { seen, hint: P.revealCounterHint };
+      P.idleBeforeAttackMs = P.betweenAttacksMs = 600000; T.calm();
+      return { seq: seq.map(x => x.k), rpg, hint: P.revealCounterHint, state: typeof B36.STATES.tutorial };
     });
-    assert.deepEqual(r.seen.map(s => s.id), ['rpg036_tut_fire', 'rpg036_tut_water', 'sweep']);
-    assert.equal(r.seen[0].next, 'fire'); assert.equal(r.seen[1].next, 'water');
-    for (const s of r.seen.slice(0, 2)) { assert.match(s.text, /QA|總 PM 提供/); assert.doesNotMatch(s.text, /氫氣球|氦氣|火砲台|弱點是/); }
-    assert.equal(r.hint, false, 'the counter-method hint after the awakening stays off');
+    assert.deepEqual(r.seq, ['fire', 'water', 'fireSweep']);
+    assert.deepEqual(r.rpg, [], 'no QA tutorial boxes');
+    assert.equal(r.state, 'undefined');
+    assert.equal(r.hint, false);
     assert.deepEqual(errors, []);
   });
 });

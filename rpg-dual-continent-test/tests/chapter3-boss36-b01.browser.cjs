@@ -57,9 +57,15 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_trickster_intro', undefined, { timeout: 10000 });
     await page.waitForTimeout(400);
     if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space');
+    // A01: 星靈 after the growth — close it the same way (tap / key, page by page)
+    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 15000 });
+    for (let i = 0; i < 8 && await page.evaluate(() => !!rpgActive); i++) {
+      await page.waitForTimeout(300);
+      if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space');
+    }
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 15000 });
     const d1 = await page.evaluate(() => boss36.debug());
-    assert.deepEqual(d1.history.map(h => h.state), ['entry', 'dormant', 'intro', 'talk', 'grow', 'ready', 'idle']);
+    assert.deepEqual(d1.history.map(h => h.state), ['entry', 'dormant', 'intro', 'talk', 'grow', 'spirit', 'ready', 'idle']);
     assert.equal(d1.pose.growth, 1); assert.equal(d1.pose.layer, 'background');
     assert.equal(d1.camera, 0, 'fixed single-screen camera');
     for (const [k, v] of Object.entries(d1.assets)) assert.equal(v.status, 'ok', k);

@@ -17,6 +17,12 @@ Object.assign(P, {
                                // 'short' exists for QA only (QA panel), never offered to players
     dialogueAfter: 'intro',    // where the conversation slot sits: after the normal-size entrance, before growing
     sceneId: 'rpg036_trickster_intro',
+    spiritSceneId: 'rpg036_spirit_tip',
+    // A01 (PM provisional lines for the producer's playtest — no hydrogen / helium answer)
+    spiritLines: [
+      '注意他武器的預警線！鎖定之後，就趕快離開攻擊範圍！',
+      '試著利用氣球、風口和上方的火砲台，找出反擊的機會吧！',
+    ],
     cues: {                    // SFX key per presentation cue; null = no 3-6 sound delivered yet (logged as missing)
       arenaEnter: null, introStart: null, growStart: null, growMid: null, battleReady: null, battleStart: null,
     },
@@ -28,11 +34,12 @@ const I = P.intro;
 Object.assign(B.STATES, {
   entry: { label: '進入競技場（鎖操作）', frames: fr(I.entryMs), next: 'dormant' },
   talk:  { label: '登場對話（遊戲暫停）' },
+  spirit: { label: '星靈提示（遊戲暫停）' },
   ready: { label: '戰鬥準備（橫幅）', frames: fr(I.readyMs), next: 'idle' },
 });
 B.STATES.intro.next = 'talk';
-B.STATES.grow.next = 'ready';
-const LOCKED = new Set(['entry', 'intro', 'talk', 'grow', 'ready']);
+B.STATES.grow.next = 'spirit';                                    // A01: 星靈 after the growth, before the fight
+const LOCKED = new Set(['entry', 'intro', 'talk', 'grow', 'spirit', 'ready']);
 
 // ── Run state ─────────────────────────────────────────────────────────────────────────────────────
 const R = {
@@ -76,6 +83,11 @@ const script = () => (Array.isArray(window.B36_INTRO_SCRIPT) && window.B36_INTRO
 if (typeof RPG_SPEAKERS === 'object' && !RPG_SPEAKERS.b36qa) RPG_SPEAKERS.b36qa = { name: '【QA 預留】3-6 登場對話', side: 'right' };
 const origBuild = window.rpgBuildScene;
 window.rpgBuildScene = function (id) {
+  if (id === I.spiritSceneId && B.active()) {
+    // existing formal 星靈 portrait / speaker / dialogue box / sounds; same display rule as the 2-4 Boss entrance
+    return { id, title: '3-6 星靈提示', policy: 'bossIntro', saveHistory: false, left: null, right: 'star_spirit_normal',
+      pages: I.spiritLines.map(text => ({ sp: 'spirit', face: 'star_spirit_normal', text })) };
+  }
   if (id !== I.sceneId || !B.active()) return origBuild.apply(this, arguments);
   const lines = script();
   if (lines) {
@@ -116,6 +128,11 @@ B.hooks.state.push(next => {
       if (!startTalk()) { anim.emit('talkSkipped', { reason: R.talk.skippedReason }); B.setState('grow'); }
       break;
     case 'grow':    anim.emit('growStart'); cue('growStart'); R.growMid = false; break;
+    case 'spirit':
+      anim.emit('spiritStart');
+      R.spirit = { requested: typeof rpgRequest === 'function' && rpgRequest(I.spiritSceneId, () => B.boss.state === 'spirit'), shown: false };
+      if (!R.spirit.requested) { anim.emit('spiritSkipped'); B.setState('ready'); }
+      break;
     case 'ready':
       anim.emit('battleReady'); cue('battleReady');
       try { showHint('🎩 詐術師 登場！', fr(I.readyMs)); } catch (e) {}
@@ -139,6 +156,13 @@ B.hooks.boss.push((state, t) => {
     } else if (!queued && !rpgActive && t > 2) {
       R.talk.skippedReason = R.talk.skippedReason || 'not-opened'; anim.emit('talkSkipped', { reason: R.talk.skippedReason }); B.setState('grow');
     }
+  }
+  if (state === 'spirit') {
+    const id = I.spiritSceneId;
+    const shown = typeof rpgAttempt === 'object' && rpgAttempt.shown.has(id);
+    const queued = typeof rpgAttempt === 'object' && rpgAttempt.queued.has(id);
+    if (shown && !rpgActive) { R.spirit.shown = true; anim.emit('spiritEnd'); B.setState('ready'); }
+    else if (!queued && !rpgActive && t > 2) { anim.emit('spiritSkipped'); B.setState('ready'); }
   }
   if (state === 'grow' && !R.growMid && B.bossPose().growth >= 0.5) { R.growMid = true; anim.emit('growMid', { swap: 'A23→A24' }); cue('growMid'); }
 });
@@ -201,7 +225,7 @@ B.hooks.status.push(out => {
 
 // ── Debug / QA ────────────────────────────────────────────────────────────────────────────────────
 B.hooks.debug.push(() => ({ intro: {
-  attempt: R.attempt, mode: R.mode, locked: inputLocked(), talk: R.talk && Object.assign({}, R.talk), sessionTalkShown: R.sessionTalkShown,
+  attempt: R.attempt, mode: R.mode, locked: inputLocked(), talk: R.talk && Object.assign({}, R.talk), spirit: R.spirit && Object.assign({}, R.spirit), sessionTalkShown: R.sessionTalkShown,
   script: !!script(), events: R.events.map(e => e.name), cuesMissing: Object.assign({}, R.cuesMissing), retryMode: I.retry,
 } }));
 Object.assign(B.actions, {

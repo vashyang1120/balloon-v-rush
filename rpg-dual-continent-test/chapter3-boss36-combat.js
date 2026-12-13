@@ -48,7 +48,6 @@ Object.assign(P, {
     warnExtraMs: 1500,      // Patch 3 (was 800): while 小V is on a gun ledge / holding a gun the lock lasts this much longer
     arrivalGraceMs: 4000,   // Patch 3 (was 1500): no attack may START within this long after 小V arrives at a gun
   },
-  tutorials: true,          // CB02-06: 星靈 tutorial slots before the first fire / water attack (lines from the PM)
   revealCounterHint: false, // CB02-06: do not reveal the counter (A55 note keeps its value); the old B02 hint is off
   block: { slidePx: 44, slideFrames: 10 },
   explosion: { h2Radius: 92, heRadius: 84, ms: 520 },
@@ -62,7 +61,7 @@ const C = {
   hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
   aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, floats: [], shakeMs: 0, shakePower: 0,
   hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
-  paused: false, blasts: [], attackLog: [], interrupts: [], tutShown: {}, tutSession: {}, gunSince: null, lockFrames: 0,
+  paused: false, blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0,
 };
 const off = B.query.get('b36combat') === 'off';   // layering / B01 tests can switch combat off
 const ms = f => f * 1000 / 60;
@@ -77,7 +76,6 @@ Object.assign(B.STATES, {
   waterLock:  { label: '水柱鎖定' },
   waterJet:   { label: '高壓水柱' },
   recover:    { label: '收招（反擊空檔）' },
-  tutorial:   { label: '星靈教學（遊戲暫停）' },
   awakenWait: { label: '戰鬥暫停：等待拾取覺醒寶物' },
 });
 B.STATES.stagger = { label: '氦氣僵直（不扣血）', get frames() { return frames(P.staggerMs); }, next: 'idle' };   // stays adjustable
@@ -134,9 +132,6 @@ function sweepAngles(center) {
   return Array.from({ length: n }, (_, i) => center + (n === 1 ? 0 : -spread / 2 + spread * i / (n - 1)));
 }
 function startAttack(kind, opts) {
-  // a QA-forced attack replaces a pending tutorial slot
-  if (B.boss.state === 'tutorial' && typeof rpgActive !== 'undefined' && rpgActive && Object.values(TUT).includes(rpgActive.id)) rpgClose('skipped');
-  C.pendingKind = null;
   C.current = kind; C.enhanced = !!(opts && opts.enhanced);
   C.aim = null; C.aimLocked = null; C.sweep = null; C.lockFrames = 0; C.turretExtended = false;
   B.boss.glow = kind === 'water' ? 'water' : 'fire';
@@ -147,8 +142,6 @@ function startAttack(kind, opts) {
 function startPattern() {
   const kind = P.pattern[C.patternIdx % P.pattern.length];
   C.patternIdx++;
-  const tut = kind === 'water' ? 'water' : 'fire';
-  if (P.tutorials && !C.tutShown[tut] && requestTutorial(tut)) { C.pendingKind = kind; return; }
   startAttack(kind);
 }
 function lockFramesFor(baseMs) {
@@ -219,42 +212,13 @@ function bossStep(state, t) {
       B.boss.glow = null;
       if (t >= C.recoverFrames) B.setState('idle');
       break;
-    case 'tutorial':
-      // back from the RPG pause (or the request was dropped) → start the attack it introduced
-      if (!rpgActive && !(typeof rpgAttempt === 'object' && rpgAttempt.queued.has(C.tutId)) && t > 1) {
-        C.tutShown[C.tutKind] = true; const k = C.pendingKind; C.pendingKind = null; startAttack(k);
-      }
-      break;
     case 'awakenWait':
       stepTreasure();
       break;
   }
 }
-// ── CB02-06: 星靈 tutorial slots (lines are supplied by the PM; until then a labelled placeholder) ───────
-const TUT = { fire: 'rpg036_tut_fire', water: 'rpg036_tut_water' };
-function requestTutorial(kind) {
-  const id = TUT[kind];
-  if (typeof rpgRequest !== 'function') return false;
-  if (typeof rpgGetMode === 'function' && rpgGetMode() === 'off') { C.tutShown[kind] = true; return false; }
-  if (C.tutSession[kind]) { C.tutShown[kind] = true; return false; }   // placeholder: once per page session
-  if (!rpgRequest(id, () => B.boss.state === 'tutorial')) return false;
-  C.tutSession[kind] = true; C.tutKind = kind; C.tutId = id;
-  B.setState('tutorial');
-  return true;
-}
-{
-  const origBuild = window.rpgBuildScene;
-  window.rpgBuildScene = function (id) {
-    if (!B.active() || (id !== TUT.fire && id !== TUT.water)) return origBuild.apply(this, arguments);
-    const kind = id === TUT.fire ? 'fire' : 'water';
-    const lines = window.B36_TUTORIAL_SCRIPT && window.B36_TUTORIAL_SCRIPT[kind];
-    if (Array.isArray(lines) && lines.length)
-      return { id, title: '3-6 星靈教學', policy: 'bossIntro', saveHistory: true, left: null, right: null, pages: lines.map(l => Object.assign({}, l)) };
-    if (typeof RPG_SPEAKERS === 'object' && !RPG_SPEAKERS.b36tut) RPG_SPEAKERS.b36tut = { name: '【QA 預留】星靈教學', side: 'right' };
-    return { id, title: '3-6 星靈教學（待補）', saveHistory: false, repeatable: true, left: null, right: null, pages: [
-      { sp: 'b36tut', face: null, instant: true, text: '（這裡是星靈簡短教學的位置：' + (kind === 'fire' ? '火砲' : '水柱') + '攻擊。正式台詞由總 PM 提供；不揭露 Boss 弱點與反擊方法。）' } ] };
-  };
-}
+// A01 (2026-12-13): the per-attack 星靈 QA slots are gone; the formal 星靈 tutorial plays once after the growth
+// (chapter3-boss36-intro.js, existing 星靈 portrait / dialogue box / sounds).
 
 // ── Player hits ──────────────────────────────────────────────────────────────────────────────────
 function hitPlayer(kind) {
@@ -412,7 +376,7 @@ B.hooks.step.push(() => {
 B.hooks.reset.push(() => {
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
     aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
-    floats: [], shakeMs: 0, shakePower: 0, blasts: [], attackLog: [], interrupts: [], tutShown: {}, gunSince: null, lockFrames: 0, sweep: null, pendingKind: null });
+    floats: [], shakeMs: 0, shakePower: 0, blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
   B.boss.hurtMs = 0;
   for (const k of Object.keys(C.hits)) C.hits[k] = 0;
 });
@@ -637,15 +601,15 @@ B.hooks.debug.push(() => ({
     feedback: { hurtMs: B.boss.hurtMs, floats: C.floats.map(f => f.text), shakeMs: C.shakeMs },
     current: C.current, enhanced: !!C.enhanced, lockFrames: C.lockFrames, turretExtended: !!C.turretExtended, onGun: onGun(),
     telegraph: (t => t && { kind: t.kind, locked: t.locked, angles: t.angles.map(a => +a.toFixed(4)), charge: +t.charge.toFixed(2) })(telegraph()),
-    attackLog: C.attackLog.slice(), interrupts: C.interrupts.slice(), sweepLeft: C.sweep ? C.sweep.left : 0, tutShown: Object.assign({}, C.tutShown),
+    attackLog: C.attackLog.slice(), interrupts: C.interrupts.slice(), sweepLeft: C.sweep ? C.sweep.left : 0,
   },
 }));
 // QA panel buttons (each attack can be tested on its own)
 Object.assign(B.actions, {
-  b02fire: () => { C.tutShown.fire = true; startAttack('fire'); },
-  b02sweep: () => { C.tutShown.fire = true; startAttack('fireSweep'); },
-  b02sweep5: () => { C.tutShown.fire = true; startAttack('fireSweep', { enhanced: true }); },
-  b02water: () => { C.tutShown.water = true; startAttack('water'); },
+  b02fire: () => { startAttack('fire'); },
+  b02sweep: () => { startAttack('fireSweep'); },
+  b02sweep5: () => { startAttack('fireSweep', { enhanced: true }); },
+  b02water: () => { startAttack('water'); },
   b02h2: () => { const h = hurtRect(); explode(h.x + h.w / 2, h.y + h.h * 0.6, 'h2', 'qa'); },
   b02he: () => { const h = hurtRect(); explode(h.x + h.w / 2, h.y + h.h * 0.6, 'he', 'qa'); },
   b02hp: () => { C.hp = P.maxHp; C.firstDamage = false; C.awakened = false; C.treasure = null; },
