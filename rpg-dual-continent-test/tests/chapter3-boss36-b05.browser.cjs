@@ -22,6 +22,7 @@ test('3-6 B05-C combat engineering', { timeout: 300000 }, async t => {
   await page.waitForFunction(() => typeof assetBootReady !== 'undefined' && assetBootReady && window.B36 && B36.intro, undefined, { timeout: 90000 });
   await page.locator('#btn-start-gate-go').click();
   await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
+  await page.waitForFunction(() => Object.values(boss36.debug().assets).every(a => a.status !== 'loading'), undefined, { timeout: 60000 });   // P0-02 rig parts settled
   await page.evaluate(() => { B36.combat.P.idleBeforeAttackMs = B36.combat.P.betweenAttacksMs = 600000; B36.core.S.spawner = false; B36.core.S.balloons.length = 0; player.invincible = 9999; });
   t.after(() => context.close());
 
@@ -43,8 +44,9 @@ test('3-6 B05-C combat engineering', { timeout: 300000 }, async t => {
 
   await t.test('natural static idle: the giant Boss does not bob between frames', async () => {
     const ys = await page.evaluate(() => {
-      const out = []; const body = B36.images.body; const o = ctx.drawImage;
-      ctx.drawImage = function (im, x, y) { if (im === body) out.push(Math.round(y * 100) / 100); return o.apply(this, arguments); };
+      // P0-02: the giant Boss is the formal rig; its body part is placed by the canvas transform
+      const out = []; const body = B36.images.rig_body; const o = ctx.drawImage;
+      ctx.drawImage = function (im, x, y) { if (im === body) out.push(Math.round((ctx.getTransform().f + y) * 100) / 100); return o.apply(this, arguments); };
       try { for (let i = 0; i < 40; i++) { update(1, 16.667); draw(); } } finally { ctx.drawImage = o; }
       return out;
     });

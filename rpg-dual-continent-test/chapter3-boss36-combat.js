@@ -83,7 +83,30 @@ B.STATES.stagger = { label: '氦氣僵直（不扣血）', get frames() { return
 B.STATES.defeated = { label: '擊敗（結局未製作）' };
 
 // ── Geometry ─────────────────────────────────────────────────────────────────────────────────────
-function muzzle(kind) { const [x, y] = P.canvas[kind === 'fire' ? 'fireMuzzle' : 'waterMuzzle']; return B.canvasToScreen(x, y); }
+// P0-02: the formal rig's real muzzle (moves with the arm); the old fixed A24 points remain only as the fallback
+const rigOn = () => !!(B.rig && B.rig.ready() && B.bossPose().growth >= 0.5);
+function muzzle(kind) {
+  if (rigOn()) { const m = B.rig.muzzle(kind); return { x: m.x, y: m.y }; }
+  const [x, y] = P.canvas[kind === 'fire' ? 'fireMuzzle' : 'waterMuzzle']; return B.canvasToScreen(x, y);
+}
+// barrel direction: the rig's barrel (it turns until its axis passes through the aim point) or muzzle → aim
+function barrel(kind) {
+  if (rigOn()) return B.rig.aim(kind);
+  const m = muzzle(kind); return Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+}
+// What each arm does in the current state (rig goals). Timing / damage are untouched: the arm only follows.
+if (B.rig) B.rig.setGoal(kind => {
+  const s = B.boss.state;
+  if (kind === 'fire') {
+    if (s === 'fireAim' && C.aim) return { point: [C.aim.x, C.aim.y] };
+    if ((s === 'fireCharge' || s === 'fireShoot') && C.aimLocked != null) return { aim: C.aimLocked };   // sweep: barrel stays on the centre line
+  } else {
+    if (s === 'waterAim' && C.aim) return { point: [C.aim.x, C.aim.y] };
+    if (s === 'waterLock' && C.aimLocked != null) return { aim: C.aimLocked };
+    if (s === 'waterJet' && C.jet) return { aim: C.jet.dir };
+  }
+  return null;                                                                      // rest pose (producer's assembly)
+});
 function hurtRect() {
   const [x1, y1, x2, y2] = P.canvas.hurt, a = B.canvasToScreen(x1, y1), b = B.canvasToScreen(x2, y2);
   return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
@@ -175,8 +198,7 @@ function bossStep(state, t) {
     case 'fireAim':
       trackAim(f);
       if (t >= frames(f.trackMs)) {
-        const m = muzzle('fire');
-        C.aimLocked = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+        C.aimLocked = barrel('fire');
         C.lockFrames = lockFramesFor(f.chargeMs);
         B.setState('fireCharge');
       }
@@ -197,8 +219,7 @@ function bossStep(state, t) {
     case 'waterAim':
       trackAim(w);
       if (t >= frames(w.trackMs)) {
-        const m = muzzle('water');
-        C.aimLocked = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+        C.aimLocked = barrel('water');
         C.lockFrames = lockFramesFor(w.lockMs);
         B.setState('waterLock');
       }
@@ -337,6 +358,7 @@ function damageBoss(amount, x, y) {
   const h = hurtRect();
   C.floats.push({ text: '-' + amount, x: h.x + h.w / 2, y: h.y + h.h * 0.3, ms: 0, color: '#ff5c5c' });
   C.shakeMs = Math.max(C.shakeMs, 160); C.shakePower = Math.max(C.shakePower, 3);
+  if (B.rig) B.rig.hurt(36);                          // P0-02: hurt face 600 ms
   B.run('bossDamaged', { x, y, hp: C.hp });          // B03: drops (balloon / coin / bandage)
   if (!C.firstDamage) { C.firstDamage = true; startAwakening(); }
   else if (C.hp <= 0) { C.shots.length = 0; C.jet = null; B.setState('defeated'); }
@@ -430,7 +452,7 @@ function telegraph() {
   const locked = s === 'fireCharge' || s === 'waterLock';
   let center;
   if (locked) center = C.aimLocked;
-  else if (C.aim) center = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+  else if (C.aim) center = barrel(fire ? 'fire' : 'water');
   else return null;
   return { kind: fire ? 'fire' : 'water', locked, muzzle: m, angles: fire ? sweepAngles(center) : [center],
     charge: locked ? Math.min(1, B.boss.t / Math.max(1, C.lockFrames)) : 0 };
@@ -471,9 +493,12 @@ B.hooks.step.push(() => { C.blasts.forEach(b => { b.ms += 16.667; }); C.blasts =
 // Stagger read-out (programmatic, removable): dizzy stars over the hat + remaining-time ring while staggered
 B.hooks.front.push(cx => {
   if (B.boss.state !== 'stagger') return;
-  const top = B.canvasToScreen(926, 40), t = B.boss.t, left = 1 - t / B.STATES.stagger.frames;
+  const t = B.boss.t, left = 1 - t / B.STATES.stagger.frames;
+  // P0-02: the formal stagger head already has its dizzy stars → only the remaining-time ring, around that head
+  const formal = rigOn();
+  const top = formal ? (p => ({ x: p.x, y: p.y - 36 }))(B.rig.screen([183, -78])) : B.canvasToScreen(926, 40);
   ctx.save();
-  for (let i = 0; i < 5; i++) {
+  if (!formal) for (let i = 0; i < 5; i++) {
     const a = t / 9 + i * Math.PI * 2 / 5, x = top.x - cx + Math.cos(a) * 70, y = top.y + 36 + Math.sin(a) * 16;
     ctx.fillStyle = '#ffe36b'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', x, y);
   }

@@ -24,6 +24,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
   await page.waitForFunction(() => typeof assetBootReady !== 'undefined' && assetBootReady && window.B36 && B36.intro, undefined, { timeout: 90000 });
   await page.locator('#btn-start-gate-go').click();
   await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
+  await page.waitForFunction(() => Object.values(boss36.debug().assets).every(a => a.status !== 'loading'), undefined, { timeout: 60000 });   // P0-02 rig parts settled
   t.after(() => context.close());
   // shared helpers inside the page
   await page.evaluate(() => {
@@ -81,7 +82,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
   await t.test('3-shot sweep: three balls on exactly the three telegraph lines; 5-shot sweep only from QA', async () => {
     const r = await page.evaluate(() => {
       const one = enhanced => {
-        T.calm(); T.ground(300);
+        T.calm(); T.ground(120);   // P0-02: real muzzle on the rig — stand where the ball leaves the gun well before 小V
         if (enhanced) B36.actions.b02sweep5(); else B36.actions.b02sweep();
         T.until(() => boss36.debug().state === 'fireCharge');
         const tele = T.tele();
@@ -92,7 +93,8 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       return { three: one(false), five: one(true), patternHas5: B36_PARAMS.pattern.includes('fireSweep5'), enhancedDefault: B36_PARAMS.enhancedSweep };
     });
     assert.equal(r.three.tele.length, 3); assert.equal(r.three.got.length, 3);
-    r.three.tele.forEach((a, i) => assert.ok(Math.abs(a - r.three.got[i]) < 1e-3, i + ': ' + a + ' / ' + r.three.got[i]));
+    const dA = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));   // same direction (angles may differ by 2π)
+    r.three.tele.forEach((a, i) => assert.ok(dA(a, r.three.got[i]) < 1e-3, i + ': ' + a + ' / ' + r.three.got[i]));
     assert.equal(r.five.tele.length, 5); assert.equal(r.five.got.length, 5);
     assert.equal(r.enhancedDefault, false); assert.equal(r.patternHas5, false);
   });
@@ -158,7 +160,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       const ball = C.shots[0], v = [ball.vx, ball.vy];
       T.ground(850);                                           // step out of the ball's path so it keeps flying
       he();
-      T.step(30);
+      T.step(4);                                               // P0-02: the muzzle is lower now — check before it lands
       out.sweep = { shots: C.shots.length, same: C.shots[0] === ball && C.shots[0].vx === v[0] && C.shots[0].vy === v[1], interrupted: C.interrupts[C.interrupts.length - 1] };
       T.until(() => boss36.debug().state === 'idle', 800);
       T.step(Math.ceil(B36_PARAMS.staggerResistMs / 16.667) + 2);
@@ -211,12 +213,15 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
         const c = document.getElementById('gameCanvas'), k = c.width / CANVAS_W, x = (m.x + Math.cos(a) * 120) * k, y = (m.y + Math.sin(a) * 120) * k;
         const px = c.getContext('2d').getImageData(Math.round(x), Math.round(y), 1, 1).data;
         const mz = c.getContext('2d').getImageData(Math.round(m.x * k), Math.round(m.y * k), 1, 1).data;
-        return { px: [...px].slice(0, 3), mz: [...mz].slice(0, 3), locked: tl.locked };
+        return { px: [...px].slice(0, 3), mz: [...mz].slice(0, 3), locked: tl.locked, at: [Math.round(x), Math.round(y)] };
       };
+      const probe0 = at => { draw(); return [...document.getElementById('gameCanvas').getContext('2d').getImageData(at[0], at[1], 1, 1).data].slice(0, 3); };
       T.calm(); T.ground(500); B36.actions.b02fire(); T.until(() => boss36.debug().state === 'fireCharge'); T.step(40);
       const fire = probe();
       T.calm(); T.ground(300); B36.actions.b02water(); T.until(() => boss36.debug().state === 'waterLock'); T.step(40);
       const water = probe();
+      // P0-02: the translucent band may lie over the purple Boss → compare with the same pixel without the band
+      { const st = B36.boss.state; B36.boss.state = 'idle'; water.base = probe0(water.at); B36.boss.state = st; }
       T.calm(); T.ground(300); B36.actions.b02sweep(); T.until(() => boss36.debug().state === 'fireCharge'); T.step(30);
       draw();
       window.showHint = oh;
@@ -224,7 +229,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
     });
     if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/cb02-sweep-telegraph.png' }); }
     assert.ok(r.fire.px[0] > 180 && r.fire.px[0] > r.fire.px[2] + 60, 'orange-red line pixel ' + r.fire.px);
-    assert.ok(r.water.px[2] > r.water.px[0] + 30, 'cyan band pixel ' + r.water.px);
+    assert.ok((r.water.px[2] - r.water.px[0]) - (r.water.base[2] - r.water.base[0]) > 25, 'cyan band pixel ' + r.water.px + ' over ' + r.water.base);   // the band shifts the pixel toward cyan
     assert.ok(r.fire.mz[0] > 200 && r.fire.mz[1] > 150, 'muzzle charge glow ' + r.fire.mz);
     assert.deepEqual(r.hints, [], 'no text hint used for the telegraph');
     await page.evaluate(() => T.calm());

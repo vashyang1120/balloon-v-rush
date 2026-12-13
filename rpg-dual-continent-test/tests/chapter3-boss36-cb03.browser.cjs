@@ -22,6 +22,7 @@ async function arena(browser, touch) {
   const go = page.locator('#btn-start-gate-go');
   if (touch) await go.tap(); else await go.click();
   await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
+  await page.waitForFunction(() => Object.values(boss36.debug().assets).every(a => a.status !== 'loading'), undefined, { timeout: 60000 });   // P0-02 rig parts settled
   await page.evaluate(() => {
     if (rpgActive) rpgClose('skipped');
     B36.setState('idle'); B36.combat.C.patternIdx = 0;

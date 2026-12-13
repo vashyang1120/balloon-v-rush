@@ -19,7 +19,7 @@ const query = new URLSearchParams(location.search);
 if (query.get('guest') !== '1' || query.get('sandbox') !== '1' || query.get('devtools') !== '1' || query.get('ch3test') !== '3-6') return;
 if (typeof ADV_WORKSPACE === 'undefined' || !ADV_WORKSPACE || typeof advDevMode !== 'function' || !advDevMode()) return;
 
-const VERSION = 'ch3-6-boss-b05';
+const VERSION = 'ch3-6-boss-p02';
 const STAGE_ID = '3-6';
 const ASSET_DIR = 'rpg-dual-continent-test/chapter3-temple-assets/';
 
@@ -251,6 +251,58 @@ function drawSingle(pose) {
   const k = pose.height / (A23_CANVAS.sole - 21);
   ctx.drawImage(images.idle, pose.x - A23_CANVAS.centerX * k, pose.sole - A23_CANVAS.sole * k, A23_CANVAS.w * k, A23_CANVAS.h * k);
 }
+
+// ── P0-02 formal Boss rig (producer-approved sheet, 2026-12-13) ────────────────────────────────────
+// Replaces the old merchant-look A24 background Boss (A24 stays only as the fallback while the parts load, and the
+// small pre-growth A23 is unchanged). Geometry / layering: chapter3-boss36-rig.js; anchors: boss36/P0-02-V1/rig.json.
+// The rig never changes attack timing or damage: combat asks it where the real muzzle is and which way the barrel
+// points, so telegraphs, charge glow and attack origins sit on the drawn weapon.
+const RIGLIB = window.B36Rig;
+const RIG_PLACE = { scale: 0.79, bodyBottomY: 459 };   // at the giant pose: rig px × 0.79; coat hem on the floor line
+const rig = { st: { fire: {}, water: {} }, sol: null, hurtFrames: 0, anchors: query.get('b36anchors') === '1', goal: null };
+const rigParts = RIGLIB ? Object.keys(RIGLIB.RIG.parts).filter(k => !RIGLIB.RIG.unused.includes(k)) : [];
+if (useReference) for (const k of rigParts) loadArt('rig_' + k, RIGLIB.RIG.dir + RIGLIB.RIG.parts[k].file);   // not in ?bossart=frame
+const rigImages = {};
+function rigReady() {
+  if (!RIGLIB || !useReference) return false;
+  for (const k of rigParts) { if (!ready('rig_' + k)) return false; rigImages[k] = images['rig_' + k]; }
+  return true;
+}
+function rigTf(pose = bossPose()) {
+  const G = ARENA.boss.giant, r = pose.height / G.height, k = RIG_PLACE.scale * r;
+  const bottom = pose.sole - (G.sole - RIG_PLACE.bodyBottomY) * r;
+  return { x: pose.x - RIGLIB.RIG.parts.body.neck[0] * k, y: bottom - RIGLIB.RIG.parts.body.h * k, k };
+}
+function rigHead() {
+  const s = boss.state;
+  if (s === 'stagger') return 'stagger';
+  if (s === 'defeated' || rig.hurtFrames > 0) return 'hurt';
+  if (['fireAim', 'fireCharge', 'fireShoot', 'waterAim', 'waterLock', 'waterJet'].includes(s)) return 'attack';
+  return 'idle';
+}
+function rigStep() {
+  if (!RIGLIB) return;
+  if (rig.hurtFrames > 0) rig.hurtFrames--;
+  const tf = rigTf(), sol = { arms: {}, head: null };
+  for (const kind of ['fire', 'water']) {
+    let g = rig.goal ? rig.goal(kind) : null;                                         // set by the combat module
+    if (g && g.point) g = { point: [(g.point[0] - tf.x) / tf.k, (g.point[1] - tf.y) / tf.k] };
+    sol.arms[kind] = RIGLIB.stepArm(rig.st[kind], kind, g);
+  }
+  sol.head = RIGLIB.solve({ head: rigHead() }).head;
+  rig.sol = sol;
+}
+function rigSolution() { if (!rig.sol) rigStep(); else rig.sol.head = RIGLIB.solve({ head: rigHead() }).head; return rig.sol; }
+function drawRig(pose) {
+  const sol = rigSolution(), tf = rigTf(pose);
+  const glowKind = boss.glow === 'fire' || boss.glow === 'water' ? boss.glow : null;
+  const glow = glowKind ? { part: sol.arms[glowKind].weapon.part, color: glowKind === 'fire' ? '#ff7a2e' : '#57c8ff', blur: (18 + 10 * Math.sin(boss.t / 4)) } : null;
+  RIGLIB.draw(ctx, rigImages, sol, tf, { glow });
+  trace?.push('boss-rig');
+}
+hooks.reset.push(() => { rig.st = { fire: {}, water: {} }; rig.sol = null; rig.hurtFrames = 0; });
+hooks.state.push(next => { if (next === 'dormant') { rig.st = { fire: {}, water: {} }; rig.sol = null; } });
+const rigScreen = (p, tf = rigTf()) => ({ x: tf.x + p[0] * tf.k, y: tf.y + p[1] * tf.k });
 let trace = null;
 function drawBoss() {
   const pose = bossPose();
@@ -263,12 +315,12 @@ function drawBoss() {
   // Normal size before growing (A23), layered giant from the growth midpoint on (A24).
   const giantArt = pose.growth >= 0.5;
   if (!useReference) drawGiantFrame(pose, giantArt ? 'QA 框：A24 位置' : 'QA 框：A23 位置');
-  else if (giantArt) drawLayered(pose);
+  else if (giantArt) { if (rigReady()) drawRig(pose); else drawLayered(pose); }
   else if (ready('idle')) drawSingle(pose);
   // B05: hurt flash, same rule as the 2-4 橘子王 (260 ms, white 'lighter' pass at 0.55 on alternate 60 ms steps)
   if (useReference && boss.hurtMs > 0 && Math.floor(boss.hurtMs / 60) % 2 === 0) {
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55;
-    if (giantArt) drawLayered(pose); else if (ready('idle')) drawSingle(pose);
+    if (giantArt) { if (rigReady()) drawRig(pose); else drawLayered(pose); } else if (ready('idle')) drawSingle(pose);
     trace?.push('boss-flash');
   }
   ctx.restore();
@@ -357,7 +409,7 @@ wrap('getChapterDisplayTitle', o => function () { return active() ? '3-6 Boss �
 wrap('drawPlayer', o => function () { if (active()) trace?.push('player'); return o.apply(this, arguments); });
 wrap('update', o => function () {
   const r = o.apply(this, arguments);
-  if (active() && gameState === 'playing') { stepBoss(); run('step'); }
+  if (active() && gameState === 'playing') { stepBoss(); run('step'); rigStep(); }
   return r;
 });
 wrap('drawChapter2ForegroundProps', o => function () {
@@ -367,7 +419,10 @@ wrap('drawChapter2ForegroundProps', o => function () {
 });
 wrap('draw', o => function () {
   const r = o.apply(this, arguments);
-  if (active() && ['playing', 'paused'].includes(gameState)) { run('overlay'); drawDebug(); drawStatus(); }
+  if (active() && ['playing', 'paused'].includes(gameState)) {
+    if (rig.anchors && rigReady() && bossPose().growth >= 0.5) RIGLIB.drawAnchors(ctx, rigSolution(), rigTf());   // QA only
+    run('overlay'); drawDebug(); drawStatus();
+  }
   return r;
 });
 
@@ -423,7 +478,7 @@ function renderPanel() {
   panel.innerHTML = head + '<div style="opacity:.85">' + STATES[boss.state].label + '</div>'
     + btn('dormant', '重置') + btn('intro', '登場') + btn('grow', '巨大化') + btn('idle', '巨大待機')
     + btn('stagger', '硬直') + btn('defeated', '擊敗')
-    + '<br>' + btn('layers', debugLayers ? '圖層框 ON' : '圖層框 OFF')
+    + '<br>' + btn('layers', debugLayers ? '圖層框 ON' : '圖層框 OFF') + btn('rigAnchors', rig.anchors ? '骨架錨點 ON' : '骨架錨點 OFF')
     + hooks.panel.map(fn => { try { return fn(btn); } catch (e) { return ''; } }).join('');
 }
 panel.addEventListener('pointerdown', e => e.stopPropagation());
@@ -432,6 +487,7 @@ panel.addEventListener('click', e => {
   e.stopPropagation();
   if (b.dataset.b36 === 'collapse') { panelCollapsed = !panelCollapsed; renderPanel(); return; }
   if (b.dataset.b36 === 'layers') { debugLayers = !debugLayers; renderPanel(); return; }
+  if (b.dataset.b36 === 'rigAnchors') { rig.anchors = !rig.anchors; renderPanel(); return; }
   if (B36.actions[b.dataset.b36]) { B36.actions[b.dataset.b36](); renderPanel(); return; }
   if (b.dataset.b36 === 'dormant') { player.x = ARENA.start.x; player.vx = 0; }
   setState(b.dataset.b36);
@@ -451,6 +507,11 @@ window.boss36 = Object.freeze({
     platforms: platforms.filter(p => p.b36).map(p => ({ id: p.b36Id, x: p.x, y: p.y, w: p.w, turret: p.b36Turret })),
     vents: windVents.map(v => ({ id: v.id, x: v.x, w: v.w, h: v.h })), dogSafe: ARENA.dogSafe, camera: cameraX,
     stage: LEVELS[currentLevelIndex]?.stageId,
+    rig: rig.sol && rigReady() ? {
+      head: rigHead(), anchorsShown: rig.anchors,
+      arms: Object.fromEntries(['fire', 'water'].map(k => { const a = rig.sol.arms[k]; return [k, { pose: a.pose, aim: a.aim, weapon: a.weapon.part,
+        shoulder: rigScreen(a.shoulder), elbow: rigScreen(a.elbow), wrist: rigScreen(a.wrist), muzzle: rigScreen(a.muzzle), lengths: a.lengths, switches: rig.st[k].switches || 0 }]; })),
+    } : null,
     ...Object.assign({}, ...hooks.debug.map(fn => fn())),
   }),
 });
@@ -458,6 +519,14 @@ window.boss36 = Object.freeze({
 const B36 = window.B36 = {
   VERSION, ARENA, ART, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query,
   A24_CANVAS, renderPanel, run,
+  rig: {
+    lib: RIGLIB, state: rig, ready: rigReady, tf: rigTf, step: rigStep, solution: rigSolution, screen: rigScreen, head: rigHead,
+    setGoal: fn => { rig.goal = fn; },
+    muzzle: kind => rigScreen(rigSolution().arms[kind].muzzle),
+    aim: kind => rigSolution().arms[kind].aim,
+    hurt: frames => { rig.hurtFrames = Math.max(rig.hurtFrames, frames); },
+    toggleAnchors: () => { rig.anchors = !rig.anchors; },
+  },
   // A24 shared-canvas point → screen point at the current Boss pose (formal canvas coordinates)
   canvasToScreen(cx, cy, pose = bossPose()) {
     const k = pose.height / (A24_CANVAS.sole - 21);

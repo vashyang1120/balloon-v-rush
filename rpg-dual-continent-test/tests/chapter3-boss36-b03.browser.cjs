@@ -20,6 +20,7 @@ async function arena(browser, touch) {
   const go = page.locator('#btn-start-gate-go');
   if (touch) await go.tap(); else await go.click();
   await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
+  await page.waitForFunction(() => Object.values(boss36.debug().assets).every(a => a.status !== 'loading'), undefined, { timeout: 60000 });   // P0-02 rig parts settled
   await page.evaluate(() => { window.__g = setInterval(() => { if (rpgActive) rpgClose('skipped'); }, 50); B36.combat.P.idleBeforeAttackMs = B36.combat.P.betweenAttacksMs = 600000; });
   return { context, page, errors };
 }

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>3-6 Boss P0-02 骨架預覽（QA）</title>
+<style>
+  body { margin: 0; background: #1b1f33; color: #eee; font: 14px sans-serif; }
+  header { padding: 8px 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  canvas { display: block; background: #2a3358; }
+  label { user-select: none; }
+</style>
+</head>
+<body>
+<header>
+  <b>P0-02 Boss 骨架預覽（QA，不在遊戲中）</b>
+  <label><input type="checkbox" id="anchors" checked> 顯示錨點</label>
+  <label>表情 <select id="head"><option>idle</option><option>attack</option><option>hurt</option><option>stagger</option></select></label>
+  <span>滑鼠移動 = 兩把武器瞄準滑鼠；按住 Shift 只動火砲、按住 Alt 只動水柱槍</span>
+</header>
+<canvas id="c" width="1280" height="760"></canvas>
+<script src="chapter3-boss36-rig.js"></script>
+<script>
+const R = B36Rig, cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const images = {}; let loaded = 0; const keys = Object.keys(R.RIG.parts).filter(k => !R.RIG.unused.includes(k));
+for (const k of keys) { const im = new Image(); im.onload = () => { loaded++; images[k] = im; }; im.src = 'chapter3-temple-assets/' + R.RIG.dir + R.RIG.parts[k].file; }
+const tf = { x: 640 - 183 * 0.9, y: 170, k: 0.9 };
+const toRig = (x, y) => [(x - tf.x) / tf.k, (y - tf.y) / tf.k];
+const state = { fire: { pose: null, target: null }, water: { pose: null, target: null }, head: 'idle', mouse: null };
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect(), p = toRig((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+  if (!e.altKey) state.fire.target = p;
+  if (!e.shiftKey) state.water.target = p;
+  state.mouse = p;
+});
+window.rigPreview = { R, images, tf, state, ready: () => loaded === keys.length, render };
+function render() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  state.head = document.getElementById('head').value;
+  const sol = { arms: {}, head: R.solve({ head: state.head }).head };
+  for (const k of ['fire', 'water']) {
+    const s = state[k];
+    sol.arms[k] = s.target ? (s.last = R.aimAt(k, s.target, s.last)) : R.solve({}).arms[k];
+  }
+  R.draw(ctx, images, sol, tf);
+  if (document.getElementById('anchors').checked) R.drawAnchors(ctx, sol, tf);
+  for (const k of ['fire', 'water']) {
+    const s = state[k]; if (!s.target) continue;
+    const a = sol.arms[k], m = [tf.x + a.muzzle[0] * tf.k, tf.y + a.muzzle[1] * tf.k];
+    ctx.strokeStyle = k === 'fire' ? 'rgba(255,140,60,.8)' : 'rgba(90,200,255,.8)'; ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(...m); ctx.lineTo(tf.x + s.target[0] * tf.k, tf.y + s.target[1] * tf.k); ctx.stroke(); ctx.setLineDash([]);
+  }
+  return sol;
+}
+(function loop() { if (loaded === keys.length) render(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>
