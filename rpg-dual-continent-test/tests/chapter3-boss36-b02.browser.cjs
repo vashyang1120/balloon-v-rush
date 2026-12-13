@@ -19,7 +19,7 @@ async function arena(browser, extra = '') {
   await page.waitForFunction(() => typeof assetBootReady !== 'undefined' && assetBootReady && window.B36 && B36.combat, undefined, { timeout: 90000 });
   await page.locator('#btn-start-gate-go').click();
   await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'idle', undefined, { timeout: 30000 });
-  await page.evaluate(() => { window.__g = setInterval(() => { if (rpgActive) rpgClose('skipped'); }, 50); B36.combat.P.idleBeforeAttackMs = B36.combat.P.betweenAttacksMs = 60000; });
+  await page.evaluate(() => { window.__g = setInterval(() => { if (rpgActive) rpgClose('skipped'); }, 50); B36.combat.P.idleBeforeAttackMs = B36.combat.P.betweenAttacksMs = 60000; B36.combat.P.tutorials = false; });
   return { context, page, errors };
 }
 const d = page => page.evaluate(() => boss36.debug());
@@ -31,7 +31,7 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
   const { context, page, errors } = await arena(browser);
   t.after(() => context.close());
 
-  await t.test('fire cannon: limited prediction, no tracking after the shot', async () => {
+  await t.test('fire cannon: limited tracking (no prediction), no tracking after the shot', async () => {
     await place(page, 300, true);
     await page.evaluate(() => B36.actions.b02fire());
     // run right during the aim: the aim point lags behind (limited tracking) and leads by at most maxLeadPx
@@ -40,20 +40,20 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
     const mid = await page.evaluate(() => { const c = boss36.debug().combat; return { aim: c.aim, px: player.x + player.w / 2, vx: player.vx, lead: B36.combat.P.fire.maxLeadPx }; });
     await page.keyboard.up('ArrowRight');
     assert.ok(mid.aim.x <= mid.px + mid.lead + 1, 'aim never further ahead than maxLeadPx: ' + JSON.stringify(mid));
-    await page.waitForFunction(() => boss36.debug().combat.shots.length === 1, undefined, { timeout: 5000 });
+    await page.waitForFunction(() => boss36.debug().combat.shots.length === 1, undefined, { timeout: 8000 });
     const s0 = (await d(page)).combat.shots[0];
     await place(page, 120, false);                          // 小V jumps far away after the shot left
     await page.waitForTimeout(250);
     const s1 = (await d(page)).combat.shots[0];
     if (s1) { assert.equal(s1.vx, s0.vx); assert.equal(s1.vy, s0.vy); }   // straight, no steering
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 5000 });
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });
   });
 
-  await t.test('fire sweep: several shots across an angle', async () => {
+  await t.test('fire sweep: 3 shots across an angle (CB02: normal sweep = 3)', async () => {
     await place(page, 420, true);
     await page.evaluate(() => { window.__dirs = []; B36.actions.b02sweep(); });
-    await page.waitForFunction(() => { const s = boss36.debug().combat.shots; s.forEach(x => { const a = Math.atan2(x.vy, x.vx).toFixed(3); if (!__dirs.includes(a)) __dirs.push(a); }); return __dirs.length >= 5; }, undefined, { timeout: 6000, polling: 16 });
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });
+    await page.waitForFunction(() => { const s = boss36.debug().combat.shots; s.forEach(x => { const a = Math.atan2(x.vy, x.vx).toFixed(3); if (!__dirs.includes(a)) __dirs.push(a); }); return __dirs.length >= 3; }, undefined, { timeout: 6000, polling: 16 });
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });
   });
 
   await t.test('fire hits 小V (umbrella does not block fire)', async () => {
@@ -63,24 +63,24 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
     await place(page, 160, false);                          // face the Boss's fire side? (fire muzzle is screen-left of centre)
     await page.keyboard.down('KeyZ');                       // holding the umbrella block
     await page.evaluate(() => B36.actions.b02fire());
-    await page.waitForFunction(h => player.hp < h, hp, { timeout: 6000 });
+    await page.waitForFunction(h => player.hp < h, hp, { timeout: 9000 });
     await page.keyboard.up('KeyZ');
     assert.equal(await page.evaluate(() => boss36.debug().combat.hits.fire), hits0 + 1);
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });
   });
 
   await t.test('water gun: no HP, wet like 3-4, forced release', async () => {
     await page.evaluate(() => { player.hp = 3; activeSlot = 'sword'; window.__released = []; B36.hooks.playerHit.push(k => __released.push(k)); });
     await place(page, 600, true);
     await page.evaluate(() => B36.actions.b02water());
-    await page.waitForFunction(() => boss36.debug().combat.wet > 0, undefined, { timeout: 6000 });
+    await page.waitForFunction(() => boss36.debug().combat.wet > 0, undefined, { timeout: 8000 });
     const r = await page.evaluate(() => ({ hp: player.hp, wet: boss36.debug().combat.wet, steps: C34.water.steps, motion: c34Motion(), released: __released }));
     assert.equal(r.hp, 3);
     assert.ok(r.wet > r.steps - 60);
     assert.deepEqual([r.motion.move, r.motion.height], [0.7, 0.7]);
     assert.deepEqual(r.released, ['water']);
     if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/b02-water.png' }); }
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });
     await page.evaluate(() => { B36.combat.C.wet = 0; });
   });
 
@@ -93,10 +93,10 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
       const x0 = await page.evaluate(() => player.x);
       await page.keyboard.down('KeyZ');
       await page.evaluate(() => B36.actions.b02water());
-      await page.waitForFunction(() => boss36.debug().combat.jet, undefined, { timeout: 6000 });
+      await page.waitForFunction(() => boss36.debug().combat.jet, undefined, { timeout: 8000 });
       await page.waitForTimeout(500);
       const r = await page.evaluate(() => ({ x: player.x, wet: boss36.debug().combat.wet, face: player.facingRight, blocked: boss36.debug().combat.hits.waterBlocked }));
-      await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });   // keep blocking until the jet ends
+      await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });   // keep blocking until the jet ends
       await page.keyboard.up('KeyZ');
       const wetAfter = await page.evaluate(() => boss36.debug().combat.wet);
       assert.equal(r.wet, 0, 'not wet: ' + JSON.stringify(r));
@@ -108,18 +108,18 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
     await page.evaluate(() => { player.x = 700; player.y = 200; player.vx = 0; player.vy = 0; player.onGround = false; player.facingRight = false; player.invincible = 0; });
     await page.keyboard.down('KeyZ');
     await page.evaluate(() => { B36.actions.b02water(); });
-    await page.waitForFunction(() => boss36.debug().state === 'waterJet', undefined, { timeout: 6000 });
+    await page.waitForFunction(() => boss36.debug().state === 'waterJet', undefined, { timeout: 8000 });
     await page.evaluate(() => { player.x = 700; player.y = 200; player.vy = 0; });
     await page.waitForTimeout(300);
     const air = await page.evaluate(() => ({ wet: boss36.debug().combat.wet, dir: boss36.debug().combat.jet && boss36.debug().combat.jet.dir }));
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });
     await page.keyboard.up('KeyZ');
     assert.equal(air.wet, 0, 'blocked in the air at any angle: ' + JSON.stringify(air));
     // no block pressed: wet
     await place(page, 560, true);
     await page.evaluate(() => B36.actions.b02water());
-    await page.waitForFunction(() => boss36.debug().combat.wet > 0, undefined, { timeout: 6000 });
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 6000 });
+    await page.waitForFunction(() => boss36.debug().combat.wet > 0, undefined, { timeout: 8000 });
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });
     await page.evaluate(() => { B36.combat.C.wet = 0; });
   });
 
@@ -127,7 +127,7 @@ test('3-6 B02 combat', { timeout: 400000 }, async t => {
     await page.evaluate(() => B36.actions.b02he());
     const r = await d(page);
     assert.equal(r.state, 'stagger'); assert.equal(r.combat.hp, 8);
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 5000 });
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 9000 });
   });
 
   await t.test('hydrogen: hurts 小V nearby and the Boss; first damage → awakening flow', async () => {

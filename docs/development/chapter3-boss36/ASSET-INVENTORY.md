@@ -91,6 +91,8 @@
 | 雨傘格擋 | `A/audio/sfx/chapter3/umbrella_block_bounce.mp3`（`c2UmbrellaBlock`） | 3-4 | **3-6 使用中**（同一個動作，可直接沿用） |
 | 撿到覺醒寶物 | `A/audio/sfx/item/golden_pipe_ring_get.mp3`（`ringGet`） | 2-4 金色油管環 | **3-6 使用中**（B02 起；請 PM 確認） |
 | 撿氣球、金幣 | `balloon_pickup.mp3`、`coin_pickup.mp3` | 共用 | **3-6 使用中**（共用道具音效，可直接沿用） |
+| 氫氣爆炸（暫代） | `A/audio/sfx/boss/boss_wall_impact.mp3`（`bossWallImpact`） | 2-4 橘子王撞牆／震地 | **3-6 使用中**（B02 起；Patch 2 補登，B05 清冊漏列）；請 PM 確認，或改用 3-5 氫氣爆炸音效 |
+| 氦氣爆破（暫代） | `balloon_pickup.mp3`（`balloonPickup`） | 撿氣球 | **3-6 使用中**（B02 起；Patch 2 補登）；用途不符，建議由 PM 指定 |
 | 氫氣爆炸 | `A/audio/sfx/chapter3/temple/sfx_hydrogen_explosion.mp3`（3-5 `c35Explosion`） | 3-5 古井爆炸 | 沿用候選（待 PM） |
 | 火砲瞄準蓄力 | `boss_cannon_charge.mp3`（`cannonCharge`） | 2-4 | 沿用候選（待 PM） |
 | Boss 受傷 | `giant_scorpion_hurt.mp3`（2-4 `bossHurt`） | 2-4 橘子王受傷 | 沿用候選（待 PM）；**B05 受傷回饋沒有播放** |

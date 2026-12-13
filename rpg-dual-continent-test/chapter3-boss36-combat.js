@@ -20,27 +20,37 @@ Object.assign(P, {
   h2BossDamage: 1,          // one hydrogen explosion = 1 (橘子王 cooldown cap was 2 per window)
   bossInvulnMs: 300,        // ORANGE_KING.HURT_INVULN_MS
   idleBeforeAttackMs: 1100, // ORANGE_KING_TIMING.IDLE_BEFORE_PATTERN
-  betweenAttacksMs: 650,    // ORANGE_KING_TIMING.BETWEEN_ATTACKS
+  betweenAttacksMs: 400,    // CB02: short idle after each recover window (the recover window is the counter gap)
+  // CB02-06 gradual introduction: single shot → water → 3-shot sweep, then repeat. The 5-shot (enhanced) sweep is
+  // for the later formal phase (conditions TBD) and is only triggered from QA for now.
   pattern: ['fire', 'water', 'fireSweep', 'water'],
+  enhancedSweep: false,
   fire: {
-    aimMs: 1250,            // ORANGE_KING_TIMING.LOB_AIM
-    leadFrames: 14,         // limited prediction: aim at where 小V will be in N frames …
-    maxLeadPx: 110,         // … but never further than this from 小V
-    aimTrackPx: 7,          // the aim point follows at most this many px per frame (it can be outrun)
+    trackMs: 800,           // CB02-02: aim follows 小V (limited speed, no prediction) …
+    chargeMs: 1200,         // … then stops tracking, locks and charges (telegraph fixed, muzzle charge glow)
+    leadFrames: 0, maxLeadPx: 0,
+    aimTrackPx: 5,          // the aim point follows at most this many px per frame (it can be outrun)
     speed: 7.5, radius: 15, gravity: 0,
-    sweepShots: 5, sweepSpreadDeg: 28, sweepGapMs: 170,
-    recoverMs: 800,         // ORANGE_KING_TIMING.LOB_RECOVER
+    sweepShots: 3, sweepShotsEnhanced: 5, sweepSpreadDeg: 28, sweepGapMs: 170,
+    recoverMs: 2500,        // CB02-02: recover + safe window
   },
   water: {
-    aimMs: 1100,            // ORANGE_KING_TIMING.SPRAY_WARN
-    leadFrames: 0, maxLeadPx: 0, aimTrackPx: 6,
-    jetMs: 750,             // ORANGE_KING_TIMING.SPRAY_FIRE
+    trackMs: 800,           // aim follows 小V …
+    lockMs: 1000,           // CB02-03: tracking stops ≥ ~1 s before the jet (telegraph fixed)
+    leadFrames: 0, maxLeadPx: 0, aimTrackPx: 5,
+    jetMs: 500,             // CB02-03: fixed direction for 500 ms
     width: 30, length: 1200,
-    recoverMs: 450,         // ORANGE_KING_TIMING.SPRAY_RECOVER
+    recoverMs: 2000,        // CB02-03: clear safe window after the jet
   },
+  gunWarn: {               // (P.turret belongs to B03's player gun)
+    warnExtraMs: 800,       // CB02-01: while 小V is on a gun ledge / holding a gun, the lock-charge lasts this much longer
+    arrivalGraceMs: 1500,   // CB02-01: no attack may START within this long after 小V arrives at a gun
+  },
+  tutorials: true,          // CB02-06: 星靈 tutorial slots before the first fire / water attack (lines from the PM)
+  revealCounterHint: false, // CB02-06: do not reveal the counter (A55 note keeps its value); the old B02 hint is off
   block: { slidePx: 44, slideFrames: 10 },
   explosion: { h2Radius: 92, heRadius: 84, ms: 520 },
-  staggerMs: 1600,
+  staggerMs: 3000,          // CB02-04
   // Muzzles / hurt area on the A24 shared canvas (measured from the approved V2 parts; replace with the A24 V3
   // anchor sheet when it arrives).
   canvas: { fireMuzzle: [170, 557], waterMuzzle: [1625, 550], hurt: [700, 120, 1090, 900] },
@@ -50,7 +60,7 @@ const C = {
   hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0,
   aim: null, aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, floats: [], shakeMs: 0, shakePower: 0,
   hits: { fire: 0, waterWet: 0, waterBlocked: 0, h2Player: 0 }, bossDamageLog: [], aura: 0, ringHint: 0, pendingHint: null,
-  paused: false,
+  paused: false, attackLog: [], interrupts: [], tutShown: {}, tutSession: {}, gunSince: null, lockFrames: 0,
 };
 const off = B.query.get('b36combat') === 'off';   // layering / B01 tests can switch combat off
 const ms = f => f * 1000 / 60;
@@ -58,14 +68,17 @@ const frames = m => Math.round(m * 60 / 1000);
 
 // States driven by this module (no automatic frames → transitions happen in the 'boss' hook below)
 Object.assign(B.STATES, {
-  fireAim:    { label: '火砲瞄準（預判有限）' },
+  fireAim:    { label: '火砲追蹤' },
+  fireCharge: { label: '火砲鎖定蓄力' },
   fireShoot:  { label: '火砲發射' },
-  waterAim:   { label: '水柱瞄準' },
+  waterAim:   { label: '水柱追蹤' },
+  waterLock:  { label: '水柱鎖定' },
   waterJet:   { label: '高壓水柱' },
-  recover:    { label: '收招' },
+  recover:    { label: '收招（反擊空檔）' },
+  tutorial:   { label: '星靈教學（遊戲暫停）' },
   awakenWait: { label: '戰鬥暫停：等待拾取覺醒寶物' },
 });
-B.STATES.stagger = { label: '氦氣僵直（不扣血）', frames: frames(P.staggerMs), next: 'idle' };
+B.STATES.stagger = { label: '氦氣僵直（不扣血）', get frames() { return frames(P.staggerMs); }, next: 'idle' };   // stays adjustable
 B.STATES.defeated = { label: '擊敗（結局未製作）' };
 
 // ── Geometry ─────────────────────────────────────────────────────────────────────────────────────
@@ -108,17 +121,47 @@ function trackAim(cfg) {
 }
 
 // ── Attacks ──────────────────────────────────────────────────────────────────────────────────────
+// CB02 timeline (one weapon at a time; every attack ends in a recover window = the counter gap):
+//   fire : fireAim (track trackMs) → fireCharge (locked, chargeMs [+turret extra]) → fireShoot (1 / 3 / 5 balls) → recover
+//   water: waterAim (track trackMs) → waterLock (locked, lockMs [+turret extra]) → waterJet (jetMs, fixed) → recover
+const onGun = () => !!(B.core && (B.core.S.turret || platforms.some(p => p.b36Turret && player.onGround
+  && Math.abs(player.y + player.h - p.y) < 3 && player.x + player.w > p.x && player.x < p.x + p.w)));
+function sweepCount() { return C.current === 'fireSweep' ? (C.enhanced || P.enhancedSweep ? P.fire.sweepShotsEnhanced : P.fire.sweepShots) : 1; }
+function sweepAngles(center) {
+  const n = sweepCount(), spread = P.fire.sweepSpreadDeg * Math.PI / 180;
+  return Array.from({ length: n }, (_, i) => center + (n === 1 ? 0 : -spread / 2 + spread * i / (n - 1)));
+}
+function startAttack(kind, opts) {
+  // a QA-forced attack replaces a pending tutorial slot
+  if (B.boss.state === 'tutorial' && typeof rpgActive !== 'undefined' && rpgActive && Object.values(TUT).includes(rpgActive.id)) rpgClose('skipped');
+  C.pendingKind = null;
+  C.current = kind; C.enhanced = !!(opts && opts.enhanced);
+  C.aim = null; C.aimLocked = null; C.sweep = null; C.lockFrames = 0; C.turretExtended = false;
+  B.boss.glow = kind === 'water' ? 'water' : 'fire';
+  C.attackLog.push({ kind, enhanced: C.enhanced, frame: frameCount, onGun: onGun() });
+  if (C.attackLog.length > 30) C.attackLog.shift();
+  B.setState(kind === 'water' ? 'waterAim' : 'fireAim');
+}
 function startPattern() {
   const kind = P.pattern[C.patternIdx % P.pattern.length];
   C.patternIdx++;
-  C.aim = null;
-  C.current = kind;
-  B.boss.glow = kind === 'water' ? 'water' : 'fire';
-  B.setState(kind === 'water' ? 'waterAim' : 'fireAim');
+  const tut = kind === 'water' ? 'water' : 'fire';
+  if (P.tutorials && !C.tutShown[tut] && requestTutorial(tut)) { C.pendingKind = kind; return; }
+  startAttack(kind);
+}
+function lockFramesFor(baseMs) {
+  const extra = onGun();
+  C.turretExtended = extra;
+  return frames(baseMs + (extra ? P.gunWarn.warnExtraMs : 0));
+}
+function stepLock(baseMs, t) {
+  // 小V reaching a gun during the lock also extends it (once)
+  if (!C.turretExtended && onGun()) { C.turretExtended = true; C.lockFrames += frames(P.gunWarn.warnExtraMs); }
+  return t >= C.lockFrames;
 }
 function fireShot(dir) {
   const m = muzzle('fire'), f = P.fire;
-  C.shots.push({ x: m.x, y: m.y, vx: Math.cos(dir) * f.speed, vy: Math.sin(dir) * f.speed, r: f.radius, g: f.gravity, age: 0 });
+  C.shots.push({ x: m.x, y: m.y, vx: Math.cos(dir) * f.speed, vy: Math.sin(dir) * f.speed, r: f.radius, g: f.gravity, age: 0, dir });
   try { sfxPlay('cannonFire'); } catch (e) {}
 }
 function bossStep(state, t) {
@@ -126,19 +169,25 @@ function bossStep(state, t) {
   if (C.hp <= 0 && state !== 'defeated') { B.setState('defeated'); return; }
   const f = P.fire, w = P.water;
   switch (state) {
-    case 'idle':
+    case 'idle': {
       B.boss.glow = null;
-      if (B.bossPose().growth >= 1 && t >= frames(C.patternIdx === 0 ? P.idleBeforeAttackMs : P.betweenAttacksMs)) startPattern();
+      const wait = frames(C.patternIdx === 0 ? P.idleBeforeAttackMs : P.betweenAttacksMs);
+      const grace = C.gunSince != null && frameCount - C.gunSince < frames(P.gunWarn.arrivalGraceMs);
+      if (B.bossPose().growth >= 1 && t >= wait && !grace) startPattern();
       break;
+    }
     case 'fireAim':
       trackAim(f);
-      if (t >= frames(f.aimMs)) {
+      if (t >= frames(f.trackMs)) {
         const m = muzzle('fire');
         C.aimLocked = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
-        const n = C.current === 'fireSweep' ? f.sweepShots : 1;
-        const spread = f.sweepSpreadDeg * Math.PI / 180;
-        // sweep from above the locked line to below it (the locked line is the middle shot)
-        C.sweep = { left: n, next: 0, angles: Array.from({ length: n }, (_, i) => C.aimLocked + (n === 1 ? 0 : -spread / 2 + spread * i / (n - 1))) };
+        C.lockFrames = lockFramesFor(f.chargeMs);
+        B.setState('fireCharge');
+      }
+      break;
+    case 'fireCharge':
+      if (stepLock(f.chargeMs, t)) {
+        C.sweep = { left: sweepCount(), next: 0, angles: sweepAngles(C.aimLocked) };
         B.setState('fireShoot');
       }
       break;
@@ -147,16 +196,19 @@ function bossStep(state, t) {
         fireShot(C.sweep.angles[C.sweep.angles.length - C.sweep.left]);
         C.sweep.left--; C.sweep.next = t + frames(f.sweepGapMs);
       }
-      if (C.sweep.left <= 0) { C.recoverFrames = frames(f.recoverMs); B.setState('recover'); }
+      if (C.sweep.left <= 0) { C.sweep = null; C.recoverFrames = frames(f.recoverMs); B.setState('recover'); }
       break;
     case 'waterAim':
       trackAim(w);
-      if (t >= frames(w.aimMs)) {
+      if (t >= frames(w.trackMs)) {
         const m = muzzle('water');
-        const dir = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
-        C.jet = { dir, age: 0, released: false };
-        B.setState('waterJet');
+        C.aimLocked = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+        C.lockFrames = lockFramesFor(w.lockMs);
+        B.setState('waterLock');
       }
+      break;
+    case 'waterLock':
+      if (stepLock(w.lockMs, t)) { C.jet = { dir: C.aimLocked, age: 0, released: false }; B.setState('waterJet'); }
       break;
     case 'waterJet':
       if (t >= frames(w.jetMs)) { C.jet = null; C.recoverFrames = frames(w.recoverMs); B.setState('recover'); }
@@ -165,10 +217,41 @@ function bossStep(state, t) {
       B.boss.glow = null;
       if (t >= C.recoverFrames) B.setState('idle');
       break;
+    case 'tutorial':
+      // back from the RPG pause (or the request was dropped) → start the attack it introduced
+      if (!rpgActive && !(typeof rpgAttempt === 'object' && rpgAttempt.queued.has(C.tutId)) && t > 1) {
+        C.tutShown[C.tutKind] = true; const k = C.pendingKind; C.pendingKind = null; startAttack(k);
+      }
+      break;
     case 'awakenWait':
       stepTreasure();
       break;
   }
+}
+// ── CB02-06: 星靈 tutorial slots (lines are supplied by the PM; until then a labelled placeholder) ───────
+const TUT = { fire: 'rpg036_tut_fire', water: 'rpg036_tut_water' };
+function requestTutorial(kind) {
+  const id = TUT[kind];
+  if (typeof rpgRequest !== 'function') return false;
+  if (typeof rpgGetMode === 'function' && rpgGetMode() === 'off') { C.tutShown[kind] = true; return false; }
+  if (C.tutSession[kind]) { C.tutShown[kind] = true; return false; }   // placeholder: once per page session
+  if (!rpgRequest(id, () => B.boss.state === 'tutorial')) return false;
+  C.tutSession[kind] = true; C.tutKind = kind; C.tutId = id;
+  B.setState('tutorial');
+  return true;
+}
+{
+  const origBuild = window.rpgBuildScene;
+  window.rpgBuildScene = function (id) {
+    if (!B.active() || (id !== TUT.fire && id !== TUT.water)) return origBuild.apply(this, arguments);
+    const kind = id === TUT.fire ? 'fire' : 'water';
+    const lines = window.B36_TUTORIAL_SCRIPT && window.B36_TUTORIAL_SCRIPT[kind];
+    if (Array.isArray(lines) && lines.length)
+      return { id, title: '3-6 星靈教學', policy: 'bossIntro', saveHistory: true, left: null, right: null, pages: lines.map(l => Object.assign({}, l)) };
+    if (typeof RPG_SPEAKERS === 'object' && !RPG_SPEAKERS.b36tut) RPG_SPEAKERS.b36tut = { name: '【QA 預留】星靈教學', side: 'right' };
+    return { id, title: '3-6 星靈教學（待補）', saveHistory: false, repeatable: true, left: null, right: null, pages: [
+      { sp: 'b36tut', face: null, instant: true, text: '（這裡是星靈簡短教學的位置：' + (kind === 'fire' ? '火砲' : '水柱') + '攻擊。正式台詞由總 PM 提供；不揭露 Boss 弱點與反擊方法。）' } ] };
+  };
 }
 
 // ── Player hits ──────────────────────────────────────────────────────────────────────────────────
@@ -244,10 +327,18 @@ function explode(x, y, kind, source) {
   const pb = playerBox();
   if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
   if (bossFighting() && circleRect(x, y, r, hurtRect())) {
-    if (kind === 'he') { B.setState('stagger'); C.lastStagger = frameCount; return e; }
+    if (kind === 'he') { interrupt('helium'); B.setState('stagger'); C.lastStagger = frameCount; return e; }
     damageBoss(P.h2BossDamage, x, y);
   }
   return e;
+}
+// CB02-04: helium cancels whatever the Boss is doing: tracking, locking / charging, the jet, unfired sweep shots.
+// Fire balls already in the air keep their own physics.
+function interrupt(reason) {
+  const was = B.boss.state;
+  const active = ['fireAim', 'fireCharge', 'fireShoot', 'waterAim', 'waterLock', 'waterJet'].includes(was);
+  C.interrupts.push({ reason, state: was, unfired: C.sweep ? C.sweep.left : 0, jet: !!C.jet, frame: frameCount, active });
+  C.jet = null; C.sweep = null; C.aim = null; C.aimLocked = null; B.boss.glow = null;
 }
 function damageBoss(amount, x, y) {
   if (C.invulnMs > 0 || C.hp <= 0) return false;
@@ -298,7 +389,7 @@ function collectTreasure() {
   C.awakened = true;
   C.aura = frames(1400);
   try { showHint('小V的氣球雨傘變成「蒼穹守護傘」了！（不會損壞，但擋不住火）', 230); } catch (e) {}
-  C.pendingHint = { msg: '💡 用火砲打爆 Boss 前面的紅色氫氣球！', at: frameCount + frames(3500) };
+  if (P.revealCounterHint) C.pendingHint = { msg: '💡 用火砲打爆 Boss 前面的紅色氫氣球！', at: frameCount + frames(3500) };
   B.setState('idle');
 }
 
@@ -316,7 +407,7 @@ B.hooks.step.push(() => {
 B.hooks.reset.push(() => {
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
     aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
-    floats: [], shakeMs: 0, shakePower: 0 });
+    floats: [], shakeMs: 0, shakePower: 0, attackLog: [], interrupts: [], tutShown: {}, gunSince: null, lockFrames: 0, sweep: null, pendingKind: null });
   B.boss.hurtMs = 0;
   for (const k of Object.keys(C.hits)) C.hits[k] = 0;
 });
@@ -341,18 +432,64 @@ window.c34DrawWetStatus = function (cx) {
 const consume = window.c2UmbConsume;
 window.c2UmbConsume = function () { if (B.active()) return; return consume.apply(this, arguments); };
 
+// Telegraph model (also exposed in debug so tests can compare it with the real attack direction)
+function telegraph() {
+  const s = B.boss.state;
+  const fire = s === 'fireAim' || s === 'fireCharge', water = s === 'waterAim' || s === 'waterLock';
+  if (!fire && !water) return null;
+  const m = muzzle(fire ? 'fire' : 'water');
+  const locked = s === 'fireCharge' || s === 'waterLock';
+  let center;
+  if (locked) center = C.aimLocked;
+  else if (C.aim) center = Math.atan2(C.aim.y - m.y, C.aim.x - m.x);
+  else return null;
+  return { kind: fire ? 'fire' : 'water', locked, muzzle: m, angles: fire ? sweepAngles(center) : [center],
+    charge: locked ? Math.min(1, B.boss.t / Math.max(1, C.lockFrames)) : 0 };
+}
+B.hooks.step.push(() => {
+  const g = onGun();
+  if (g && !C.wasOnGun) C.gunSince = frameCount;                      // CB02-01 arrival grace starts here
+  C.wasOnGun = g;
+});
+
 // ── Drawing (foreground layer; projectiles / FX have no formal art yet → plain QA shapes) ───────
 function dashed(fn) { ctx.save(); ctx.setLineDash([6, 5]); fn(); ctx.restore(); }
 B.hooks.front.push(cx => {
   const s = B.boss.state;
-  // aim telegraph (like the 橘子王 lob prediction line)
-  if ((s === 'fireAim' || s === 'waterAim') && C.aim) {
-    const m = muzzle(s === 'fireAim' ? 'fire' : 'water');
-    dashed(() => {
-      ctx.strokeStyle = s === 'fireAim' ? 'rgba(255,140,60,.85)' : 'rgba(90,200,255,.85)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(m.x - cx, m.y); ctx.lineTo(C.aim.x - cx, C.aim.y); ctx.stroke();
-      ctx.beginPath(); ctx.arc(C.aim.x - cx, C.aim.y, 14, 0, Math.PI * 2); ctx.stroke();
-    });
+  // CB02-05 visible telegraphs (programmatic QA shapes; removable once formal FX arrive). They use exactly the
+  // angles the attack will use: tracking → follows the aim; locked → fixed; removed the moment the attack fires.
+  const tele = telegraph();
+  if (tele) {
+    const m = tele.muzzle;
+    ctx.save();
+    if (tele.kind === 'fire') {
+      for (const a of tele.angles) {
+        const ex = m.x + Math.cos(a) * 1400, ey = m.y + Math.sin(a) * 1400;
+        ctx.strokeStyle = tele.locked ? 'rgba(255,90,30,.95)' : 'rgba(255,140,50,.7)';
+        ctx.lineWidth = tele.locked ? 5 : 3;
+        if (!tele.locked) ctx.setLineDash([12, 8]);
+        ctx.beginPath(); ctx.moveTo(m.x - cx, m.y); ctx.lineTo(ex - cx, ey); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    } else {
+      const a = tele.angles[0], hw = P.water.width / 2, L = P.water.length;
+      ctx.save(); ctx.translate(m.x - cx, m.y); ctx.rotate(a);
+      ctx.fillStyle = tele.locked ? 'rgba(60,210,255,.30)' : 'rgba(60,210,255,.16)';
+      ctx.fillRect(0, -hw, L, hw * 2);
+      ctx.strokeStyle = tele.locked ? 'rgba(120,235,255,.9)' : 'rgba(120,235,255,.55)'; ctx.lineWidth = 2;
+      if (!tele.locked) ctx.setLineDash([12, 8]);
+      ctx.strokeRect(0, -hw, L, hw * 2);
+      ctx.setLineDash([]); ctx.restore();
+    }
+    // muzzle charge glow while locked (grows until the shot)
+    if (tele.locked) {
+      const k = tele.charge, r = 14 + 30 * k;
+      const g = ctx.createRadialGradient(m.x - cx, m.y, 2, m.x - cx, m.y, r);
+      const col = tele.kind === 'fire' ? '255,120,40' : '90,220,255';
+      g.addColorStop(0, 'rgba(255,255,240,' + (0.5 + 0.5 * k).toFixed(2) + ')'); g.addColorStop(0.45, 'rgba(' + col + ',' + (0.35 + 0.5 * k).toFixed(2) + ')'); g.addColorStop(1, 'rgba(' + col + ',0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.x - cx, m.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
   if (C.jet && C.jet.end) {
     const m = muzzle('water');
@@ -450,19 +587,23 @@ B.hooks.debug.push(() => ({
     explosions: C.explosions.length, hits: Object.assign({}, C.hits), slide: !!C.slide, damageLog: C.bossDamageLog.slice(),
     muzzles: { fire: muzzle('fire'), water: muzzle('water') }, hurt: hurtRect(), off,
     feedback: { hurtMs: B.boss.hurtMs, floats: C.floats.map(f => f.text), shakeMs: C.shakeMs },
+    current: C.current, enhanced: !!C.enhanced, lockFrames: C.lockFrames, turretExtended: !!C.turretExtended, onGun: onGun(),
+    telegraph: (t => t && { kind: t.kind, locked: t.locked, angles: t.angles.map(a => +a.toFixed(4)), charge: +t.charge.toFixed(2) })(telegraph()),
+    attackLog: C.attackLog.slice(), interrupts: C.interrupts.slice(), sweepLeft: C.sweep ? C.sweep.left : 0, tutShown: Object.assign({}, C.tutShown),
   },
 }));
-// QA panel buttons
+// QA panel buttons (each attack can be tested on its own)
 Object.assign(B.actions, {
-  b02fire: () => { C.patternIdx = 0; C.current = 'fire'; C.aim = null; B.boss.glow = 'fire'; B.setState('fireAim'); },
-  b02sweep: () => { C.current = 'fireSweep'; C.aim = null; B.boss.glow = 'fire'; B.setState('fireAim'); },
-  b02water: () => { C.current = 'water'; C.aim = null; B.boss.glow = 'water'; B.setState('waterAim'); },
+  b02fire: () => { C.tutShown.fire = true; startAttack('fire'); },
+  b02sweep: () => { C.tutShown.fire = true; startAttack('fireSweep'); },
+  b02sweep5: () => { C.tutShown.fire = true; startAttack('fireSweep', { enhanced: true }); },
+  b02water: () => { C.tutShown.water = true; startAttack('water'); },
   b02h2: () => { const h = hurtRect(); explode(h.x + h.w / 2, h.y + h.h * 0.6, 'h2', 'qa'); },
   b02he: () => { const h = hurtRect(); explode(h.x + h.w / 2, h.y + h.h * 0.6, 'he', 'qa'); },
   b02hp: () => { C.hp = P.maxHp; C.firstDamage = false; C.awakened = false; C.treasure = null; },
 });
-B.hooks.panel.push(btn => '<br><b style="font-size:11px">B02</b> ' + btn('b02fire', '火砲') + btn('b02sweep', '掃射') + btn('b02water', '水柱')
-  + btn('b02h2', '氫爆') + btn('b02he', '氦爆') + btn('b02hp', 'HP重置'));
-B.combat = { P, C, explode, damageBoss, hurtRect, muzzle, wetPlayer, bossFighting };
+B.hooks.panel.push(btn => '<br><b style="font-size:11px">B02</b> ' + btn('b02fire', '單發') + btn('b02sweep', '掃射3') + btn('b02sweep5', '掃射5')
+  + btn('b02water', '水柱') + btn('b02h2', '氫爆') + btn('b02he', '氦爆') + btn('b02hp', 'HP重置'));
+B.combat = { P, C, explode, damageBoss, hurtRect, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
 B.renderPanel();
 })();

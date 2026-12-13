@@ -109,9 +109,14 @@ test('3-6 B04-A Boss entrance', { timeout: 600000 }, async t => {
     const x0 = await page.evaluate(() => player.x);
     await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(300); await page.keyboard.up('ArrowLeft');
     assert.ok(await page.evaluate(x => player.x < x - 10, x0), 'controls are back');
+    // CB02-06: the first fire attack is preceded by the 星靈 tutorial slot (labelled placeholder, game paused)
+    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_tut_fire', undefined, { timeout: 5000 });
+    assert.match(await page.evaluate(() => rpgActive.pages.map(p => p.text).join('')), /不揭露 Boss 弱點/);
+    await page.waitForTimeout(300);
+    await tap(page, 'Space');
     await page.waitForFunction(() => ['fireAim', 'waterAim'].includes(boss36.debug().state), undefined, { timeout: 5000 });
     const d = await dbg(page);
-    assert.deepEqual(d.hist.slice(0, 7), ['entry', 'dormant', 'intro', 'talk', 'grow', 'ready', 'idle']);
+    assert.deepEqual(d.hist.slice(0, 8), ['entry', 'dormant', 'intro', 'talk', 'grow', 'ready', 'idle', 'tutorial']);
     for (const ev of ['arenaEnter', 'introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'battleReady', 'battleStart'])
       assert.ok(d.intro.events.includes(ev), ev + ' in ' + d.intro.events.join(','));
     const order = ['introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'battleReady', 'battleStart'].map(e => d.intro.events.indexOf(e));
