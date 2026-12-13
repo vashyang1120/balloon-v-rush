@@ -89,13 +89,12 @@ const ARENA = {
   // (plain jumps / platform chains, winged boots included). Every stone platform top is ≥ 245 px below the ledges
   // (boots apex 221 px in 3-6 + landing tolerance). The ledges sit right beside the central wind vent, whose
   // column lifts 小V (with the umbrella) above them — the legal ways up are the vent and the red / blue balloons.
+  // Patch 4 (producer, 2026-12-14): the four low stone platforms are removed; the two cannon-turret ledges move into
+  // the empty left / right spaces and come down to 250 px above the floor — still out of reach of any jump
+  // (plain apex 154 px, winged boots 221 px; the ≥ 245 px rule of Patch 1), reached by the wind vent / balloons.
   platforms: [
-    { id: 'L1', x: 40,  y: GROUND_Y - 40, w: 140 },
-    { id: 'L2', x: 175, y: GROUND_Y - 60, w: 120 },
-    { id: 'TL', x: 300, y: 155, w: 140, turret: 'left' },
-    { id: 'TR', x: 520, y: 155, w: 140, turret: 'right' },
-    { id: 'R2', x: 665, y: GROUND_Y - 60, w: 120 },
-    { id: 'R1', x: 780, y: GROUND_Y - 40, w: 140 },
+    { id: 'TL', x: 30,  y: GROUND_Y - 250, w: 140, turret: 'left' },
+    { id: 'TR', x: 790, y: GROUND_Y - 250, w: 140, turret: 'right' },
   ],
   // central wind vent: the column reaches above the gun ledges (provisional strength / height, tuned by test)
   vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 490, maxUp: 2.5 },   // hover ≈ 130 px (above the ledges), gentle rise
@@ -258,8 +257,10 @@ function drawSingle(pose) {
 // The rig never changes attack timing or damage: combat asks it where the real muzzle is and which way the barrel
 // points, so telegraphs, charge glow and attack origins sit on the drawn weapon.
 const RIGLIB = window.B36Rig;
-const RIG_PLACE = { scale: 0.79, bodyBottomY: 459 };   // at the giant pose: rig px × 0.79; coat hem on the floor line
-const rig = { st: { fire: {}, water: {} }, sol: null, hurtFrames: 0, anchors: query.get('b36anchors') === '1', goal: null };
+// Patch 4 A01 (producer, 2026-12-14): bigger and lower — the hat top sits under the HP bar (y 100, 方案三), the
+// hands / weapons always stay in the frame (rig bounds below); the coat continues behind the floor.
+const RIG_PLACE = { scale: 0.9, hatTopY: 100 };
+const rig = { st: { fire: {}, water: {} }, sol: null, hurtFrames: 0, snapNext: {}, anchors: query.get('b36anchors') === '1', goal: null };
 const rigParts = RIGLIB ? Object.keys(RIGLIB.RIG.parts).filter(k => !RIGLIB.RIG.unused.includes(k)) : [];
 if (useReference) for (const k of rigParts) loadArt('rig_' + k, RIGLIB.RIG.dir + RIGLIB.RIG.parts[k].file);   // not in ?bossart=frame
 const rigImages = {};
@@ -270,8 +271,10 @@ function rigReady() {
 }
 function rigTf(pose = bossPose()) {
   const G = ARENA.boss.giant, r = pose.height / G.height, k = RIG_PLACE.scale * r;
-  const bottom = pose.sole - (G.sole - RIG_PLACE.bodyBottomY) * r;
-  return { x: pose.x - RIGLIB.RIG.parts.body.neck[0] * k, y: bottom - RIGLIB.RIG.parts.body.h * k, k };
+  const B0 = RIGLIB.RIG.parts.body, headTop = B0.neck[1] - RIGLIB.RIG.parts.headIdle.neck[1];   // rig y of the hat top
+  const giantBottom = RIG_PLACE.hatTopY + (B0.h - headTop) * RIG_PLACE.scale;                  // coat hem at the giant pose
+  const bottom = pose.sole - (G.sole - giantBottom) * r;
+  return { x: pose.x - B0.neck[0] * k, y: bottom - B0.h * k, k };
 }
 function rigHead() {
   const s = boss.state;
@@ -284,9 +287,12 @@ function rigStep() {
   if (!RIGLIB) return;
   if (rig.hurtFrames > 0) rig.hurtFrames--;
   const tf = rigTf(), sol = { arms: {}, head: null };
+  // hands / weapons stay on screen and above the floor line (rig px)
+  RIGLIB.setBounds({ x0: (10 - tf.x) / tf.k, x1: (CANVAS_W - 10 - tf.x) / tf.k, y0: (10 - tf.y) / tf.k, y1: (GROUND_Y - 14 - tf.y) / tf.k });
   for (const kind of ['fire', 'water']) {
     let g = rig.goal ? rig.goal(kind) : null;                                         // set by the combat module
     if (g && g.point) g = { point: [(g.point[0] - tf.x) / tf.k, (g.point[1] - tf.y) / tf.k] };
+    if (rig.snapNext[kind]) { rig.snapNext[kind] = false; if (g && g.point) g.snap = true; }
     sol.arms[kind] = RIGLIB.stepArm(rig.st[kind], kind, g);
   }
   sol.head = RIGLIB.solve({ head: rigHead() }).head;
@@ -520,10 +526,13 @@ const B36 = window.B36 = {
   VERSION, ARENA, ART, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query,
   A24_CANVAS, renderPanel, run,
   rig: {
-    lib: RIGLIB, state: rig, ready: rigReady, tf: rigTf, step: rigStep, solution: rigSolution, screen: rigScreen, head: rigHead,
+    lib: RIGLIB, state: rig, place: RIG_PLACE, ready: rigReady, tf: rigTf, step: rigStep, solution: rigSolution, screen: rigScreen, head: rigHead,
     setGoal: fn => { rig.goal = fn; },
     muzzle: kind => rigScreen(rigSolution().arms[kind].muzzle),
     aim: kind => rigSolution().arms[kind].aim,
+    inFrame: kind => RIGLIB.inFrame(rigSolution().arms[kind]),
+    // lock safety: if the weapon is still mid-swing outside the frame, settle it on its hold for the aim point now
+    settle: (kind, point) => { if (RIGLIB.inFrame(rigSolution().arms[kind])) return false; rig.snapNext[kind] = true; const keep = rig.goal; rig.goal = k => k === kind ? { point } : keep(k); rigStep(); rig.goal = keep; return true; },
     hurt: frames => { rig.hurtFrames = Math.max(rig.hurtFrames, frames); },
     toggleAnchors: () => { rig.anchors = !rig.anchors; },
   },

@@ -24,7 +24,7 @@ const RIG = {
     fireIn:        { file: 'weapon_fire_inward.png',  w: 234, h: 211, wrist: [30, 166], rear: [40, 75], muzzle: [205, 68] },
     fireOut:       { file: 'weapon_fire_outward.png', w: 241, h: 210, wrist: [220, 152], rear: [190, 64], muzzle: [62, 88] },
     waterIn:       { file: 'weapon_water_inward.png', w: 219, h: 228, wrist: [203, 192], rear: [200, 72], muzzle: [52, 95] },
-    waterOut:      { file: 'weapon_water_outward.png',w: 280, h: 222, wrist: [27, 168], rear: [80, 82], muzzle: [245, 92] },
+    waterOut:      { file: 'weapon_water_outward.png',w: 245, h: 189, wrist: [14, 125], rear: [55, 80], muzzle: [211, 52] },   // Patch 4 A02: producer's 資產 1
     headIdle:      { file: 'head_idle.png',           w: 233, h: 217, neck: [128, 203] },
     headAttack:    { file: 'head_attack.png',         w: 231, h: 218, neck: [125, 204] },
     headHurt:      { file: 'head_hurt.png',           w: 230, h: 214, neck: [124, 201] },
@@ -33,9 +33,9 @@ const RIG = {
   // Arms. side −1 = screen left (fire), +1 = screen right (water). Angles in degrees, screen convention (+y down).
   arms: {
     fire:  { side: -1, upper: 'upperArmR', forearm: 'forearmR', cap: 'elbowCapR', shoulder: 'shoulderR', in: 'fireIn', out: 'fireOut',
-             rest: { pose: 'in', aim: -4 } },
+             rest: { pose: 'in', aim: -4 }, restPoint: [-394, 120] },   // restPoint: aimed at when the rest pose leaves the frame
     water: { side: 1,  upper: 'upperArmL', forearm: 'forearmL', cap: 'elbowCapL', shoulder: 'shoulderL', in: 'waterIn', out: 'waterOut',
-             rest: { pose: 'out', aim: 4 } },
+             rest: { pose: 'out', aim: 4 }, restPoint: [760, 120] },
   },
   limits: {
     upperLean: 38,          // upper arm may lean at most this far from hanging straight down
@@ -163,13 +163,23 @@ const HOLDS = {
   extendedHigh: key => { const sd = RIG.arms[key].side, out = sd > 0 ? 0 : Math.PI; return { u: Math.PI / 2 - sd * 38 * DEG, f: out - sd * 35 * DEG }; },   // arm out, hand raised
   wideLow:  key => { const sd = RIG.arms[key].side, out = sd > 0 ? 0 : Math.PI; return { u: Math.PI / 2 - sd * 40 * DEG, f: out + sd * 30 * DEG }; },   // gun out at the side, aiming inward
   raisedIn: key => { const sd = RIG.arms[key].side; return { u: Math.PI / 2 - sd * 20 * DEG, f: -Math.PI / 2 - sd * 30 * DEG }; },
+  // Patch 4: a coarse grid of further holds (upper-arm lean × forearm direction) so that, with the bigger Boss whose
+  // lower arms are behind the floor, there are always holds that keep the weapon in the frame
+  ...Object.fromEntries([-38, -19, 0, 19, 38].flatMap(lu => [-150, -120, -90, -60, -30, 0, 30, 60].map(fa => ['grid_' + lu + '_' + fa,
+    key => { const sd = RIG.arms[key].side, out = sd > 0 ? 0 : Math.PI; return { u: Math.PI / 2 - sd * lu * DEG, f: out + sd * fa * DEG }; }]))),
   raised:   key => { const sd = RIG.arms[key].side; return { u: Math.PI / 2 - sd * 38 * DEG, f: -Math.PI / 2 + sd * 25 * DEG }; },   // gun held up, firing down
 };
 const HEAD_ZONE = { c: [183, -78], r: 122 };
+// Patch 4 A01: the hands and weapons must stay in the frame (above the floor, inside the screen). The game sets the
+// visible box in rig px every frame (null = no limit, e.g. the stand-alone preview).
+let BOUNDS = null;
+function setBounds(b) { BOUNDS = b; }
+const inBounds = p => !BOUNDS || (p[0] >= BOUNDS.x0 && p[0] <= BOUNDS.x1 && p[1] >= BOUNDS.y0 && p[1] <= BOUNDS.y1);
 function segDist(p, a, b) {
   const ab = sub(b, a), t = clamp(((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / Math.max(1e-9, ab[0] * ab[0] + ab[1] * ab[1]), 0, 1);
   return len(sub(p, [a[0] + ab[0] * t, a[1] + ab[1] * t]));
 }   // head (hat + face) around the neck anchor, rig px
+let HOLD_CHOICE = 'near', HOLD_IDEAL = 380;
 const HOLD_MIN_FRAMES = 45;   // 0.75 s
 const MARGIN = 110;   // target at least this far (rig px ≈ 87 screen px) beyond the muzzle: shots never start inside 小V
 function evalHold(key, hold, j, target, prevPose) {
@@ -182,7 +192,9 @@ function evalHold(key, hold, j, target, prevPose) {
   const H = HEAD_ZONE, overFace = [sol.wrist, muzzle, grip, [(grip[0] + muzzle[0]) / 2, (grip[1] + muzzle[1]) / 2]]
     .some(p => len(sub(p, H.c)) < H.r)
     || segDist(H.c, muzzle, target) < H.r;                                        // nor shoot across his own face
-  return { hold, j, pose, th: b.th, exact: b.exact && !overFace, axis: b.exact, overFace, margin: F.along + fwd - F.muzzleAlong, dist: len(sub(muzzle, target)) };
+  const W = RIG.parts[arm[pose]], rear = add(sol.wrist, rot(sub(W.rear, W.wrist), sol.weapon.rot));
+  const visible = [sol.wrist, muzzle, grip, rear].every(inBounds);
+  return { hold, j, pose, th: b.th, exact: b.exact && !overFace && visible, axis: b.exact, overFace, visible, margin: F.along + fwd - F.muzzleAlong, dist: len(sub(muzzle, target)) };
 }
 // Choice: among holds that keep the target at least MARGIN beyond the muzzle, the one whose muzzle is nearest the
 // target (short, compact attack lines: the 3-shot fan leaves the same walkable gaps as Patch 3 — checked by the
@@ -195,11 +207,13 @@ function chooseHold(key, target, prev) {
   const cur = prev && prev.hold && all.find(c => c.hold === prev.hold);
   let pick;
   if (!valid.length) {
-    const most = all.reduce((x, y) => (y.exact && !x.exact) || (y.exact === x.exact && y.margin > x.margin) ? y : x);
-    pick = cur && cur.exact === most.exact && cur.margin >= most.margin - 40 ? cur : most;        // hysteresis here too
+    const rank = c => (c.visible ? 4 : 0) + (c.axis ? 2 : 0) + (c.overFace ? 0 : 1);
+    const most = all.reduce((x, y) => rank(y) > rank(x) || (rank(y) === rank(x) && y.margin > x.margin) ? y : x);
+    pick = cur && rank(cur) === rank(most) && cur.margin >= most.margin - 40 ? cur : most;        // hysteresis here too
   } else {
-    const best = valid.reduce((x, y) => y.dist < x.dist ? y : x);
-    pick = cur && cur.exact && cur.margin >= MARGIN * 0.6 && cur.dist <= best.dist + 60 ? cur : best;
+    const score = c => HOLD_CHOICE === 'steep' ? -Math.abs(Math.sin(c.th)) * 1000 + c.dist * 0.2 : HOLD_CHOICE === 'near' ? c.dist : Math.abs(c.dist - HOLD_IDEAL);
+  const best = valid.reduce((x, y) => score(y) < score(x) ? y : x);
+    pick = cur && cur.exact && cur.margin >= MARGIN * 0.6 && score(cur) <= score(best) + 60 ? cur : best;
   }
   // the current hold only becomes unusable for a moment (e.g. its line grazes the face): hold on for a few frames
   // before swapping, unless the target is already inside its gun
@@ -234,10 +248,20 @@ function stepArm(st, key, goal) {
     pose = st.pose; j = { u: st.u, f: st.f }; aim = goal.aim;
   } else {
     pose = arm.rest.pose; aim = arm.rest.aim * DEG; j = armAngles(key, aim, pose); st.hold = null;
+    const r0 = buildArm(key, pose, j.u, j.f, aim), W = RIG.parts[arm[pose]];
+    const restOk = [r0.wrist, r0.muzzle, add(r0.wrist, rot(sub(W.rear, W.wrist), r0.weapon.rot))].every(inBounds);
+    if (!restOk) {                                   // the producer's rest pose would leave the frame: hold the weapon up
+      target = arm.restPoint;
+      const c = chooseHold(key, target, st.pose ? st : null);
+      pose = c.pose; j = c.j; st.hold = c.hold; aim = null;
+    }
   }
   if (!st.pose || (goal && goal.snap)) Object.assign(st, { pose, u: j.u, f: j.f, aim: null });
   else {
-    st.u = approach(st.u, j.u, RATE.joint); st.f = approach(st.f, j.f, RATE.joint);
+    // a weapon outside the frame (e.g. mid-swing below the floor) catches up three times faster
+    const cur = buildArm(key, st.pose, st.u, st.f, st.aim ?? 0), out = ![cur.wrist, cur.muzzle].every(inBounds);
+    const r = out ? RATE.joint * 3 : RATE.joint;
+    st.u = approach(st.u, j.u, r); st.f = approach(st.f, j.f, r);
   }
   // barrel: exact angle onto the target from the arm's actual (smoothed) wrist, then rate-limited; the grip art
   // follows the barrel direction (with hysteresis, no flicker at the threshold)
@@ -299,6 +323,7 @@ function drawAnchors(ctx, sol, tf) {
   ctx.restore();
 }
 
-const api = { RIG, DEG, RATE, HOLDS, MARGIN, solve, solveArm, armAngles, buildArm, stepArm, aimAt, chooseHold, evalHold, gripPoint, barrelAngle, weaponFrame, choosePose, drawList, draw, drawAnchors };
+function inFrame(sol) { return [sol.wrist, sol.muzzle].every(inBounds); }
+const api = { RIG, DEG, RATE, HOLDS, MARGIN, setBounds, inBounds, inFrame, setHoldChoice: (c, ideal) => { HOLD_CHOICE = c; if (ideal) HOLD_IDEAL = ideal; }, solve, solveArm, armAngles, buildArm, stepArm, aimAt, chooseHold, evalHold, gripPoint, barrelAngle, weaponFrame, choosePose, drawList, draw, drawAnchors };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.B36Rig = api;
 })(typeof window !== 'undefined' ? window : globalThis);

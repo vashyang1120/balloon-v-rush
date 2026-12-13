@@ -16,7 +16,7 @@ const PACK = path.join(__dirname, '..', 'chapter3-temple-assets', 'boss36', 'P0-
 test('P0-02 pack: rig.json = the rig in code; every part is an independent transparent PNG of the stated size', async () => {
   const json = JSON.parse(await readFile(path.join(PACK, 'rig.json'), 'utf8'));
   for (const [k, p] of Object.entries(Rig.RIG.parts)) {
-    const { sourceCrop, ...rest } = json.parts[k];
+    const { sourceCrop, source, ...rest } = json.parts[k];
     assert.deepEqual(rest, p, k);
     assert.equal(sourceCrop.length, 4);
     const buf = await readFile(path.join(PACK, p.file));
@@ -117,10 +117,11 @@ test('3-6 P0-02 formal Boss rig in the fight', { timeout: 600000 }, async t => {
       return { names: [...names], ready: B36.rig.ready(), dbg: boss36.debug().rig };
     });
     assert.equal(r.ready, true);
-    for (const n of ['rig_body', 'rig_upperArmR', 'rig_upperArmL', 'rig_forearmR', 'rig_forearmL', 'rig_elbowCapR', 'rig_elbowCapL', 'rig_headIdle', 'rig_fireIn', 'rig_waterOut'])
+    for (const n of ['rig_body', 'rig_upperArmR', 'rig_upperArmL', 'rig_forearmR', 'rig_forearmL', 'rig_headIdle', 'rig_fireOut', 'rig_waterOut'])
       assert.ok(r.names.includes(n), n + ' drawn');
     for (const n of ['body', 'upperArmRight', 'upperArmLeft', 'forearmRightFire', 'forearmLeftWater']) assert.ok(!r.names.includes(n), 'A24 ' + n + ' not drawn');
-    assert.equal(r.dbg.head, 'idle'); assert.equal(r.dbg.arms.fire.pose, 'in'); assert.equal(r.dbg.arms.water.pose, 'out');
+    // Patch 4 A01: bigger / lower Boss — at rest both arms hold their weapons out at the sides (in the frame)
+    assert.equal(r.dbg.head, 'idle'); assert.equal(r.dbg.arms.fire.pose, 'out'); assert.equal(r.dbg.arms.water.pose, 'out');
     await shot('idle');
   });
 

@@ -34,7 +34,9 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     assert.equal(d0.stage, '3-6'); assert.equal(d0.state, 'dormant');
     assert.ok(!d0.missing.some(k => /A23|A24/.test(k)), 'B05: A23 / A24 V2 are the formal Boss art, not missing');
     assert.equal(d0.platforms.filter(p => p.turret).length, 2, 'left and right cannon-turret platforms');
-    assert.ok(new Set(d0.platforms.map(p => p.y)).size >= 3, 'stone platforms at different heights');
+    // Patch 4 (producer): the four low stone platforms are gone; the two gun ledges sit at the sides, 250 px up
+    assert.equal(d0.platforms.length, 2, 'only the two gun ledges'); assert.ok(d0.platforms.every(p => p.y === 210));
+    assert.ok(d0.platforms.find(p => p.turret === 'left').x + 140 <= 200 && d0.platforms.find(p => p.turret === 'right').x >= 760, 'in the left / right spaces');
     assert.equal(d0.vents.length, 1); assert.ok(Math.abs(d0.vents[0].x + d0.vents[0].w / 2 - 480) < 1, 'central wind vent');
     assert.ok(d0.dogSafe.w > 0);
     assert.equal(await page.evaluate(() => typeof window.c35ApplyQa), 'undefined', 'the 3-5 temple runtime is not loaded');
@@ -73,15 +75,15 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     const order = await page.evaluate(() => boss36.traceFrame());
     const bossAt = order.indexOf('boss'), playerAt = order.indexOf('player');
     assert.ok(bossAt >= 0 && playerAt > bossAt, order.join(','));
-    for (const id of ['TL', 'L1', 'L2', 'R2', 'R1', 'TR']) assert.ok(order.indexOf('platform:' + id) > bossAt, order.join(','));
+    for (const id of ['TL', 'TR']) assert.ok(order.indexOf('platform:' + id) > bossAt, order.join(','));
     // platforms are standable (existing physics): jump onto the centre platform from below
     await page.evaluate(() => { player.x = 440; player.y = GROUND_Y - player.h; player.vx = player.vy = 0; });
     await page.waitForTimeout(200);
     if (touch) await page.locator('#btn-jump').tap(); else await page.keyboard.press('ArrowUp');
     await page.waitForTimeout(150);
     if (!touch) await page.keyboard.press('ArrowUp');
-    await page.evaluate(() => { player.x = 80; player.y = GROUND_Y - 40 - player.h - 40; player.vy = 0; player.onGround = false; });   // drop onto the left platform
-    await page.waitForFunction(() => player.onGround && Math.abs(player.y + player.h - (GROUND_Y - 40)) < 2, undefined, { timeout: 5000 });
+    await page.evaluate(() => { player.x = 70; player.y = GROUND_Y - 250 - player.h - 40; player.vy = 0; player.onGround = false; });   // drop onto the left gun ledge
+    await page.waitForFunction(() => player.onGround && Math.abs(player.y + player.h - (GROUND_Y - 250)) < 2, undefined, { timeout: 5000 });
     // state machine: every state reachable from the QA panel, attack states time out back to idle with no damage
     const hp = await page.evaluate(() => player.hp);
     if (touch) await page.locator('[data-b36="collapse"]').tap();   // the QA panel starts folded on phones

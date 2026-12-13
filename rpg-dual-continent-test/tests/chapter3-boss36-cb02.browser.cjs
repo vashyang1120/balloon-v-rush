@@ -54,7 +54,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       out.trackMs = Math.round((nTrack + 1) * 16.667); out.a1 = T.tele().angles[0]; out.a0 = a0;
       out.lockedTele = T.tele();
       // locked: moving 小V does not move the line
-      player.x = 100; T.step(30); out.lockedTele2 = T.tele();
+      player.x = 860; T.step(30); out.lockedTele2 = T.tele();   // (Patch 4: away from the fire hand, so the ball is not stopped at once)
       const nCharge = T.until(() => boss36.debug().state !== 'fireCharge');
       out.chargeMs = Math.round((nCharge + 30) * 16.667);
       T.step(1);
@@ -156,7 +156,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       out.chargeShots = C.shots.length;
       T.step(Math.ceil(B36_PARAMS.staggerResistMs / 16.667) + 2);       // A04: wait out the helium resistance
       // during a 5-shot sweep after the first ball → the other 4 are cancelled, the first keeps flying
-      T.calm(); T.ground(200); B36.actions.b02sweep5(); T.until(() => C.shots.length === 1);
+      T.calm(); T.ground(60); B36.actions.b02sweep5(); T.until(() => C.shots.length === 1);   // (Patch 4: far from the fire hand)
       const ball = C.shots[0], v = [ball.vx, ball.vy];
       T.ground(850);                                           // step out of the ball's path so it keeps flying
       he();
@@ -213,7 +213,11 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
         const c = document.getElementById('gameCanvas'), k = c.width / CANVAS_W, x = (m.x + Math.cos(a) * 120) * k, y = (m.y + Math.sin(a) * 120) * k;
         const px = c.getContext('2d').getImageData(Math.round(x), Math.round(y), 1, 1).data;
         const mz = c.getContext('2d').getImageData(Math.round(m.x * k), Math.round(m.y * k), 1, 1).data;
-        return { px: [...px].slice(0, 3), mz: [...mz].slice(0, 3), locked: tl.locked, at: [Math.round(x), Math.round(y)] };
+        // Patch 4 A03: the water warning is a faint band with dashed edges → also sample along the upper edge
+        const hw = B36_PARAMS.water.width / 2, edge = [];
+        for (let d = 60; d <= 240; d += 4) { const ex = (m.x + Math.cos(a) * d + Math.cos(a - Math.PI / 2) * hw) * k, ey = (m.y + Math.sin(a) * d + Math.sin(a - Math.PI / 2) * hw) * k;
+          edge.push([Math.round(ex), Math.round(ey), [...c.getContext('2d').getImageData(Math.round(ex), Math.round(ey), 1, 1).data].slice(0, 3)]); }
+        return { px: [...px].slice(0, 3), mz: [...mz].slice(0, 3), locked: tl.locked, at: [Math.round(x), Math.round(y)], edge };
       };
       const probe0 = at => { draw(); return [...document.getElementById('gameCanvas').getContext('2d').getImageData(at[0], at[1], 1, 1).data].slice(0, 3); };
       T.calm(); T.ground(500); B36.actions.b02fire(); T.until(() => boss36.debug().state === 'fireCharge'); T.step(40);
@@ -221,7 +225,7 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
       T.calm(); T.ground(300); B36.actions.b02water(); T.until(() => boss36.debug().state === 'waterLock'); T.step(40);
       const water = probe();
       // P0-02: the translucent band may lie over the purple Boss → compare with the same pixel without the band
-      { const st = B36.boss.state; B36.boss.state = 'idle'; water.base = probe0(water.at); B36.boss.state = st; }
+      { const st = B36.boss.state; B36.boss.state = 'idle'; water.base = probe0(water.at); water.edgeBase = water.edge.map(e => probe0([e[0], e[1]])); B36.boss.state = st; }
       T.calm(); T.ground(300); B36.actions.b02sweep(); T.until(() => boss36.debug().state === 'fireCharge'); T.step(30);
       draw();
       window.showHint = oh;
@@ -229,7 +233,8 @@ test('3-6 Combat Balance Patch 2', { timeout: 600000 }, async t => {
     });
     if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/cb02-sweep-telegraph.png' }); }
     assert.ok(r.fire.px[0] > 180 && r.fire.px[0] > r.fire.px[2] + 60, 'orange-red line pixel ' + r.fire.px);
-    assert.ok((r.water.px[2] - r.water.px[0]) - (r.water.base[2] - r.water.base[0]) > 25, 'cyan band pixel ' + r.water.px + ' over ' + r.water.base);   // the band shifts the pixel toward cyan
+    assert.ok((r.water.px[2] - r.water.px[0]) - (r.water.base[2] - r.water.base[0]) > 4, 'faint cyan band fill ' + r.water.px + ' over ' + r.water.base);
+    assert.ok(r.water.edge.some((e, i) => (e[2][2] - e[2][0]) - (r.water.edgeBase[i][2] - r.water.edgeBase[i][0]) > 60), 'cyan dashed band edge');
     assert.ok(r.fire.mz[0] > 200 && r.fire.mz[1] > 150, 'muzzle charge glow ' + r.fire.mz);
     assert.deepEqual(r.hints, [], 'no text hint used for the telegraph');
     await page.evaluate(() => T.calm());

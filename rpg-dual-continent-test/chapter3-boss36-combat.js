@@ -198,6 +198,7 @@ function bossStep(state, t) {
     case 'fireAim':
       trackAim(f);
       if (t >= frames(f.trackMs)) {
+        if (rigOn() && C.aim) B.rig.settle('fire', [C.aim.x, C.aim.y]);   // Patch 4: never lock with the gun off-frame
         C.aimLocked = barrel('fire');
         C.lockFrames = lockFramesFor(f.chargeMs);
         B.setState('fireCharge');
@@ -219,6 +220,7 @@ function bossStep(state, t) {
     case 'waterAim':
       trackAim(w);
       if (t >= frames(w.trackMs)) {
+        if (rigOn() && C.aim) B.rig.settle('water', [C.aim.x, C.aim.y]);
         C.aimLocked = barrel('water');
         C.lockFrames = lockFramesFor(w.lockMs);
         B.setState('waterLock');
@@ -539,31 +541,41 @@ B.hooks.panel.push(btn => '<br><b style="font-size:11px">判定</b> ' + btn('b05
 function dashed(fn) { ctx.save(); ctx.setLineDash([6, 5]); fn(); ctx.restore(); }
 B.hooks.front.push(cx => {
   const s = B.boss.state;
-  // CB02-05 visible telegraphs (programmatic QA shapes; removable once formal FX arrive). They use exactly the
-  // angles the attack will use: tracking → follows the aim; locked → fixed; removed the moment the attack fires.
+  // Patch 4 A03: same visual language as the 2-4 橘子王 warnings (spray-lane warning / lob prediction): soft glow,
+  // round-capped dashed line 3 px [14, 10], a very faint band for the real hit width, ⚠ at the start, 120 ms blink.
+  // Fire = orange-red, water = cyan. Tracking = steady and dimmer (dashes drift along the line); locked = brighter
+  // and blinking. Exactly the angles / width the attack will use, starting at the drawn muzzle.
   const tele = telegraph();
   if (tele) {
-    const m = tele.muzzle;
+    const m = tele.muzzle, fire = tele.kind === 'fire';
+    const blink = Math.floor(B.boss.t * 16.667 / 120) % 2 === 0;
+    const a0 = tele.locked ? (blink ? 1 : 0.6) : 0.65;
+    const col = fire ? '255,128,64' : '130,228,255', glow = fire ? 'rgba(255,90,40,0.75)' : 'rgba(70,200,255,0.75)';
     ctx.save();
-    if (tele.kind === 'fire') {
-      for (const a of tele.angles) {
+    ctx.lineCap = 'round'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = tele.locked ? 0 : -(frameCount * 1.2) % 24;
+    ctx.shadowColor = glow; ctx.shadowBlur = 8;
+    if (fire) {
+      for (const a of tele.angles) {                      // three sweep lines (one per shot)
         const ex = m.x + Math.cos(a) * 1400, ey = m.y + Math.sin(a) * 1400;
-        ctx.strokeStyle = tele.locked ? 'rgba(255,90,30,.95)' : 'rgba(255,140,50,.7)';
-        ctx.lineWidth = tele.locked ? 5 : 3;
-        if (!tele.locked) ctx.setLineDash([12, 8]);
+        ctx.strokeStyle = 'rgba(' + col + ',' + a0 + ')';
         ctx.beginPath(); ctx.moveTo(m.x - cx, m.y); ctx.lineTo(ex - cx, ey); ctx.stroke();
-        ctx.setLineDash([]);
       }
     } else {
       const a = tele.angles[0], hw = P.water.width / 2, L = P.water.length;
-      ctx.save(); ctx.translate(m.x - cx, m.y); ctx.rotate(a);
-      ctx.fillStyle = tele.locked ? 'rgba(60,210,255,.30)' : 'rgba(60,210,255,.16)';
-      ctx.fillRect(0, -hw, L, hw * 2);
-      ctx.strokeStyle = tele.locked ? 'rgba(120,235,255,.9)' : 'rgba(120,235,255,.55)'; ctx.lineWidth = 2;
-      if (!tele.locked) ctx.setLineDash([12, 8]);
-      ctx.strokeRect(0, -hw, L, hw * 2);
-      ctx.setLineDash([]); ctx.restore();
+      ctx.translate(m.x - cx, m.y); ctx.rotate(a);
+      ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(' + col + ',' + (tele.locked ? 0.14 : 0.07) + ')';
+      ctx.fillRect(0, -hw, L, hw * 2);                    // the jet's real width
+      ctx.shadowBlur = 8; ctx.strokeStyle = 'rgba(' + col + ',' + a0 + ')';
+      for (const y of [-hw, hw]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(L, y); ctx.stroke(); }
     }
+    ctx.restore();
+    // ⚠ at the start of the warning, just past the muzzle (橘子王 style: outlined glyph, blinking when locked)
+    { const a = tele.angles[Math.floor(tele.angles.length / 2)], wx = m.x + Math.cos(a) * 46 - cx, wy = m.y + Math.sin(a) * 46;
+      ctx.save(); ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(60,30,10,0.6)'; ctx.strokeText('⚠', wx, wy);
+      ctx.fillStyle = 'rgba(' + col + ',' + Math.min(1, a0 + 0.1) + ')'; ctx.fillText('⚠', wx, wy); ctx.restore(); }
+    ctx.save();
     // muzzle charge glow while locked (grows until the shot)
     if (tele.locked) {
       const k = tele.charge, r = 14 + 30 * k;
