@@ -353,29 +353,6 @@ window.drawPlayer = function (cx) {
   ctx.restore();
 };
 B.hooks.front.push(cx => {
-  const c = P.balloons;
-  const big = a03Ready();
-  for (const b of S.balloons) {
-    if (big) {
-      const im = B.images['a03_' + b.kind], k = A03.scale;
-      ctx.drawImage(im, b.x - cx - A03.body[0] * k, b.y - A03.body[1] * k, A03.w * k, A03.h * k);
-      continue;
-    }
-    const im = B.images['core_' + b.kind], x = b.x - cx;
-    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, b.y + c.h / 2 - 4);
-    if (b.held) ctx.lineTo(x, player.y + 2); else ctx.quadraticCurveTo(x + 4, b.y + c.h / 2 + 10, x - 2, b.y + c.h / 2 + 18);
-    ctx.stroke(); ctx.restore();
-    if (im && B.ready('core_' + b.kind)) ctx.drawImage(im, x - c.w / 2, b.y - c.h / 2, c.w, c.h);
-    else { ctx.fillStyle = b.kind === 'red' ? '#e33' : '#39f'; ctx.beginPath(); ctx.arc(x, b.y, c.r, 0, Math.PI * 2); ctx.fill(); }
-  }
-  // BOSS-C helium pop (frame timing from its manifest; drawn on the A03 canvas / anchors)
-  for (const p of S.pops) {
-    let t = p.ms, f = 0; while (f < POP.ms.length - 1 && t >= POP.ms[f]) { t -= POP.ms[f]; f++; }
-    if (!B.ready('pop_' + f)) continue;
-    const k = A03.scale;
-    ctx.drawImage(B.images['pop_' + f], p.x - cx - A03.body[0] * k, p.y - A03.body[1] * k, A03.w * k, A03.h * k);
-  }
   for (const s of S.shells) {
     const im = cannonImg('projectile');
     if (im) { const P0 = CANNON.projectile, k = P.turret.shellDrawPx / P0.w; ctx.drawImage(im, s.x - cx - P0.center[0] * k, s.y - P0.center[1] * k, P0.w * k, P0.h * k); continue; }
@@ -399,14 +376,6 @@ B.hooks.front.push(cx => {
       ctx.beginPath(); ctx.moveTo(p.x - cx, p.y); ctx.lineTo(tip.x - cx, tip.y); ctx.stroke();
     }
     ctx.restore();
-    if (held) {
-      const a = S.turret.aim, rim = cannonImg('reticle');
-      if (rim) { const R = CANNON.reticle, k = P.turret.reticlePx / R.w; ctx.drawImage(rim, a.x - cx - R.center[0] * k, a.y - R.center[1] * k, R.w * k, R.h * k); }
-      else {
-        ctx.save(); ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(a.x - cx, a.y, 14, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
-      }
-    }
   }
   const d = P.drops;
   for (const it of S.drops) {
@@ -416,6 +385,45 @@ B.hooks.front.push(cx => {
     else { ctx.fillStyle = '#fd6'; ctx.fillRect(it.x - cx - 12, it.y - 12, 24, 24); }
   }
 });
+// P4-R08: free balloons (body + string) and the helium pop sit above every scene object and character — gun bases,
+// barrels, ledges, the background Boss, 小V — but under the attack / explosion effects and the HUD (z order below).
+const drawBalloonLayer = cx => {
+  const c = P.balloons;
+  const big = a03Ready();
+  for (const b of S.balloons) {
+    if (big) {
+      const im = B.images['a03_' + b.kind], k = A03.scale;
+      ctx.drawImage(im, b.x - cx - A03.body[0] * k, b.y - A03.body[1] * k, A03.w * k, A03.h * k);
+      continue;
+    }
+    const im = B.images['core_' + b.kind], x = b.x - cx;
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, b.y + c.h / 2 - 4);
+    if (b.held) ctx.lineTo(x, player.y + 2); else ctx.quadraticCurveTo(x + 4, b.y + c.h / 2 + 10, x - 2, b.y + c.h / 2 + 18);
+    ctx.stroke(); ctx.restore();
+    if (im && B.ready('core_' + b.kind)) ctx.drawImage(im, x - c.w / 2, b.y - c.h / 2, c.w, c.h);
+    else { ctx.fillStyle = b.kind === 'red' ? '#e33' : '#39f'; ctx.beginPath(); ctx.arc(x, b.y, c.r, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // BOSS-C helium pop (frame timing from its manifest; drawn on the A03 canvas / anchors)
+  for (const p of S.pops) {
+    let t = p.ms, f = 0; while (f < POP.ms.length - 1 && t >= POP.ms[f]) { t -= POP.ms[f]; f++; }
+    if (!B.ready('pop_' + f)) continue;
+    const k = A03.scale;
+    ctx.drawImage(B.images['pop_' + f], p.x - cx - A03.body[0] * k, p.y - A03.body[1] * k, A03.w * k, A03.h * k);
+  }
+};
+// P4-R08: the aiming reticle stays readable above the balloons (aim UI, not a scene object)
+const drawReticle = cx => {
+  if (!S.turret) return;
+  const a = S.turret.aim, rim = cannonImg('reticle');
+  if (rim) { const R = CANNON.reticle, k = P.turret.reticlePx / R.w; ctx.drawImage(rim, a.x - cx - R.center[0] * k, a.y - R.center[1] * k, R.w * k, R.h * k); return; }
+  ctx.save(); ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(a.x - cx, a.y, 14, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+};
+drawReticle.z = 30;
+B.hooks.frontTop.push(drawReticle);
+drawBalloonLayer.z = 10;
+B.hooks.frontTop.push(drawBalloonLayer);
 B.hooks.status.push(list => list.push('氣球 ' + S.balloons.length + (S.hold ? '・抓握中' : '') + (S.turret ? '・火砲（Z 放開）' : '')));
 B.hooks.debug.push(() => ({
   core: {

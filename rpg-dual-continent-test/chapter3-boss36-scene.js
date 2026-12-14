@@ -1,0 +1,149 @@
+// Chapter 3-6 — Patch 4 scene fixes (only active in the 3-6 Boss arena).
+//   P4-R04  central wind vent drawn with the formal 3-1～3-4 vent art and flow animation (no new art)
+//   P4-R07  umbrella + central vent: the vent's lift (chapter3-boss36.js ARENA.vent.strength) and a 3-6-only vent glide
+//   P4-R08  draw order of the foreground layers (free balloons above scene objects, event FX above balloons)
+// Loaded after chapter3-boss36-core.js. Does not change 3-1～3-4, the shared umbrella / wind physics or any other stage.
+(() => {
+'use strict';
+const B = window.B36;
+if (!B || !B.combat || !B.core) return;
+const P = window.B36_PARAMS;
+
+// ── P4-R08: foreground order inside the 3-6 'frontTop' pass (lower z first) ─────────────────────────
+//   (front pass: Boss attacks / warnings, shells, gun barrels, dropped items — drawn over platforms and 小V)
+//   z 10 free balloons (body + string) and the helium pop · z 20 explosions · z 25 damage numbers · z 30 aim reticle
+//   HUD, RPG and the QA panel are drawn after the game world, so they stay on top.
+B.hooks.frontTop.sort((a, b) => (a.z || 0) - (b.z || 0));
+
+// ── P4-R04: formal vent art ─────────────────────────────────────────────────────────────────────────
+// Same files, crop, rock base, pool and flow layers as 3-1～3-4 (main.js drawC3VentArt / CHAPTER3_VENT_ART), drawn from
+// the same vent box (x, w, y) — the art follows the physics, never the other way round. The 3-6 column is 490 px
+// tall (3-1～3-4: 150–225 px), so the same flow art is stacked: the bottom copy is the original (with its swirl ring
+// on the pool), the upper copies continue the column, each blended into the one below; all of it rises together.
+const VENT = { stackOverlap: 0.30, topFade: 40, upperCropY0: 82, upperCropY1: 1240 };
+let ventPrepared = null;
+const VS = { formal: 0, fallback: 0 };   // draw counters (QA / tests)
+function prepareVentArt() {
+  if (ventPrepared || typeof chapter3VentEntries !== 'function') return ventPrepared;
+  const loader = window.AdventureAssetLoader;
+  ventPrepared = Promise.all(chapter3VentEntries().map(async entry => {
+    try {
+      const pinned = path => new URL('../' + path, location.href).href;
+      const { value } = await loader.load(loader.candidates(entry.path, [], pinned, GAME_VERSION), { priority: loader.Priority.SCENE }, blob => loader.imageFromBlob(blob));
+      entry.apply(value);
+    } catch (e) { try { entry.fail(); } catch (er) {} }
+  })).catch(e => console.warn('[3-6] vent art', e));
+  return ventPrepared;
+}
+const stackCache = {};
+function flowStack(v, G) {
+  // one pre-rendered canvas: original flow at the bottom + upper copies (crop without the base ring), blended
+  const F = CHAPTER3_VENT_ART.flow, fs = G.fs, flow = c3VentImg('flow');
+  if (!flow) return null;
+  const top = v.y - v.h, bottomY = G.flow.y + G.flow.h;                 // screen y of the flow image bottom
+  const key = v.id + '|' + fs.toFixed(4) + '|' + top;
+  if (stackCache[key]) return stackCache[key];
+  const W = Math.round(1024 * fs), H = Math.round(bottomY - (top - VENT.topFade * 0.25));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  const fullH = 1536 * fs;
+  g.drawImage(flow, 0, H - fullH, W, fullH);                             // original copy, bottom aligned
+  // upper copies: crop y 82..1240 (the spiral without the swirl ring), stacked with overlap, bottom edge faded in
+  const segH = (VENT.upperCropY1 - VENT.upperCropY0) * fs;
+  let segBottom = H - fullH + F.y0 * fs + segH * VENT.stackOverlap;      // overlap the top of the copy below
+  const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = Math.ceil(segH);
+  const tg = tmp.getContext('2d');
+  for (let i = 0; i < 6 && segBottom > 0; i++) {
+    tg.clearRect(0, 0, W, tmp.height); tg.globalCompositeOperation = 'source-over';
+    tg.drawImage(flow, 0, VENT.upperCropY0, 1024, VENT.upperCropY1 - VENT.upperCropY0, 0, 0, W, segH);
+    const m = tg.createLinearGradient(0, 0, 0, segH);
+    m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(1 - VENT.stackOverlap, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0)');
+    tg.globalCompositeOperation = 'destination-in'; tg.fillStyle = m; tg.fillRect(0, 0, W, tmp.height);
+    g.drawImage(tmp, 0, segBottom - segH);
+    segBottom -= segH * (1 - VENT.stackOverlap);
+  }
+  // the column ends where the lift ends: fade the art out over the last px above the vent top
+  const fy = H - (bottomY - top);
+  const mg = g.createLinearGradient(0, fy - VENT.topFade * 0.25, 0, fy + VENT.topFade);
+  mg.addColorStop(0, 'rgba(0,0,0,0)'); mg.addColorStop(1, 'rgba(0,0,0,1)');
+  g.globalCompositeOperation = 'destination-in'; g.fillStyle = mg; g.fillRect(0, 0, W, H);
+  // blue under-layer (same 'outline' tint idea as 3-1～3-4)
+  const t = document.createElement('canvas'); t.width = W; t.height = H;
+  const tt = t.getContext('2d'); tt.drawImage(c, 0, 0); tt.globalCompositeOperation = 'source-in';
+  tt.fillStyle = 'rgb(' + F.outlineColor + ')'; tt.fillRect(0, 0, W, H);
+  return (stackCache[key] = { art: c, tint: t, x: G.flow.x, y: bottomY - H, w: W, h: H });
+}
+function drawVent(v, cx, t) {
+  const G = c3VentGeom(v), F = CHAPTER3_VENT_ART.flow;
+  const base = c3VentTile('vent', G.s), st = flowStack(v, G);
+  if (!base || !st) return false;
+  const ox = -cx, top = v.y - v.h;
+  ctx.save();
+  // pale blue column inside the real lift width (3-1～3-4 rule), fading upward to the lift top
+  if (F.tintAlpha > 0) {
+    const tg = ctx.createLinearGradient(0, G.poolY, 0, top);
+    tg.addColorStop(0, 'rgba(70,150,220,' + F.tintAlpha + ')'); tg.addColorStop(1, 'rgba(70,150,220,0)');
+    ctx.fillStyle = tg; ctx.fillRect(Math.round(v.x + ox), Math.round(top), v.w, Math.round(G.poolY - top));
+  }
+  ctx.globalAlpha = F.outlineAlpha; ctx.drawImage(st.tint, Math.round(st.x + ox) + 1, Math.round(st.y) + 1);
+  ctx.globalAlpha = F.baseAlpha; ctx.drawImage(st.art, Math.round(st.x + ox), Math.round(st.y));
+  // two rising layers, sin² / cos² cross-fade (constant brightness, no seam), clipped above the pool — 3-1～3-4 rule,
+  // with the rise distance scaled to the taller column so the upward flow reads clearly
+  const rise = F.risePx * 2.2, p = (t % F.periodSteps) / F.periodSteps;
+  ctx.beginPath(); ctx.rect(st.x + ox - 4, top - rise - 4, st.w + 8, (G.poolY - 4) - (top - rise - 4)); ctx.clip();
+  [[p, Math.sin(Math.PI * p) ** 2], [(p + 0.5) % 1, Math.cos(Math.PI * p) ** 2]].forEach(([q, w]) => {
+    ctx.globalAlpha = F.moveAlpha * w;
+    ctx.drawImage(st.art, Math.round(st.x + ox), Math.round(st.y - q * rise));
+  });
+  ctx.restore();
+  // rock base + glowing pool over the root of the flow (the flow comes out of the pool)
+  ctx.drawImage(base, Math.round(G.base.x + ox), Math.round(G.base.y));
+  return true;
+}
+{
+  const orig = window.drawWindVents;
+  if (typeof orig === 'function') window.drawWindVents = function (cx) {
+    if (!B.active()) return orig.apply(this, arguments);
+    prepareVentArt();
+    if (!(c3VentImg('vent') && c3VentImg('flow'))) { VS.fallback++; return orig.apply(this, arguments); }   // art still loading → old drawing
+    const t = typeof frameCount === 'number' ? frameCount : 0;
+    let all = true;
+    for (const v of windVents) if (v.enabled && v.dir === 'up' && !drawVent(v, cx, t)) all = false;
+    if (!all) { VS.fallback++; return orig.apply(this, arguments); }
+    VS.formal++;
+    if (B.query.get('bossdebug') === '1') {                               // QA only: the real lift box
+      ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(0,200,255,.8)';
+      for (const v of windVents) ctx.strokeRect(v.x - cx + 0.5, v.y - v.h + 0.5, v.w - 1, v.h - 1);
+      ctx.restore();
+    }
+  };
+}
+B.hooks.reset.push(() => { prepareVentArt(); });
+
+// ── P4-R07: 3-6-only vent glide ─────────────────────────────────────────────────────────────────────
+// After the central vent has lifted 小V with the umbrella open, his fall speed is capped at ventGlide.fallMaxVy until he
+// lands (or lets go of the umbrella / grabs a balloon). Everywhere else — other jumps in 3-6 and every other stage —
+// the shared umbrella rule (UMBRELLA_TUNING.fallMaxVy 2.6) is untouched. Jumps and winged boots alone still cannot
+// reach the ledges (the glide only slows the fall; it never adds height).
+P.ventGlide = { fallMaxVy: 0.8, armWindT: 0.5 };   // 0.8 px/frame ≈ 4.75 : 1 glide → lands ≈ 40 px inside either ledge
+const G = { on: false, armedAt: null, log: [] };
+B.hooks.step.push(() => {
+  if (!B.active()) return;
+  const umb = typeof umbEquipped === 'function' && umbEquipped();
+  if (!umb || B.core.S.hold || B.core.S.turret || player.onGround) { if (G.on) G.log.push({ off: frameCount, x: Math.round(player.x) }); G.on = false; }
+  if (umb && !player.onGround && player.windInfo && (player.windT || 0) >= P.ventGlide.armWindT && !G.on) {
+    G.on = true; G.armedAt = frameCount; G.log.push({ on: frameCount }); if (G.log.length > 20) G.log.shift();
+  }
+});
+{
+  const orig = window.c2UmbrellaFallCap;
+  if (typeof orig === 'function') window.c2UmbrellaFallCap = function () {
+    if (B.active() && G.on && umbEquipped() && !player.onGround && player.vy > P.ventGlide.fallMaxVy) { player.vy = P.ventGlide.fallMaxVy; return; }
+    return orig.apply(this, arguments);
+  };
+}
+B.hooks.reset.push(() => { G.on = false; G.armedAt = null; G.log.length = 0; });
+B.hooks.debug.push(() => ({ scene: { ventGlide: { on: G.on, cap: P.ventGlide.fallMaxVy, log: G.log.slice() }, vent: windVents.map(v => ({ x: v.x, w: v.w, h: v.h, strength: v.strength, maxUp: v.maxUp })),
+  ventArt: { formalDraws: VS.formal, fallbackDraws: VS.fallback, vent: !!(typeof c3VentImg === 'function' && c3VentImg('vent')), flow: !!(typeof c3VentImg === 'function' && c3VentImg('flow')) },
+  frontTop: B.hooks.frontTop.map(f => f.z || 0) } }));
+})();

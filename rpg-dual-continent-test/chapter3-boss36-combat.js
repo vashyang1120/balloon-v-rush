@@ -682,18 +682,6 @@ B.hooks.front.push(cx => {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sh.x - cx, sh.y, sh.r, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
-  for (const b of C.blasts) drawBlast(b, cx);
-  for (const e of C.explosions) {
-    if (e.kind === 'h2' && B.ready('a48_sheet')) continue;   // formal A48 visual drawn above
-    if (e.kind === 'he' && B.ready('pop_0')) continue;       // formal BOSS-C helium pop drawn by B03 (radius: QA judging view)
-    const p = e.age / frames(P.explosion.ms);
-    ctx.save();
-    ctx.globalAlpha = 1 - p;
-    ctx.fillStyle = e.kind === 'h2' ? 'rgba(255,120,40,.55)' : 'rgba(110,180,255,.5)';
-    ctx.beginPath(); ctx.arc(e.x - cx, e.y, e.r * (0.5 + 0.5 * p), 0, Math.PI * 2); ctx.fill();
-    dashed(() => { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x - cx, e.y, e.r, 0, Math.PI * 2); ctx.stroke(); });
-    ctx.restore();
-  }
   const r = C.treasure;
   if (r && r.state !== 'collected') {
     // Patch 4 C: the existing formal 金色油管環 art (2-4), drawn with the 2-4 rule: breathing gold glow behind it,
@@ -731,6 +719,23 @@ B.hooks.front.push(cx => {
     ctx.fillStyle = '#ff4d6d'; ctx.font = 'bold 12px monospace'; ctx.fillText('Boss 受傷判定（氫氣爆炸）', h.x - cx + 4, h.y + 14); ctx.restore();
   }
 });
+// P4-R08: explosions are event effects — drawn above the free balloons (frontTop z 20), under the HUD
+const drawBlastLayer = cx => {
+  for (const b of C.blasts) drawBlast(b, cx);
+  for (const e of C.explosions) {
+    if (e.kind === 'h2' && B.ready('a48_sheet')) continue;   // formal A48 visual drawn above
+    if (e.kind === 'he' && B.ready('pop_0')) continue;       // formal BOSS-C helium pop drawn by B03 (radius: QA judging view)
+    const p = e.age / frames(P.explosion.ms);
+    ctx.save();
+    ctx.globalAlpha = 1 - p;
+    ctx.fillStyle = e.kind === 'h2' ? 'rgba(255,120,40,.55)' : 'rgba(110,180,255,.5)';
+    ctx.beginPath(); ctx.arc(e.x - cx, e.y, e.r * (0.5 + 0.5 * p), 0, Math.PI * 2); ctx.fill();
+    dashed(() => { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(e.x - cx, e.y, e.r, 0, Math.PI * 2); ctx.stroke(); });
+    ctx.restore();
+  }
+};
+drawBlastLayer.z = 20;
+B.hooks.frontTop.push(drawBlastLayer);
 // ── B05: hit feedback timers, float texts, world shake (2-4 橘子王 rule) ───────────────────────────
 B.hooks.step.push(() => {
   const dt = 16.667;
@@ -740,7 +745,7 @@ B.hooks.step.push(() => {
   C.floats.forEach(f => { f.ms += dt; f.y -= 0.6; });
   C.floats = C.floats.filter(f => f.ms < 900);
 });
-B.hooks.front.push(() => {
+const drawFloats = () => {
   for (const f of C.floats) {
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - f.ms / 900);
@@ -749,7 +754,9 @@ B.hooks.front.push(() => {
     ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y);
     ctx.restore();
   }
-});
+};
+drawFloats.z = 25;
+B.hooks.frontTop.push(drawFloats);
 {
   const orig = window.getOrangeKingShakeOffset;
   if (typeof orig === 'function') window.getOrangeKingShakeOffset = function () {
@@ -759,11 +766,17 @@ B.hooks.front.push(() => {
     return { x: (Math.random() * 2 - 1) * p, y: (Math.random() * 2 - 1) * p * 0.6 };   // same formula as 2-4
   };
 }
+let hpFade = 1;
 B.hooks.overlay.push(() => {
   if (B.bossPose().growth < 1) return;
   // HP bar (same placement idea as the 橘子王 bar: top centre)
   const w = 300, x = (CANVAS_W - w) / 2, y = 66;
+  // P4-R08: when 小V (with the umbrella above his head) is up behind the bar — vent hover / glide — the bar fades to
+  // 35 % so he stays visible; it stays the top layer.
+  const px = player.x - cameraX, under = px + player.w > x - 4 && px < x + w + 4 && player.y - 34 < y + 30 && player.y + player.h > y - 4;
+  hpFade += ((under ? 0.35 : 1) - hpFade) * 0.2;
   ctx.save();
+  ctx.globalAlpha = hpFade;
   ctx.fillStyle = 'rgba(20,10,30,.75)'; ctx.fillRect(x - 4, y - 4, w + 8, 18);
   ctx.fillStyle = C.invulnMs > 0 ? '#fff' : '#b45cff'; ctx.fillRect(x, y, w * C.hp / P.maxHp, 10);
   ctx.strokeStyle = '#e0c27a'; ctx.strokeRect(x - 4, y - 4, w + 8, 18);

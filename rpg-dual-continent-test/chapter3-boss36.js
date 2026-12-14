@@ -97,7 +97,10 @@ const ARENA = {
     { id: 'TR', x: 790, y: GROUND_Y - 250, w: 140, turret: 'right' },
   ],
   // central wind vent: the column reaches above the gun ledges (provisional strength / height, tuned by test)
-  vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 490, maxUp: 2.5 },   // hover ≈ 130 px (above the ledges), gentle rise
+  // P4-R07 (2026-12-14): strength 1 → 0.9: 小V (umbrella) hovers with his feet at y ≈ 151, ≈ 59 px above the ledges and
+  // just under the HP bar (at 1.0 he hovered behind the HP bar / timer). The 3-6-only vent glide
+  // (chapter3-boss36-scene.js) then carries him onto either ledge. Position / width / height / max rise speed unchanged.
+  vent: { id: '3-6-center', x: CANVAS_W / 2 - 40, w: 80, h: 490, maxUp: 2.5, strength: 0.9 },
   dogSafe: { x: 0, w: 132 },                // floor under the left turret platform (behaviour TBD)
   start: { x: 60 },
   // Boss (visual reference 圖1): giant upper body behind the arena, hat near the top, weapons at mid height,
@@ -121,7 +124,7 @@ const STATES = {
 };
 const boss = { state: 'dormant', t: 0, history: [], glow: null, hurtMs: 0 };   // glow: 'fire' | 'water' (set by B02 telegraphs)
 // Extension points for the B02 combat and B03 core-gameplay modules (same QA entry only).
-const hooks = { state: [], boss: [], step: [], front: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [], unfreeze: [] };
+const hooks = { state: [], boss: [], step: [], front: [], frontTop: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [], unfreeze: [] };
 const run = (list, ...args) => { for (const fn of hooks[list]) { try { fn(...args); } catch (e) { console.warn('[3-6] hook ' + list, e); } } };
 function setState(next) {
   if (!STATES[next]) return false;
@@ -163,7 +166,7 @@ const STAGE = {
   length: ARENA.length, emoji: '🎩',
   hints: [],
   buildPlatforms: () => ARENA.platforms.map(p => ({ x: p.x, y: p.y, w: p.w, h: 22, b36: true, b36Id: p.id, b36Turret: p.turret || null })),
-  buildWindVents: () => [makeWindVent({ id: ARENA.vent.id, x: ARENA.vent.x, w: ARENA.vent.w, h: ARENA.vent.h, y: GROUND_Y, maxUp: ARENA.vent.maxUp })],
+  buildWindVents: () => [makeWindVent({ id: ARENA.vent.id, x: ARENA.vent.x, w: ARENA.vent.w, h: ARENA.vent.h, y: GROUND_Y, maxUp: ARENA.vent.maxUp, strength: ARENA.vent.strength })],
   spikePits: [], cameraZones: [],
   buildCoins: () => [], buildBalloons: () => [], buildSpikes: () => [], buildTackHazards: () => [],
   buildTrees: () => [], buildEnemies: () => [], buildOranges: () => [], buildRoundBalloons: () => [],
@@ -444,7 +447,7 @@ wrap('update', o => function () {
 });
 wrap('drawChapter2ForegroundProps', o => function () {
   const r = o.apply(this, arguments);
-  if (active()) run('front', cameraX);       // foreground layer: in front of platforms and the player, under the HUD
+  if (active()) { run('front', cameraX); run('frontTop', cameraX); }   // foreground: scene objects, then (P4-R08) free balloons + event FX; HUD above
   return r;
 });
 wrap('draw', o => function () {

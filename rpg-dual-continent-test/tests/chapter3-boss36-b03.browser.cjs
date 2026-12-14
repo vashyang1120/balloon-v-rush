@@ -102,7 +102,7 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     assert.deepEqual(res.stone, [], 'the four low stone platforms are removed (producer, Patch 4)');
   });
 
-  await t.test('legal: red and blue balloons reach a gun ledge (Patch 4: the side ledges are out of the vent glide range)', async () => {
+  await t.test('legal: red and blue balloons and the umbrella + vent glide reach a gun ledge (P4-R07)', async () => {
     await quiet(page);
     const r = await page.evaluate(() => {
       const ledges = platforms.filter(p => p.b36Turret);
@@ -133,8 +133,8 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     });
     assert.equal(r.red.ledge, 'TL', JSON.stringify(r));
     assert.equal(r.blue.ledge, 'TR', JSON.stringify(r));
-    // Patch 4: the ledges moved ~270 px from the vent; a vent + umbrella glide lands on the floor first (recorded)
-    t.diagnostic('vent glide: ' + JSON.stringify({ left: r['vent-ArrowLeft'], right: r['vent-ArrowRight'] }));
+    // P4-R07: umbrella + central vent (lift 1.3 + 3-6 vent glide) reaches both side ledges again
+    assert.equal(r['vent-ArrowLeft'].ledge, 'TL', JSON.stringify(r)); assert.equal(r['vent-ArrowRight'].ledge, 'TR', JSON.stringify(r));
   });
 
   await t.test('grab a balloon with Z, rise, release with Z; ceiling releases automatically', async () => {
