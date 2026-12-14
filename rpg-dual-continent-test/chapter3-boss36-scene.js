@@ -105,11 +105,17 @@ function drawVent(v, cx, t) {
   if (typeof orig === 'function') window.drawWindVents = function (cx) {
     if (!B.active()) return orig.apply(this, arguments);
     prepareVentArt();
-    if (!(c3VentImg('vent') && c3VentImg('flow'))) { VS.fallback++; return orig.apply(this, arguments); }   // art still loading → old drawing
+    if (!(c3VentImg('vent') && c3VentImg('flow'))) {           // art still loading (a few seconds on a cold CDN): only the
+      VS.fallback++;                                           // pale lift column — never the old arrows / grille
+      ctx.save();
+      for (const v of windVents) { if (!v.enabled) continue; const g = ctx.createLinearGradient(0, v.y, 0, v.y - v.h);
+        g.addColorStop(0, 'rgba(70,150,220,.22)'); g.addColorStop(1, 'rgba(70,150,220,0)'); ctx.fillStyle = g; ctx.fillRect(v.x - cx, v.y - v.h, v.w, v.h); }
+      ctx.restore(); return;
+    }
     const t = typeof frameCount === 'number' ? frameCount : 0;
     let all = true;
     for (const v of windVents) if (v.enabled && v.dir === 'up' && !drawVent(v, cx, t)) all = false;
-    if (!all) { VS.fallback++; return orig.apply(this, arguments); }
+    if (!all) { VS.fallback++; return; }
     VS.formal++;
     if (B.query.get('bossdebug') === '1') {                               // QA only: the real lift box
       ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = 'rgba(0,200,255,.8)';
