@@ -278,7 +278,45 @@ B.hooks.overlay.push(() => syncStick());
 B.hooks.reset.push(() => { stick.vec = null; syncStick(); });
 B.scene = { actionLabel, ACTION, stick, STICK, syncStick, applyStick, STOW, toggleStow, stowed: stowedNow };
 
+
+// ── Music (Patch 4 Batch G, brought forward 2026-12-14): no stage BGM in 3-6; the fight plays the 2-4 橘子王 Boss BGM ──
+// Same file, volume, loop and pause / RPG / fail rules as main.js syncOrangeKingBgm (own <audio>, so 2-4 is untouched).
+// Not during the entrance (event sounds only) — it starts when the fight starts.
+const BGM = { a: null, status: 'idle', blocked: false, restart: true, plays: 0 };
+function bgmInit() {
+  if (BGM.a || typeof Audio === 'undefined') return BGM.a;
+  const a = BGM.a = new Audio(); a.loop = true; a.preload = 'auto'; a.volume = ORANGE_KING_BGM_VOLUME; BGM.status = 'loading';
+  AdventureAssetLoader.media(a, getAssetSourceCandidates(ORANGE_KING_BGM_PATH, ORANGE_KING_BGM_FALLBACK_PATHS)).then(ok => { BGM.status = ok ? 'ok' : 'error'; });
+  return a;
+}
+function bgmStop() { const a = BGM.a; if (!a) return; try { if (!a.paused) a.pause(); a.currentTime = 0; } catch (e) {} BGM.restart = true; }
+function bgmFight() { return B.active() && !(B.inputLocked && B.inputLocked()) && !['dormant', 'entry'].includes(B.boss.state); }
+function bgmSync() {
+  if (!B.active()) { bgmStop(); return; }
+  const a = bgmInit(); if (!a || BGM.status === 'error') return;
+  if (gameState === 'failed' || gameState === 'clear' || gameState === 'gameover' || !bgmFight()) { bgmStop(); return; }
+  if (assetGateActive || (gameState !== 'playing' && !isRpgDialogKeepingBgm())) { try { if (!a.paused) a.pause(); } catch (e) {} return; }
+  if (BGM.restart) { BGM.restart = false; try { a.currentTime = 0; } catch (e) {} }
+  if (a.paused && !BGM.blocked) {
+    try {
+      BGM.plays++;
+      const pr = a.play();
+      if (pr && pr.catch) pr.catch(err => { if (err && err.name === 'NotAllowedError') { BGM.blocked = true; const r = () => { BGM.blocked = false; }; window.addEventListener('pointerdown', r, { once: true }); window.addEventListener('keydown', r, { once: true }); } });
+    } catch (e) {}
+  }
+}
+{
+  const c3 = window.syncChapter3Bgm;          // the chapter-3 stage BGM stays silent in the 3-6 arena
+  if (typeof c3 === 'function') window.syncChapter3Bgm = function () {
+    if (B.active()) { try { stopChapter3Bgm(); } catch (e) {} bgmSync(); return; }
+    bgmStop();
+    return c3.apply(this, arguments);
+  };
+}
+B.hooks.reset.push(() => { bgmStop(); });
+B.bgm = { BGM, sync: bgmSync, stop: bgmStop, playing: () => !!(BGM.a && !BGM.a.paused) };
+
 B.hooks.debug.push(() => ({ scene: { ventGlide: { on: G.on, cap: P.ventGlide.fallMaxVy, log: G.log.slice() }, vent: windVents.map(v => ({ x: v.x, w: v.w, h: v.h, strength: v.strength, maxUp: v.maxUp })),
   ventArt: { alpha: +ventMul.toFixed(3), formalDraws: VS.formal, fallbackDraws: VS.fallback, vent: !!(typeof c3VentImg === 'function' && c3VentImg('vent')), flow: !!(typeof c3VentImg === 'function' && c3VentImg('flow')) },
-  frontTop: B.hooks.frontTop.map(f => f.z || 0), action: (B.core ? actionLabel() : null), stowed: stowedNow(), stowLog: STOW.log.slice(), stick: { shown: !!(stick.el && stick.el.style.display !== 'none'), vec: stick.vec } } }));
+  bgm: { playing: !!(BGM.a && !BGM.a.paused), status: BGM.status, plays: BGM.plays, src: BGM.a ? (BGM.a.currentSrc || BGM.a.src || '').split('/').pop() : null }, frontTop: B.hooks.frontTop.map(f => f.z || 0), action: (B.core ? actionLabel() : null), stowed: stowedNow(), stowLog: STOW.log.slice(), stick: { shown: !!(stick.el && stick.el.style.display !== 'none'), vec: stick.vec } } }));
 })();

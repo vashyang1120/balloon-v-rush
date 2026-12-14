@@ -186,6 +186,25 @@ test('3-6 UI: layering, phone action label, aim stick', { timeout: 600000 }, asy
     await page.evaluate(() => { B36.combat.C.wet = 0; T.ground(300); T.step(2); });
   });
 
+  await t.test('fight music = 2-4 橘子王 Boss BGM (own audio), chapter-3 stage BGM silent; drops at world sizes', async () => {
+    await page.waitForFunction(() => boss36.debug().scene.bgm.playing, undefined, { timeout: 15000 });
+    const r = await page.evaluate(() => {
+      const b = B36.bgm.BGM.a;
+      const c3 = (typeof chapter3Bgm !== 'undefined' && chapter3Bgm) ? chapter3Bgm.paused : true;
+      const S = B36.core.S; S.drops.length = 0;
+      S.drops.push({ kind: 'coin', x: 300, y: GROUND_Y - 18, vx: 0, vy: 0, state: 'grounded', life: 9999 }, { kind: 'balloon', x: 360, y: GROUND_Y - 26, vx: 0, vy: 0, state: 'grounded', life: 9999 }, { kind: 'bandage', x: 420, y: GROUND_Y - 26, vx: 0, vy: 0, state: 'grounded', life: 9999 });
+      const P = CanvasRenderingContext2D.prototype, o = P.drawImage, seen = [];
+      P.drawImage = function (im, x, y, w, h) { if (y < 300) return o.apply(this, arguments); /* HUD counters */ if (im === getAdventureItemIconImg('coin')) seen.push(['coin', Math.round(w)]); if (im === getAdventureItemIconImg('b260')) seen.push(['b260', Math.round(w)]); if (/item_bandage/.test(im && im.src || '')) seen.push(['bandage', Math.round(Math.max(w, h))]); return o.apply(this, arguments); };
+      try { draw(); } finally { P.drawImage = o; }
+      S.drops.length = 0;
+      return { vol: b.volume, loop: b.loop, c3paused: c3, seen, coinW: Math.round(getAdventureItemIconImg('coin').naturalWidth * ADVENTURE_ITEM_ICON.coinIconScale), b260W: Math.round(getAdventureItemIconImg('b260').naturalWidth * ADVENTURE_ITEM_ICON.balloon260IconScale) };
+    });
+    assert.equal(r.vol, 0.42); assert.equal(r.loop, true); assert.equal(r.c3paused, true);
+    assert.deepEqual(r.seen, [['coin', r.coinW], ['b260', r.b260W], ['bandage', 42]]);
+    const src = await page.evaluate(() => performance.getEntriesByType('resource').some(e => /orange_king_boss_bgm\.mp3/.test(e.name)));
+    assert.equal(src, true, 'the 2-4 file was requested');
+  });
+
   await t.test('aim stick only on the gun; ◀▶ hidden there; any direction (360°) by touch; off the gun ◀▶ back', async () => {
     const off = await page.evaluate(() => ({ stick: boss36.debug().scene.stick.shown, left: getComputedStyle(document.getElementById('btn-left')).visibility }));
     assert.equal(off.stick, false); assert.equal(off.left, 'visible');

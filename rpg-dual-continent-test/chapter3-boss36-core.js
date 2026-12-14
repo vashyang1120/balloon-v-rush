@@ -286,7 +286,8 @@ function stepDrops() {
   for (const it of S.drops) {
     if (it.state === 'flying') {
       it.vy += 0.38 * P.lowGravity * 1.6; it.x += it.vx; it.y += it.vy;
-      if (it.vy > 0 && it.y >= GROUND_Y - 18) { it.y = GROUND_Y - 18; it.state = 'grounded'; }
+      const rest = GROUND_Y - (it.kind === 'coin' ? 18 : 26);       // the larger 260 / bandage art rests on the floor
+      if (it.vy > 0 && it.y >= rest) { it.y = rest; it.state = 'grounded'; }
     } else if (it.state === 'grounded') {
       it.life--;
       if (it.life <= 0) { it.state = 'gone'; continue; }
@@ -389,9 +390,17 @@ B.hooks.front.push(cx => {
   const d = P.drops;
   for (const it of S.drops) {
     if (it.state === 'grounded' && it.life < frames(d.blinkMs) && frameCount % 10 < 5) continue;   // blink before vanishing
+    // producer 2026-12-14: same in-game sizes as the other stages — coin = the world coin (main.js drawCoin, coin_gold
+    // ≈ 24 px + glow); 260 balloon = the world 260 pickup (ADVENTURE_ITEM_ICON b260, ≈ 51 px); bandage = the 3-5
+    // world heart patch (item_bandage.png, 42 px). Pickup boxes unchanged.
+    const x = it.x - cx, A = ADVENTURE_ITEM_ICON;
+    if (it.kind === 'coin' && typeof drawCoin === 'function') { drawCoin(x, it.y); continue; }
+    if (it.kind === 'balloon' && drawAdventureItemIcon('b260', x, it.y, A.balloon260IconScale)) continue;
     const im = icons[it.kind];
-    if (im.complete && im.naturalWidth) ctx.drawImage(im, it.x - cx - 18, it.y - 18, 36, 36);
-    else { ctx.fillStyle = '#fd6'; ctx.fillRect(it.x - cx - 12, it.y - 12, 24, 24); }
+    if (im.complete && im.naturalWidth) {
+      const size = it.kind === 'bandage' ? 42 : 36, k = size / Math.max(im.naturalWidth, im.naturalHeight);
+      ctx.drawImage(im, x - im.naturalWidth * k / 2, it.y - im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k);
+    } else { ctx.fillStyle = '#fd6'; ctx.fillRect(x - 12, it.y - 12, 24, 24); }
   }
 });
 // P4-R08: free balloons (body + string) and the helium pop sit above every scene object and character — gun bases,
