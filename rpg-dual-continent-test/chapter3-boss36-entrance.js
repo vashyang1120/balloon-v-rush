@@ -123,7 +123,7 @@ function bindPortraits() {
 //   matched there to 小V's 300 × 375 portrait); that 3-5 rule only applies inside 3-5, so 3-6 repeats it for its key.
 // · Stage-3 trickster = a Boss portrait, framed like the 2-4 橘子王 (RPG_BOSS_PORTRAIT: square box, top-aligned, lower
 //   body cut by the screen edge behind the dialogue box), sized from his figure / head, not from the canvas.
-const PORTRAIT = { merchant: { w: 408, h: 510, bottom: 14 }, stage3: { size: 660, right: -30, bottom: -120 } };
+const PORTRAIT = { merchant: { w: 408, h: 510, bottom: 14 }, stage3: { size: 660, right: -30, bottom: -15 } };
 {
   const st = document.createElement('style');
   st.textContent = '#rpg-overlay .rpg-side--right[data-key="b36_merchant"]{width:calc(' + PORTRAIT.merchant.w + 'px * var(--rk));height:calc('
