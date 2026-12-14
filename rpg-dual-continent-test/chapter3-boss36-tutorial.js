@@ -45,7 +45,9 @@ const isTouch = () => { try { return typeof rpgIsTouchControlsShown === 'functio
 // ── State ─────────────────────────────────────────────────────────────────────────────────────────
 const FIGHT_OFF = new Set(['awakenWait', 'defeated', 'stagger']);
 const T = { tips: {}, reached: false, operated: false, operatedAt: null, f05From: null, shots: 0, seenShells: new WeakSet(), recovers: 0, log: [] };
-const fightOn = () => B.active() && gameState === 'playing' && !(B.inputLocked && B.inputLocked()) && !FIGHT_OFF.has(B.boss.state)
+// QA modes (?b36=giant straight to the fight, ?b36combat=off) are for testing: no tips there unless ?b36tips=1
+const qaOff = () => (IN.R.mode === 'qa' || B.query.get('b36combat') === 'off') && B.query.get('b36tips') !== '1';
+const fightOn = () => B.active() && !qaOff() && gameState === 'playing' && !(B.inputLocked && B.inputLocked()) && !FIGHT_OFF.has(B.boss.state)
   && !(typeof rpgActive !== 'undefined' && rpgActive) && !(B.skyguard && B.skyguard.cutinActive()) && !C.treasure;
 const effective = () => !!(C.firstDamage || C.awakened || C.treasure);
 // 小V in the middle of something: never interrupt
@@ -104,6 +106,6 @@ B.hooks.state.push(next => {
   }
 });
 B.hooks.debug.push(() => ({ tutorial: { tips: JSON.parse(JSON.stringify(T.tips)), reached: T.reached, operated: T.operated, shots: T.shots, recovers: T.recovers,
-  f05From: T.f05From, busy: B.active() ? busy() : null, params: JSON.parse(JSON.stringify(TP)), log: T.log.slice(-12) } }));
+  f05From: T.f05From, qaOff: qaOff(), busy: B.active() ? busy() : null, params: JSON.parse(JSON.stringify(TP)), log: T.log.slice(-12) } }));
 B.tutorial = { T, TP, LINES, ID, busy, fightOn };
 })();
