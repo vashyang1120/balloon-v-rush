@@ -11,7 +11,7 @@ const { serveCheckout } = require('./chapter3-static-fixture.cjs');
 
 const origin = 'http://127.0.0.1:8412';
 const evidence = process.env.B36_EVIDENCE;
-const FLOW = ['entry', 'heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04',
+const FLOW = ['entry', 'heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'steal', 'stage1Talk2', 'trans01', 'trans02', 'trans03', 'trans04',
   'trans05', 'trans06', 's3Hold', 's3Turn', 's3Exit', 'bgGather', 'bgGrow', 'stage3Talk', 'spirit', 'ready', 'idle'];
 
 async function arena(browser, touch) {
@@ -30,6 +30,8 @@ async function arena(browser, touch) {
 const dbg = page => page.evaluate(() => { const d = boss36.debug(); return { state: d.state, t: d.t, intro: d.intro, ent: d.entrance, hist: d.history.map(h => h.state), hp: d.combat && d.combat.hp, pose: d.pose, bgm: d.scene.bgm, stowed: d.scene.stowed }; });
 const shot = async (page, name) => { if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/ent-' + name + '.png' }); } };
 const closeRpg = async (page, touch) => { await page.waitForTimeout(400); if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space'); };
+// Patch 5: the scenes have several pages — page through until this scene is gone
+const closeScene = async (page, id, touch) => { for (let i = 0; i < 20 && await page.evaluate(i => !!rpgActive && rpgActive.id === i, id); i++) await closeRpg(page, touch); };
 
 test('3-6 formal Boss entrance (Patch 4 D–G)', { timeout: 600000 }, async t => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
@@ -81,15 +83,21 @@ test('3-6 formal Boss entrance (Patch 4 D–G)', { timeout: 600000 }, async t =>
     await shot(page, 'merchant-stop');
   });
 
-  await t.test('D8: stage-1 RPG (merchant portrait, labelled line slot) pauses the game; no step sound during it', async () => {
+  await t.test('D8 / Patch 5 B–C: stage-1 RPG part 1 (approved lines) → equipment steal → part 2; game paused while reading', async () => {
     await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_stage1', undefined, { timeout: 4000 });
     await page.waitForTimeout(500);
     const r = await page.evaluate(() => ({ gs: gameState, name: document.querySelector('#rpg-overlay .rpg-name').textContent, face: rpgActive.pages[0].face,
-      img: rpgAssetState('b36_merchant'), text: rpgActive.pages.map(p => p.text).join(''), save: rpgActive.saveHistory, step: boss36.debug().entrance.stepVoice }));
-    assert.equal(r.gs, 'paused'); assert.equal(r.name, '神祕攤販'); assert.equal(r.face, 'b36_merchant'); assert.equal(r.img, 'loaded');
-    assert.match(r.text, /待 PM 提供/); assert.equal(r.save, false); assert.equal(r.step, false);
+      img: rpgAssetState('b36_merchant'), first: rpgActive.pages[0].text, n: rpgActive.pages.length, save: rpgActive.saveHistory, step: boss36.debug().entrance.stepVoice }));
+    assert.equal(r.gs, 'paused'); assert.equal(r.name, '神秘攤販'); assert.equal(r.face, 'b36_merchant'); assert.equal(r.img, 'loaded');
+    assert.equal(r.first, '哎呀呀！我們又見面了。'); assert.equal(r.n, 6); assert.equal(r.save, true); assert.equal(r.step, false);
     await shot(page, 'stage1-rpg');
-    await closeRpg(page, false);
+    await closeScene(page, 'rpg036_stage1', false);
+    await page.waitForFunction(() => boss36.debug().state === 'steal', undefined, { timeout: 3000 });
+    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_stage1b', undefined, { timeout: 6000 });
+    const d = await dbg(page);
+    assert.equal(d.ent.stolen, true); assert.ok(d.ent.loot.length >= 1);
+    assert.equal(await page.evaluate(() => rpgActive.pages[0].text), '咦？！我的裝備！你做了什麼？！');
+    await closeScene(page, 'rpg036_stage1b', false);
   });
 
   await t.test('F / Patch 5 D: TRANS-01..06 facing 小V, Stage-3 turns and walks fully off-screen right, then the background rig grows', async () => {
@@ -130,13 +138,13 @@ test('3-6 formal Boss entrance (Patch 4 D–G)', { timeout: 600000 }, async t =>
     const r = await page.evaluate(() => ({ id: rpgActive.id, name: document.querySelector('#rpg-overlay .rpg-name').textContent, face: rpgActive.pages[0].face, img: rpgAssetState('b36_s3B'), hud: B36.hudHidden() }));
     assert.equal(r.id, 'rpg036_stage3'); assert.equal(r.name, '詐術師'); assert.equal(r.face, 'b36_s3B'); assert.equal(r.img, 'loaded'); assert.equal(r.hud, true, 'HP bar still hidden');
     await shot(page, 'stage3-rpg');
-    await closeRpg(page, false);
+    await closeScene(page, 'rpg036_stage3', false);
     await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 4000 });
     const sp = await page.evaluate(() => rpgActive.pages.map(p => p.text).join(''));
     assert.ok(!/氫|氦/.test(sp), 'the tutorial does not reveal the hydrogen / helium answer');
     for (let i = 0; i < 6 && await page.evaluate(() => !!rpgActive); i++) await closeRpg(page, false);
     await page.waitForFunction(() => boss36.debug().state === 'ready', undefined, { timeout: 4000 });
-    assert.equal(await page.evaluate(() => B36.hudHidden()), false, 'name + HP bar appear at ready');
+    await page.waitForFunction(() => boss36.debug().state === 'ready' && !B36.hudHidden(), undefined, { timeout: 2000 });   // umbrella first, then name + HP bar
     assert.equal((await dbg(page)).bgm.playing, false, 'BGM not before the fight starts');
     await shot(page, 'ready');
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 4000 });
@@ -178,25 +186,24 @@ test('3-6 formal Boss entrance (Patch 4 D–G)', { timeout: 600000 }, async t =>
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 40000 });
     d = await dbg(page);
     assert.deepEqual(d.hist.slice(0, FLOW.length), FLOW);
-    assert.equal(d.ent.talks.rpg036_stage1.skipped, 'already-shown-this-session'); assert.equal(d.ent.talks.rpg036_stage3.skipped, 'already-shown-this-session');
+    for (const id of ['rpg036_stage1', 'rpg036_stage1b', 'rpg036_stage3']) assert.equal(d.ent.talks[id].skipped, 'already-shown-this-session', id);
+    assert.equal(d.ent.stolen, true, 'the steal still plays on a retry (presentation), only the conversations are skipped');
     assert.equal(d.intro.spirit.requested, false, '星靈 not replayed (2-4 bossIntro rule)');
   });
 
-  await t.test('RPG display mode "off" skips both slots; PM lines (stage1 / stage3) use the bossIntro policy', async () => {
+  await t.test('RPG display mode "off" skips every conversation; all scenes use the bossIntro policy; no placeholder scene exists', async () => {
     const r = await page.evaluate(() => {
       const mode = rpgGetMode(); rpgSetMode('off'); B36.entrance.R.sessionShown = {};
       B36.actions.b04first();
-      for (let i = 0; i < 3000 && boss36.debug().state !== 'idle'; i++) update(1, 16.667);
+      for (let i = 0; i < 4000 && boss36.debug().state !== 'idle'; i++) update(1, 16.667);
       const out = { state: boss36.debug().state, t1: boss36.debug().entrance.talks.rpg036_stage1, rpg: !!rpgActive };
       rpgSetMode(mode);
-      window.B36_INTRO_SCRIPT = { stage1: [{ sp: 'b36merchant', face: 'b36_merchant', text: 'a' }], stage3: [{ sp: 'b36trickster', face: 'b36_s3A', text: 'b' }] };
-      out.p1 = rpgBuildScene('rpg036_stage1').policy; out.p3 = rpgBuildScene('rpg036_stage3').policy;
-      delete window.B36_INTRO_SCRIPT;
-      out.placeholder = rpgBuildScene('rpg036_stage1').policy || null;
+      out.policies = ['rpg036_stage1', 'rpg036_stage1b', 'rpg036_stage3'].map(id => rpgBuildScene(id).policy);
+      out.oldSlot = rpgBuildScene('rpg036_trickster_intro');
       return out;
     });
     assert.equal(r.state, 'idle'); assert.equal(r.rpg, false); assert.equal(r.t1.skipped, 'mode-off');
-    assert.equal(r.p1, 'bossIntro'); assert.equal(r.p3, 'bossIntro'); assert.equal(r.placeholder, null);
+    assert.deepEqual(r.policies, ['bossIntro', 'bossIntro', 'bossIntro']); assert.equal(r.oldSlot, null);
     assert.deepEqual(errors, []);
   });
 
