@@ -62,7 +62,7 @@ const useReference = query.get('bossart') !== 'frame';   // formal art by defaul
 
 const images = {};
 const assetLog = {};
-function loadArt(key, file) {
+function loadArt(key, file, dom) {   // dom: keep the blob URL alive (art shown as <img>, e.g. RPG portraits)
   const loader = window.AdventureAssetLoader;
   assetLog[key] = { file, status: 'loading' };
   if (!loader) {
@@ -73,7 +73,7 @@ function loadArt(key, file) {
     return;
   }
   const candidates = loader.candidates(ASSET_DIR + file, [], resolveAdventureAssetSrc, VERSION);
-  loader.load(candidates, { priority: loader.Priority.SCENE }, blob => loader.imageFromBlob(blob, false))
+  loader.load(candidates, { priority: loader.Priority.SCENE }, blob => loader.imageFromBlob(blob, !!dom))
     .then(({ value, url }) => { images[key] = value; assetLog[key] = { file, status: 'ok', url, size: value.naturalWidth + '×' + value.naturalHeight }; })
     .catch(error => { assetLog[key] = { file, status: 'failed', error: error.message }; console.warn('[3-6] 素材載入失敗', file, error.message); });
 }
@@ -124,7 +124,7 @@ const STATES = {
 };
 const boss = { state: 'dormant', t: 0, history: [], glow: null, hurtMs: 0 };   // glow: 'fire' | 'water' (set by B02 telegraphs)
 // Extension points for the B02 combat and B03 core-gameplay modules (same QA entry only).
-const hooks = { state: [], boss: [], step: [], front: [], frontTop: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [], unfreeze: [] };
+const hooks = { state: [], boss: [], step: [], front: [], frontTop: [], back: [], overlay: [], reset: [], debug: [], panel: [], status: [], playerHit: [], bossDamaged: [], unfreeze: [] };
 const run = (list, ...args) => { for (const fn of hooks[list]) { try { fn(...args); } catch (e) { console.warn('[3-6] hook ' + list, e); } } };
 function setState(next) {
   if (!STATES[next]) return false;
@@ -149,7 +149,7 @@ function bossPose() {
   let g = 0;
   if (boss.state === 'grow') g = ease(boss.t / STATES.grow.frames);
   else if (!['entry', 'dormant', 'intro', 'talk'].includes(boss.state)) g = 1;   // B04: entry / talk are pre-growth beats
-  return {
+  const pose = {
     x: intro.x + (giant.x - intro.x) * g,
     sole: intro.sole + (giant.sole - intro.sole) * g,
     height: intro.height + (giant.height - intro.height) * g,
@@ -157,6 +157,9 @@ function bossPose() {
     visible: boss.state !== 'dormant' && boss.state !== 'entry',
     layer: 'background',
   };
+  // Patch 4 Batch D (chapter3-boss36-entrance.js): the formal entrance states decide visibility / growth / fade-in
+  const o = typeof B36.poseOverride === 'function' ? B36.poseOverride(boss.state, boss.t) : null;
+  return o ? Object.assign(pose, o) : pose;
 }
 
 // ── Stage definition (pushed only for this QA entry) ─────────────────────────────────────────────
@@ -339,11 +342,12 @@ const rigScreen = (p, tf = rigTf()) => ({ x: tf.x + p[0] * tf.k, y: tf.y + p[1] 
 let trace = null;
 function drawBoss() {
   const pose = bossPose();
-  if (!pose.visible) return;
+  if (!pose.visible) { run('back', pose); return; }
   trace?.push('boss');
   ctx.save();
   if (boss.state === 'stagger') ctx.translate(Math.sin(boss.t * 0.45) * 9, 0);
   if (boss.state === 'defeated') ctx.globalAlpha = 0.5;
+  if (pose.alpha != null) ctx.globalAlpha *= pose.alpha;   // entrance: the background Boss fades in over TRANS-06
   drawAura(pose);
   // Normal size before growing (A23), layered giant from the growth midpoint on (A24).
   const giantArt = pose.growth >= 0.5;
@@ -357,9 +361,11 @@ function drawBoss() {
     trace?.push('boss-flash');
   }
   ctx.restore();
+  run('back', pose);                              // entrance: the growing / TRANS-06 giant (behind the floor, under the veil)
   // Atmospheric veil: pushes the giant Boss back so the foreground (player, platforms) reads clearly.
-  if (pose.growth > 0) {
-    ctx.fillStyle = 'rgba(20,14,48,' + (0.16 * pose.growth).toFixed(3) + ')';
+  const veil = pose.veil != null ? pose.veil : pose.growth;
+  if (veil > 0) {
+    ctx.fillStyle = 'rgba(20,14,48,' + (0.16 * veil).toFixed(3) + ')';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
 }

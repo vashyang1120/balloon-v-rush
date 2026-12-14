@@ -253,5 +253,5 @@ B.hooks.front.push(cx => {
 });
 B.actions.b36stage1 = () => { stage1View = !stage1View; };
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">D</b> ' + btn('b36stage1', stage1View ? '攤販預覽 ON' : '攤販預覽 OFF'));
-B.intro = { R, anim, cue, inputLocked, beginAttempt, stage1: () => stage1View, STAGE1 };
+B.intro = { R, anim, cue, inputLocked, beginAttempt, stage1: () => stage1View, STAGE1, LOCKED, startTalkFor: null };
 })();

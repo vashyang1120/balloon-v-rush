@@ -1,0 +1,215 @@
+{
+  "asset_id": "BOSS-D-TRANS",
+  "version": "V1.0",
+  "status": "formal_key_poses_pending_PM_review",
+  "scope": "Game-world full-body transformation key poses only; no effects or background Boss assets",
+  "reference": "BOSS-D V2.2 PASS, Stage 1/2/3 official static Idle, BOSS-D RPG Stage 3 V1.0 unchanged",
+  "coordinate_system": "top-left pixels; soleY is exclusive foot line; centerX from visible shoe-foot range; H = official XiaoV Idle anatomical visible height",
+  "stage_bases": [
+    {
+      "stage": 1,
+      "world_height_H": 1,
+      "idle_body_height_px": 628,
+      "reference": "BOSS-D-S2-stage1-idle-V1-complete.zip"
+    },
+    {
+      "stage": 2,
+      "world_height_H": 1.35,
+      "idle_body_height_px": 766,
+      "reference": "BOSS-D-S3-S4-V1.0-complete.zip / stage2_trickster_idle.png"
+    },
+    {
+      "stage": 3,
+      "world_height_H": 1.8,
+      "idle_body_height_px": 767,
+      "reference": "BOSS-D-S3-S4-V1.0-complete.zip / stage3_giant_trickster_idle.png"
+    }
+  ],
+  "poses": [
+    {
+      "id": "TRANS-01",
+      "stage": 1,
+      "name": "低頭蓄力",
+      "description": "低頭握拳、微蹲、肩臂緊繃",
+      "file": "TRANS-01_stage1_charge.png",
+      "canvas": {
+        "w": 589,
+        "h": 854
+      },
+      "anchor": {
+        "centerX": 234.5,
+        "soleY": 842
+      },
+      "alpha_bbox_xyxy_exclusive": [
+        12,
+        12,
+        577,
+        842
+      ],
+      "world_height_H": 1,
+      "idle_body_height_px": 628,
+      "source_pose_to_idle_scale": 0.666,
+      "render_scale_formula": "H * 1 / 628 * 0.666",
+      "source_scale_note": "Visual calibration of head/hair/hat proportions against matching formal Idle; uniform scale, preserve crouch height. Initial engineering value pending visual acceptance.",
+      "static_key_pose": true,
+      "loop": false
+    },
+    {
+      "id": "TRANS-02",
+      "stage": 1,
+      "name": "初次爆氣",
+      "description": "咬牙、雙拳外拉、身體初次爆氣",
+      "file": "TRANS-02_stage1_burst.png",
+      "canvas": {
+        "w": 501,
+        "h": 890
+      },
+      "anchor": {
+        "centerX": 241.5,
+        "soleY": 878
+      },
+      "alpha_bbox_xyxy_exclusive": [
+        12,
+        12,
+        489,
+        878
+      ],
+      "world_height_H": 1,
+      "idle_body_height_px": 628,
+      "source_pose_to_idle_scale": 0.744,
+      "render_scale_formula": "H * 1 / 628 * 0.744",
+      "source_scale_note": "Visual calibration of head/hair/hat proportions against matching formal Idle; uniform scale, preserve crouch height. Initial engineering value pending visual acceptance.",
+      "static_key_pose": true,
+      "loop": false
+    },
+    {
+      "id": "TRANS-03",
+      "stage": 2,
+      "name": "真身揭露",
+      "description": "雙臂張開、挺胸、怒吼",
+      "file": "TRANS-03_stage2_reveal.png",
+      "canvas": {
+        "w": 667,
+        "h": 887
+      },
+      "anchor": {
+        "centerX": 382,
+        "soleY": 875
+      },
+      "alpha_bbox_xyxy_exclusive": [
+        12,
+        12,
+        655,
+        875
+      ],
+      "world_height_H": 1.35,
+      "idle_body_height_px": 766,
+      "source_pose_to_idle_scale": 0.99,
+      "render_scale_formula": "H * 1.35 / 766 * 0.99",
+      "source_scale_note": "Visual calibration of head/hair/hat proportions against matching formal Idle; uniform scale, preserve crouch height. Initial engineering value pending visual acceptance.",
+      "static_key_pose": true,
+      "loop": false
+    },
+    {
+      "id": "TRANS-04",
+      "stage": 2,
+      "name": "二次蓄力",
+      "description": "低頭握拳、深蹲蓄力、神情強烈",
+      "file": "TRANS-04_stage2_charge.png",
+      "canvas": {
+        "w": 533,
+        "h": 790
+      },
+      "anchor": {
+        "centerX": 244.5,
+        "soleY": 778
+      },
+      "alpha_bbox_xyxy_exclusive": [
+        12,
+        12,
+        521,
+        778
+      ],
+      "world_height_H": 1.35,
+      "idle_body_height_px": 766,
+      "source_pose_to_idle_scale": 0.923,
+      "render_scale_formula": "H * 1.35 / 766 * 0.923",
+      "source_scale_note": "Visual calibration of head/hair/hat proportions against matching formal Idle; uniform scale, preserve crouch height. Initial engineering value pending visual acceptance.",
+      "static_key_pose": true,
+      "loop": false
+    },
+    {
+      "id": "TRANS-05",
+      "stage": 3,
+      "name": "全力爆發",
+      "description": "仰頭怒吼、雙臂外張、雙腳穩住",
+      "file": "TRANS-05_stage3_burst.png",
+      "canvas": {
+        "w": 634,
+        "h": 879
+      },
+      "anchor": {
+        "centerX": 343.5,
+        "soleY": 867
+      },
+      "alpha_bbox_xyxy_exclusive": [
+        12,
+        12,
+        622,
+        867
+      ],
+      "world_height_H": 1.8,
+      "idle_body_height_px": 767,
+      "source_pose_to_idle_scale": 1.023,
+      "render_scale_formula": "H * 1.8 / 767 * 1.023",
+      "source_scale_note": "Visual calibration of head/hair/hat proportions against matching formal Idle; uniform scale, preserve crouch height. Initial engineering value pending visual acceptance.",
+      "static_key_pose": true,
+      "loop": false
+    },
+    {
+      "id": "TRANS-06",
+      "stage": 3,
+      "name": "爆氣完成",
+      "description": "一手叉腰、另一手握拳，自信邪笑",
+      "file": "TRANS-06_stage3_complete.png",
+      "canvas": {
+        "w": 505,
+        "h": 879
+      },
+      "anchor": {
+        "centerX": 277,
+        "soleY": 867
+      },
+      "alpha_bbox_xyxy_exclusive": [
+        12,
+        12,
+        493,
+        867
+      ],
+      "world_height_H": 1.8,
+      "idle_body_height_px": 767,
+      "source_pose_to_idle_scale": 1.017,
+      "render_scale_formula": "H * 1.8 / 767 * 1.017",
+      "source_scale_note": "Visual calibration of head/hair/hat proportions against matching formal Idle; uniform scale, preserve crouch height. Initial engineering value pending visual acceptance.",
+      "static_key_pose": true,
+      "loop": false
+    }
+  ],
+  "order": [
+    "TRANS-01",
+    "TRANS-02",
+    "TRANS-03",
+    "TRANS-04",
+    "TRANS-05",
+    "TRANS-06"
+  ],
+  "previews": {
+    "idle_comparison": "idle-proportion-preview.png",
+    "sequence": "sequence-preview.png"
+  },
+  "notes": [
+    "No baked aura, mist, lightning, background, weapons or attack.",
+    "No frame duration or cut/transition timing specified; engineering follows PM-approved story/FX cues.",
+    "Original static Idle and RPG assets unchanged. The key poses may be sequenced or composited by engineering, not forced into a specific animation technique."
+  ]
+}

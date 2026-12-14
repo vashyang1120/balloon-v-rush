@@ -816,7 +816,7 @@ B.hooks.frontTop.push(drawFloats);
 }
 let hpFade = 1;
 B.hooks.overlay.push(() => {
-  if (B.bossPose().growth < 1) return;
+  if (B.bossPose().growth < 1 || (B.hudHidden && B.hudHidden())) return;   // entrance: name + HP bar appear at 'ready'
   // HP bar (same placement idea as the 橘子王 bar: top centre)
   const w = 300, x = (CANVAS_W - w) / 2, y = 66;
   // P4-R08: when 小V (with the umbrella above his head) is up behind the bar — vent hover / glide — the bar fades to

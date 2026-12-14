@@ -118,7 +118,7 @@ test('3-6 Patch 4 R04 / R07 / R08', { timeout: 600000 }, async t => {
       const c = document.getElementById('gameCanvas').getContext('2d').getImageData(Math.round(tl.x + 95), Math.round(tl.y - 40), 1, 1).data;
       return { order: order.filter((v, i, a) => a.indexOf(v) === i), z: boss36.debug().scene.frontTop, px: [c[0], c[1], c[2]] };
     });
-    assert.deepEqual(r.z, [10, 20, 25, 30], 'balloons < explosions < damage numbers < aim reticle');
+    assert.deepEqual(r.z, [5, 10, 20, 25, 30], 'entrance ceiling dust < balloons < explosions < damage numbers < aim reticle');
     assert.ok(r.order.indexOf('balloons-next') > r.order.indexOf('front-start') && r.order.indexOf('front-start') > r.order.indexOf('player') && r.order.indexOf('player') > r.order.indexOf('platform'), r.order.join(','));
     assert.ok(r.px[0] > 150 && r.px[1] < 90 && r.px[2] < 90, 'red balloon visible over the gun base: ' + r.px);
     await shot('balloon-over-gun');

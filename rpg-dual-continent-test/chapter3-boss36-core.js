@@ -92,7 +92,8 @@ function spawnBalloon(force) {
 const frozen = () => !!(B.combat && B.combat.frozen && B.combat.frozen());   // Patch 4 C: awakening wait
 function stepBalloons() {
   const c = P.balloons, fz = frozen();
-  if (!fz && S.spawner && S.balloons.length < c.count && frameCount >= S.spawnAt) { if (spawnBalloon()) S.spawnAt = frameCount + frames(c.spawnGapMs); }
+  // no balloons during the formal entrance (they start with the fight)
+  if (!fz && S.spawner && !(B.inputLocked && B.inputLocked()) && S.balloons.length < c.count && frameCount >= S.spawnAt) { if (spawnBalloon()) S.spawnAt = frameCount + frames(c.spawnGapMs); }
   for (const b of S.balloons) {
     if (fz && !b.held) continue;                       // floating balloons stop; a held one still lifts 小V
     b.y -= c.rise;

@@ -29,9 +29,9 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     const go = page.locator('#btn-start-gate-go');
     if (touch) await go.tap(); else await go.click();
     await page.waitForFunction(() => gameState === 'playing' && boss36.debug().active, undefined, { timeout: 30000 });
-    await page.waitForFunction(() => boss36.debug().state === 'dormant', undefined, { timeout: 5000 });   // B04: arena entry fade first
+    await page.waitForFunction(() => boss36.debug().state === 'heroRun', undefined, { timeout: 5000 });   // Patch 4 D: entry fade, then 小V runs in
     const d0 = await page.evaluate(() => boss36.debug());
-    assert.equal(d0.stage, '3-6'); assert.equal(d0.state, 'dormant');
+    assert.equal(d0.stage, '3-6'); assert.equal(d0.state, 'heroRun');
     assert.ok(!d0.missing.some(k => /A23|A24/.test(k)), 'B05: A23 / A24 V2 are the formal Boss art, not missing');
     assert.equal(d0.platforms.filter(p => p.turret).length, 2, 'left and right cannon-turret platforms');
     // Patch 4 (producer): the four low stone platforms are gone; the two gun ledges sit at the sides, 250 px up
@@ -43,31 +43,16 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     // existing equipment from the isolated cumulative test bag
     const gear = await page.evaluate(() => ({ sword: v395Count('basicSword'), hammer: v395Count('basicHammer'), umbrella: v395Count('balloonUmbrella') }));
     assert.ok(gear.sword > 0 && gear.hammer > 0 && gear.umbrella > 0, JSON.stringify(gear));
-    // real input: walking wakes the Boss → intro → grow → giant idle
-    if (touch) {
-      const cdp = await context.newCDPSession(page);
-      const b = await page.locator('#btn-right').boundingBox();
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 0, x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
-      await page.waitForFunction(() => boss36.debug().state !== 'dormant', undefined, { timeout: 10000 });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    } else {
-      await page.keyboard.down('ArrowRight');
-      await page.waitForFunction(() => boss36.debug().state !== 'dormant', undefined, { timeout: 10000 });
-      await page.keyboard.up('ArrowRight');
-    }
-    // B04: the entrance conversation slot (RPG pause) — close it with real input
-    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_trickster_intro', undefined, { timeout: 10000 });
-    await page.waitForTimeout(400);
-    if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space');
-    // A01: 星靈 after the growth — close it the same way (tap / key, page by page)
-    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 15000 });
-    for (let i = 0; i < 8 && await page.evaluate(() => !!rpgActive); i++) {
-      await page.waitForTimeout(300);
-      if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space');
+    // Patch 4 D: the formal entrance plays by itself; its RPG pages (stage 1, stage 3, 星靈) close with real input
+    for (let i = 0; i < 400 && await page.evaluate(() => boss36.debug().state !== 'idle'); i++) {
+      if (await page.evaluate(() => !!rpgActive)) {
+        await page.waitForTimeout(400);
+        if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space');
+      } else await page.waitForTimeout(100);
     }
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 15000 });
     const d1 = await page.evaluate(() => boss36.debug());
-    assert.deepEqual(d1.history.map(h => h.state), ['entry', 'dormant', 'intro', 'talk', 'grow', 'spirit', 'ready', 'idle']);
+    assert.deepEqual(d1.history.map(h => h.state), ['entry', 'heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'growth', 'trans06', 'stage3Talk', 'spirit', 'ready', 'idle']);
     assert.equal(d1.pose.growth, 1); assert.equal(d1.pose.layer, 'background');
     assert.equal(d1.camera, 0, 'fixed single-screen camera');
     for (const [k, v] of Object.entries(d1.assets)) assert.equal(v.status, 'ok', k);

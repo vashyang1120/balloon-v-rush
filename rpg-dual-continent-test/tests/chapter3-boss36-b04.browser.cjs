@@ -1,6 +1,8 @@
 'use strict';
-// 3-6 Boss B04-A — entrance presentation: arena entry, control lock / unlock, entrance, conversation slot,
-// growth, battle hand-off, first entry vs retry, pause, cue / animation events.
+// 3-6 Boss entrance — Combat Balance Patch 4 second batch (Batch D / E / F / G; replaces the B04-A provisional flow):
+// black fade-in → 小V runs in → footsteps → merchant walks in (WALK V1.3) → stage-1 RPG → TRANS-01..06 with FX →
+// giant growth into the background rig → stage-3 RPG → 星靈 → name + HP bar → controls, umbrella, Boss BGM.
+// Also: lock during the whole entrance, pause / RPG freeze, retry (no conversation), RPG mode off, phone.
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
 const { test } = require('node:test');
@@ -9,6 +11,8 @@ const { serveCheckout } = require('./chapter3-static-fixture.cjs');
 
 const origin = 'http://127.0.0.1:8412';
 const evidence = process.env.B36_EVIDENCE;
+const FLOW = ['entry', 'heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04',
+  'trans05', 'growth', 'trans06', 'stage3Talk', 'spirit', 'ready', 'idle'];
 
 async function arena(browser, touch) {
   const context = await browser.newContext(touch ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } });
@@ -16,194 +20,192 @@ async function arena(browser, touch) {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.route(/^https?:\/\/[^/]+\//, route => serveCheckout(route, origin));
-  await page.goto(origin + '/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-6&bossart=v2ref');
-  await page.waitForFunction(() => typeof assetBootReady !== 'undefined' && assetBootReady && window.B36 && B36.intro, undefined, { timeout: 90000 });
+  await page.goto(origin + '/rpg-dual-continent-test/?guest=1&sandbox=1&devtools=1&ch3test=3-6');
+  await page.waitForFunction(() => typeof assetBootReady !== 'undefined' && assetBootReady && window.B36 && B36.entrance, undefined, { timeout: 90000 });
   const go = page.locator('#btn-start-gate-go');
   if (touch) await go.tap(); else await go.click();
   await page.waitForFunction(() => gameState === 'playing' && boss36.debug().active, undefined, { timeout: 30000 });
   return { context, page, errors };
 }
-const dbg = page => page.evaluate(() => { const d = boss36.debug(); return { state: d.state, t: d.t, intro: d.intro, hist: d.history.map(h => h.state), hp: d.combat && d.combat.hp }; });
-const states = page => page.evaluate(() => boss36.debug().history.map(h => h.state));
-const tap = async (page, key) => { await page.keyboard.down(key); await page.waitForTimeout(90); await page.keyboard.up(key); };
+const dbg = page => page.evaluate(() => { const d = boss36.debug(); return { state: d.state, t: d.t, intro: d.intro, ent: d.entrance, hist: d.history.map(h => h.state), hp: d.combat && d.combat.hp, pose: d.pose, bgm: d.scene.bgm, stowed: d.scene.stowed }; });
+const shot = async (page, name) => { if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/ent-' + name + '.png' }); } };
+const closeRpg = async (page, touch) => { await page.waitForTimeout(400); if (touch) await page.locator('#rpg-overlay .rpg-next').tap({ force: true }); else await page.keyboard.press('Space'); };
 
-test('3-6 B04-A Boss entrance', { timeout: 600000 }, async t => {
+test('3-6 formal Boss entrance (Patch 4 D–G)', { timeout: 600000 }, async t => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
   t.after(() => browser.close());
   const { context, page, errors } = await arena(browser, false);
   t.after(() => context.close());
 
-  await t.test('arena entry: fade with controls locked, then free until 小V walks in', async () => {
+  await t.test('D1–4: fade-in with no BGM, 小V (empty-handed, facing right) runs in from off-screen left and stops; keys locked', async () => {
+    let d = await dbg(page);
+    assert.equal(d.state, 'entry'); assert.equal(d.intro.locked, true); assert.equal(d.intro.mode, 'first');
+    assert.equal(await page.evaluate(() => player.x < 0), true, '小V starts off-screen left');
+    await page.waitForFunction(() => boss36.debug().state === 'heroRun', undefined, { timeout: 3000 });
+    const r = await page.evaluate(() => ({ umb: umbEquipped(), right: player.facingRight, vx: player.vx, art: _heroLastArtKey }));
+    assert.equal(r.umb, false, 'no umbrella during the entrance'); assert.equal(r.right, true); assert.ok(r.vx > 3, 'running');
+    await page.keyboard.down('ArrowLeft');                                   // held keys do nothing
+    await page.waitForFunction(() => boss36.debug().state === 'heroStop', undefined, { timeout: 4000 });
+    await page.keyboard.up('ArrowLeft');
+    d = await dbg(page);
+    assert.ok(Math.abs(d.ent.heroX - 150) < 6, 'stops at the staging point: ' + d.ent.heroX);
+    assert.equal(d.bgm.playing, false, 'no BGM before the fight');
+    assert.equal(await page.evaluate(() => typeof chapter3Bgm === 'undefined' || !chapter3Bgm || chapter3Bgm.paused), true, 'stage BGM silent');
+    await shot(page, 'hero-stop');
+  });
+
+  await t.test('D5–7 / E: merchant walks in from the right on 1-2-3-4-5-4-3-2 at 180 ms, footsteps on footfalls, stops on a footfall', async () => {
+    await page.waitForFunction(() => boss36.debug().state === 'merchantWalk', undefined, { timeout: 3000 });
+    const seen = new Set(), xs = [];
+    while (await page.evaluate(() => boss36.debug().state === 'merchantWalk')) {
+      const m = await page.evaluate(() => boss36.debug().entrance.merchant);
+      if (m) { seen.add(m.frame); xs.push(m.x); }
+      await page.waitForTimeout(60);
+    }
     const d = await dbg(page);
-    assert.equal(d.state, 'entry'); assert.equal(d.intro.locked, true); assert.equal(d.intro.mode, 'first'); assert.equal(d.intro.attempt, 1);
-    const x0 = await page.evaluate(() => player.x);
-    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(250);
-    const x1 = await page.evaluate(() => [player.x, boss36.debug().state]);
-    await page.keyboard.up('ArrowRight');
-    if (x1[1] === 'entry') assert.ok(Math.abs(x1[0] - x0) < 1, 'no movement during the entry fade');
-    await page.waitForFunction(() => boss36.debug().state === 'dormant', undefined, { timeout: 3000 });
-    assert.equal((await dbg(page)).intro.locked, false);
+    assert.deepEqual([...seen].sort(), [1, 2, 3, 4, 5], 'frames 1–5 only (no 6–8)');
+    assert.ok(xs.every((x, i) => i === 0 || x <= xs[i - 1]), 'moves left only');
+    const log = d.ent.footfallLog;
+    assert.ok(log.length >= 8, 'footsteps: ' + log.length);
+    assert.ok(log.every(f => f.idx === 0 || f.idx === 4), 'sounds only on footfall frames 1 / 5');
+    assert.ok(log[0].x > 960, 'first footsteps heard before he is on screen');
+    const gaps = log.slice(1).map((f, i) => f.frame - log[i].frame);
+    assert.ok(gaps.every(g => g >= 42 && g <= 45), 'one footstep every 720 ms (4 × 180 ms): ' + gaps);
+    // no sliding: distance per step = the drawn stride
+    const dx = log.slice(1).map((f, i) => log[i].x - f.x);
+    assert.ok(dx.every(v => Math.abs(v - dx[0]) < 1.5) && Math.abs(dx[0] - 103 / 327 * 113.56) < 2, 'step length = stride: ' + dx);
+    assert.ok(['b36Step1', 'b36Step2', 'b36Step3', 'b36Step4'].includes(log[0].key));
+    assert.equal(d.ent.merchant.stopped, true); assert.ok([1, 5].includes(d.ent.merchant.frame), 'stops on a footfall frame');
+    assert.ok(Math.abs(d.ent.merchant.x - 740) < 40);
+    assert.equal(await page.evaluate(() => SFX_DEFS.b36Step1.path), 'chapter3/boss36/sfx_merchant_step_01.mp3');
+    await shot(page, 'merchant-stop');
   });
 
-  await t.test('entrance: controls locked (keys, phone buttons, Z grab), Boss appears at normal size', async () => {
-    await page.evaluate(() => { B36.core.S.spawner = false; B36.core.S.balloons.length = 0; });
-    await page.keyboard.down('ArrowRight');
-    await page.waitForFunction(() => boss36.debug().state === 'intro', undefined, { timeout: 10000 });
-    const xa = await page.evaluate(() => player.x);
-    await page.waitForTimeout(500);                                  // still holding → right
-    const r = await page.evaluate(() => ({ x: player.x, locked: boss36.debug().intro.locked, pose: boss36.debug().pose }));
-    await page.keyboard.up('ArrowRight');
-    assert.ok(r.locked);
-    assert.ok(Math.abs(r.x - xa) < 12, 'held key does not move 小V (only the eased stop): ' + xa + ' → ' + r.x);
-    assert.equal(r.pose.growth, 0); assert.ok(r.pose.visible);
-    // phone buttons and Z are ignored too
-    const p = await page.evaluate(() => {
-      const x = player.x; mobileBtn.left = true; mobileBtn.jump = true;
-      B36.core.spawnBalloon({ kind: 'blue', x: player.x + 30, y: player.y + 10 }); keys['KeyZ'] = true;
-      for (let i = 0; i < 10; i++) update(1, 16.667);
-      mobileBtn.left = false; mobileBtn.jump = false; keys['KeyZ'] = false;
-      const out = { dx: player.x - x, vy: player.vy, hold: !!B36.core.S.hold };
-      B36.core.S.balloons.length = 0; return out;
-    });
-    assert.ok(Math.abs(p.dx) < 2 && p.vy >= 0 && !p.hold, JSON.stringify(p));
-  });
-
-  await t.test('conversation slot: RPG pause with the labelled placeholder (no invented lines), then growth', async () => {
-    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_trickster_intro', undefined, { timeout: 8000 });
-    const r = await page.evaluate(() => ({ gs: gameState, state: boss36.debug().state, name: document.querySelector('#rpg-overlay .rpg-name').textContent,
-      text: rpgActive.pages.map(p => p.text).join(''), save: rpgActive.saveHistory, pages: rpgActive.pages.length, growth: boss36.debug().pose.growth }));
-    assert.equal(r.growth, 0, 'still normal size (A23) while talking; HP bar not shown yet');
-    assert.equal(r.gs, 'paused'); assert.equal(r.state, 'talk');
-    assert.match(r.name, /QA 預留/); assert.match(r.text, /待 PM 提供/); assert.equal(r.save, false); assert.equal(r.pages, 1);
-    if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/b04-talk.png' }); }
-    // the Boss does not advance while the conversation is open
-    const t0 = await page.evaluate(() => boss36.debug().t); await page.waitForTimeout(300);
-    assert.equal(await page.evaluate(() => boss36.debug().t), t0);
-    await page.waitForTimeout(200);
-    await tap(page, 'Space');
-    await page.waitForFunction(() => boss36.debug().state === 'grow', undefined, { timeout: 3000 });
-    const d = await dbg(page);
-    assert.equal(d.intro.talk.shown, true); assert.equal(d.intro.locked, true);
-    assert.equal(await page.evaluate(() => rpgIsSeen('rpg036_trickster_intro')), false, 'placeholder is never stored as seen');
-  });
-
-  await t.test('pause menu during the growth freezes the presentation; resume continues', async () => {
-    await page.waitForFunction(() => boss36.debug().t > 10, undefined, { timeout: 3000 });
-    await page.evaluate(() => pauseGame());
-    const a = await page.evaluate(() => [boss36.debug().state, boss36.debug().t, gameState]);
+  await t.test('D8: stage-1 RPG (merchant portrait, labelled line slot) pauses the game; no step sound during it', async () => {
+    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_stage1', undefined, { timeout: 4000 });
     await page.waitForTimeout(500);
-    const b = await page.evaluate(() => [boss36.debug().state, boss36.debug().t, gameState]);
-    assert.equal(a[2], 'paused'); assert.deepEqual(b, a, 'frozen while paused');
-    if (evidence) await page.screenshot({ path: evidence + '/b04-grow-paused.png' });
-    await page.evaluate(() => resumeGame());
-    await page.waitForFunction(t0 => boss36.debug().t > t0 || boss36.debug().state !== 'grow', a[1], { timeout: 3000 });
+    const r = await page.evaluate(() => ({ gs: gameState, name: document.querySelector('#rpg-overlay .rpg-name').textContent, face: rpgActive.pages[0].face,
+      img: rpgAssetState('b36_merchant'), text: rpgActive.pages.map(p => p.text).join(''), save: rpgActive.saveHistory, step: boss36.debug().entrance.stepVoice }));
+    assert.equal(r.gs, 'paused'); assert.equal(r.name, '神祕攤販'); assert.equal(r.face, 'b36_merchant'); assert.equal(r.img, 'loaded');
+    assert.match(r.text, /待 PM 提供/); assert.equal(r.save, false); assert.equal(r.step, false);
+    await shot(page, 'stage1-rpg');
+    await closeRpg(page, false);
   });
 
-  await t.test('A01: after the growth the formal 星靈 (existing portrait / dialogue box) gives the two provisional lines', async () => {
-    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 6000 });
-    const r = await page.evaluate(() => ({ state: boss36.debug().state, gs: gameState, growth: boss36.debug().pose.growth,
-      name: document.querySelector('#rpg-overlay .rpg-name').textContent, right: rpgActive.right, faces: rpgActive.pages.map(p => p.face), sp: rpgActive.pages.map(p => p.sp),
-      texts: rpgActive.pages.map(p => p.text), portrait: rpgAssetState('star_spirit_normal') }));
-    assert.equal(r.state, 'spirit'); assert.equal(r.gs, 'paused'); assert.equal(r.growth, 1, 'after the growth');
-    assert.equal(r.name, '星靈'); assert.equal(r.right, 'star_spirit_normal'); assert.deepEqual(r.sp, ['spirit', 'spirit']);
-    assert.equal(r.portrait, 'loaded');
-    assert.deepEqual(r.texts, ['注意他武器的預警線！鎖定之後，就趕快離開攻擊範圍！', '試著利用氣球、風口和上方的火砲台，找出反擊的機會吧！']);
-    assert.ok(!r.texts.join('').match(/氫|氦/), 'no hydrogen / helium answer');
-    if (evidence) { await mkdir(evidence, { recursive: true }); await page.screenshot({ path: evidence + '/a01-spirit.png' }); }
-    await page.waitForTimeout(300);
-    await tap(page, 'Space'); await page.waitForTimeout(150); await tap(page, 'Space');
-    await page.waitForTimeout(200);
-    await tap(page, 'Space'); await page.waitForTimeout(150); await tap(page, 'Space');
-  });
-
-  await t.test('battle hand-off: ready banner + HP bar, then controls return and the first attack follows', async () => {
-    await page.waitForFunction(() => boss36.debug().state === 'ready', undefined, { timeout: 5000 });
-    const r = await page.evaluate(() => ({ locked: boss36.debug().intro.locked, hint: (document.getElementById('hint-box') || {}).textContent || '', growth: boss36.debug().pose.growth }));
-    assert.ok(r.locked); assert.equal(r.growth, 1);
-    if (evidence) await page.screenshot({ path: evidence + '/b04-ready.png' });
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 4000 });
-    assert.equal((await dbg(page)).intro.locked, false);
-    const x0 = await page.evaluate(() => player.x);
-    await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(300); await page.keyboard.up('ArrowLeft');
-    assert.ok(await page.evaluate(x => player.x < x - 10, x0), 'controls are back');
-    // A01: no QA 星靈 box before the first attack any more
-    await page.waitForFunction(() => ['fireAim', 'waterAim'].includes(boss36.debug().state), undefined, { timeout: 5000 });
-    assert.equal(await page.evaluate(() => !!rpgActive), false);
+  await t.test('F: TRANS-01..06 in order with charge / burst sounds, shake, startled 小V; growth into the rig; no stage-2 RPG', async () => {
+    const seen = [];
+    let startled = false, shook = false, charge = false, dust = false, alpha = [];
+    while (true) {
+      const s = await page.evaluate(() => ({ s: boss36.debug().state, art: _heroLastArtKey, shake: B36.combat.C.shakeMs > 0, charge: boss36.debug().entrance.charge, pose: boss36.debug().pose, rpg: !!rpgActive,
+        dust: B36.entrance.R.dust.length }));
+      if (!seen.includes(s.s)) seen.push(s.s);
+      if (s.rpg) assert.ok(['stage3Talk'].includes(s.s), 'only the stage-3 RPG here, not ' + s.s);
+      if (/^trans0[2-6]$|growth/.test(s.s)) startled = true;
+      shook = shook || s.shake; charge = charge || s.charge; dust = dust || s.dust > 0;
+      if (s.s === 'trans06') alpha.push(s.pose.alpha);
+      if (s.s === 'growth') assert.equal(s.pose.visible, false, 'rig hidden while TRANS-05 grows');
+      if (s.s === 'stage3Talk') break;
+      if (s.s === 'trans03') await shot(page, 'trans03');
+      if (s.s === 'growth') await shot(page, 'growth');
+      await page.waitForTimeout(70);
+    }
+    assert.deepEqual(seen.filter(s => /trans|growth/.test(s)), ['trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'growth', 'trans06']);
+    assert.ok(startled && shook && charge && dust);
+    assert.ok(alpha.length && alpha[0] < 0.2 && Math.max(...alpha) > 0.6, 'rig fades in over TRANS-06: ' + alpha);
     const d = await dbg(page);
-    assert.deepEqual(d.hist.slice(0, 8), ['entry', 'dormant', 'intro', 'talk', 'grow', 'spirit', 'ready', 'idle']);
-    for (const ev of ['arenaEnter', 'introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'spiritStart', 'spiritEnd', 'battleReady', 'battleStart'])
-      assert.ok(d.intro.events.includes(ev), ev + ' in ' + d.intro.events.join(','));
-    const order = ['introStart', 'talkStart', 'talkEnd', 'growStart', 'growMid', 'spiritStart', 'spiritEnd', 'battleReady', 'battleStart'].map(e => d.intro.events.indexOf(e));
-    assert.deepEqual(order, [...order].sort((a, b) => a - b), 'event order');
-    assert.ok(Object.keys(d.intro.cuesMissing).length >= 5, 'missing 3-6 sounds are reported, not substituted');
+    for (const ev of ['enter:trans01', 'enter:trans02', 'sfx:burst', 'enter:trans06']) assert.ok(d.intro.events.includes(ev), ev);
+    assert.deepEqual(Object.keys(d.ent.sfxMissing).sort(), ['complete', 'dust', 'growth', 'reveal'], 'events without a delivered sound keep their hook');
+    assert.deepEqual(d.ent.art, [], 'all formal art loaded');
   });
 
-  await t.test('defeat → 回家整備 → 出發: retry replays the entrance, skips the conversation, resets the fight', async () => {
+  await t.test('D16–20: stage-3 RPG (formal portrait), 星靈, then name + HP bar, controls, umbrella and the 2-4 Boss BGM', async () => {
+    await page.waitForTimeout(400);
+    const r = await page.evaluate(() => ({ id: rpgActive.id, name: document.querySelector('#rpg-overlay .rpg-name').textContent, face: rpgActive.pages[0].face, img: rpgAssetState('b36_s3B'), hud: B36.hudHidden() }));
+    assert.equal(r.id, 'rpg036_stage3'); assert.equal(r.name, '詐術師'); assert.equal(r.face, 'b36_s3B'); assert.equal(r.img, 'loaded'); assert.equal(r.hud, true, 'HP bar still hidden');
+    await shot(page, 'stage3-rpg');
+    await closeRpg(page, false);
+    await page.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 4000 });
+    const sp = await page.evaluate(() => rpgActive.pages.map(p => p.text).join(''));
+    assert.ok(!/氫|氦/.test(sp), 'the tutorial does not reveal the hydrogen / helium answer');
+    for (let i = 0; i < 6 && await page.evaluate(() => !!rpgActive); i++) await closeRpg(page, false);
+    await page.waitForFunction(() => boss36.debug().state === 'ready', undefined, { timeout: 4000 });
+    assert.equal(await page.evaluate(() => B36.hudHidden()), false, 'name + HP bar appear at ready');
+    assert.equal((await dbg(page)).bgm.playing, false, 'BGM not before the fight starts');
+    await shot(page, 'ready');
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 4000 });
+    await page.waitForFunction(() => boss36.debug().scene.bgm.playing, undefined, { timeout: 15000 });
+    const d = await dbg(page);
+    assert.equal(d.intro.locked, false); assert.equal(d.stowed, false);
+    assert.equal(await page.evaluate(() => umbEquipped()), true, 'umbrella out for the fight');
+    assert.deepEqual(d.hist.slice(0, FLOW.length), FLOW);
+    const x0 = await page.evaluate(() => player.x);
+    await page.keyboard.down('ArrowRight'); await page.waitForTimeout(300); await page.keyboard.up('ArrowRight');
+    assert.ok(await page.evaluate(x => player.x > x + 10, x0), 'controls are back');
+    await shot(page, 'fight');
+  });
+
+  await t.test('pause during a transformation freezes it (and the charge sound); resume continues', async () => {
+    const r = await page.evaluate(() => {
+      B36.setState('trans01'); for (let i = 0; i < 20; i++) update(1, 16.667);
+      const a = [boss36.debug().state, boss36.debug().t]; pauseGame(); draw();
+      const charge = boss36.debug().entrance.charge;
+      return { a, charge };
+    });
+    await page.waitForTimeout(400);
+    const b = await page.evaluate(() => [boss36.debug().state, boss36.debug().t]);
+    assert.deepEqual(b, r.a); assert.equal(r.charge, false, 'charge loop stops while paused');
+    await page.evaluate(() => resumeGame());
+    await page.waitForFunction(t0 => boss36.debug().t > t0 || boss36.debug().state !== 'trans01', r.a[1], { timeout: 3000 });
+    await page.evaluate(() => { B36.setState('idle'); });
+  });
+
+  await t.test('defeat → 回家整備 → 出發: the entrance replays without the conversations; the fight is reset', async () => {
     await page.evaluate(() => { B36.combat.C.hp = 5; player.hp = 1; player.invincible = 0; damagePlayer(); });
     await page.waitForFunction(() => gameState === 'failed', undefined, { timeout: 3000 });
     await page.locator('#btn-go-home-failed').click();
     await page.waitForFunction(() => homeEntryMode === 'failed', undefined, { timeout: 5000 });
-    await page.evaluate(() => homeGoNextLevel());                     // the home screen's 出發 button
+    await page.evaluate(() => homeGoNextLevel());
     await page.waitForFunction(() => gameState === 'playing' && boss36.debug().state === 'entry', undefined, { timeout: 5000 });
     let d = await dbg(page);
-    assert.equal(d.intro.attempt, 2); assert.equal(d.intro.mode, 'retry'); assert.equal(d.hp, 8, 'Boss HP back to full');
-    assert.ok(await page.evaluate(() => player.hp > 0 && Math.abs(player.x - B36.ARENA.start.x) < 1 && !B36.core.S.hold && !B36.core.S.turret));
-    await page.waitForFunction(() => boss36.debug().state === 'dormant', undefined, { timeout: 3000 });
-    await page.keyboard.down('ArrowRight');
-    await page.waitForFunction(() => boss36.debug().state === 'intro', undefined, { timeout: 10000 });
-    await page.keyboard.up('ArrowRight');
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 12000 });
+    assert.equal(d.intro.attempt, 2); assert.equal(d.intro.mode, 'retry'); assert.equal(d.hp, 8);
+    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 40000 });
     d = await dbg(page);
-    assert.deepEqual(d.hist.slice(0, 8), ['entry', 'dormant', 'intro', 'talk', 'grow', 'spirit', 'ready', 'idle']);
-    assert.equal(d.intro.spirit.requested, false, '星靈 not replayed on the retry (same page session, 2-4 bossIntro rule)');
-    assert.equal(d.intro.talk.shown, false); assert.equal(d.intro.talk.skippedReason, 'already-shown-this-session');
-    assert.equal(await page.evaluate(() => !!rpgActive), false);
+    assert.deepEqual(d.hist.slice(0, FLOW.length), FLOW);
+    assert.equal(d.ent.talks.rpg036_stage1.skipped, 'already-shown-this-session'); assert.equal(d.ent.talks.rpg036_stage3.skipped, 'already-shown-this-session');
+    assert.equal(d.intro.spirit.requested, false, '星靈 not replayed (2-4 bossIntro rule)');
   });
 
-  await t.test('short retry option: straight to the ready banner, then the fight', async () => {
-    await page.evaluate(() => { B36.actions.b04short(); B36.actions.b04retry(); });
-    const d = await dbg(page);
-    assert.equal(d.intro.retryMode, 'short'); assert.equal(d.state, 'ready'); assert.equal(d.intro.locked, true);
-    await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 4000 });
-    await page.evaluate(() => { B36.actions.b04short(); });
-  });
-
-  await t.test('RPG display mode "off" skips the slot; PM lines would use the 2-4 bossIntro policy', async () => {
+  await t.test('RPG display mode "off" skips both slots; PM lines (stage1 / stage3) use the bossIntro policy', async () => {
     const r = await page.evaluate(() => {
-      const mode = rpgGetMode(); rpgSetMode('off');
+      const mode = rpgGetMode(); rpgSetMode('off'); B36.entrance.R.sessionShown = {};
       B36.actions.b04first();
-      for (let i = 0; i < 60; i++) update(1, 16.667);                // entry
-      player.x = 300;
-      for (let i = 0; i < 400 && boss36.debug().state !== 'idle'; i++) update(1, 16.667);
-      const out = { state: boss36.debug().state, talk: boss36.debug().intro.talk, rpg: !!rpgActive };
+      for (let i = 0; i < 3000 && boss36.debug().state !== 'idle'; i++) update(1, 16.667);
+      const out = { state: boss36.debug().state, t1: boss36.debug().entrance.talks.rpg036_stage1, rpg: !!rpgActive };
       rpgSetMode(mode);
-      window.B36_INTRO_SCRIPT = [{ sp: 'b36qa', face: null, text: 'test' }];
-      out.policy = rpgBuildScene('rpg036_trickster_intro').policy;
+      window.B36_INTRO_SCRIPT = { stage1: [{ sp: 'b36merchant', face: 'b36_merchant', text: 'a' }], stage3: [{ sp: 'b36trickster', face: 'b36_s3A', text: 'b' }] };
+      out.p1 = rpgBuildScene('rpg036_stage1').policy; out.p3 = rpgBuildScene('rpg036_stage3').policy;
       delete window.B36_INTRO_SCRIPT;
-      out.placeholderPolicy = rpgBuildScene('rpg036_trickster_intro').policy || null;
+      out.placeholder = rpgBuildScene('rpg036_stage1').policy || null;
       return out;
     });
-    assert.equal(r.state, 'idle'); assert.equal(r.rpg, false); assert.equal(r.talk.skippedReason, 'mode-off');
-    assert.equal(r.policy, 'bossIntro'); assert.equal(r.placeholderPolicy, null);
+    assert.equal(r.state, 'idle'); assert.equal(r.rpg, false); assert.equal(r.t1.skipped, 'mode-off');
+    assert.equal(r.p1, 'bossIntro'); assert.equal(r.p3, 'bossIntro'); assert.equal(r.placeholder, null);
     assert.deepEqual(errors, []);
   });
 
-  await t.test('phone: entrance locks the on-screen buttons; the conversation closes by tapping', async () => {
+  await t.test('phone: on-screen buttons do nothing during the entrance; the RPG pages close by tapping', async () => {
     const { context: c2, page: p2, errors: e2 } = await arena(browser, true);
-    await p2.waitForFunction(() => boss36.debug().state === 'dormant', undefined, { timeout: 4000 });
-    const cdp = await c2.newCDPSession(p2);
-    const b = await p2.locator('#btn-right').boundingBox();
+    await p2.waitForFunction(() => boss36.debug().state === 'merchantWalk', undefined, { timeout: 6000 });
+    const cdp = await c2.newCDPSession(p2), b = await p2.locator('#btn-left').boundingBox();
+    const x0 = await p2.evaluate(() => player.x);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 0, x: b.x + b.width / 2, y: b.y + b.height / 2 }] });
-    await p2.waitForFunction(() => boss36.debug().state === 'intro', undefined, { timeout: 10000 });
-    const xa = await p2.evaluate(() => player.x); await p2.waitForTimeout(400);
-    assert.ok(await p2.evaluate(x => Math.abs(player.x - x) < 12, xa), 'held ▶ ignored during the entrance');
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await p2.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_trickster_intro', undefined, { timeout: 8000 });
     await p2.waitForTimeout(400);
-    await p2.locator('#rpg-overlay .rpg-next').tap({ force: true });
-    await p2.waitForFunction(() => rpgActive && rpgActive.id === 'rpg036_spirit_tip', undefined, { timeout: 8000 });
-    for (let i = 0; i < 6 && await p2.evaluate(() => !!rpgActive); i++) { await p2.waitForTimeout(300); await p2.locator('#rpg-overlay .rpg-next').tap({ force: true }); }
-    await p2.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 8000 });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    assert.ok(await p2.evaluate(x => Math.abs(player.x - x) < 2, x0), '◀ ignored');
+    for (let i = 0; i < 400 && await p2.evaluate(() => boss36.debug().state !== 'idle'); i++) {
+      if (await p2.evaluate(() => !!rpgActive)) await closeRpg(p2, true); else await p2.waitForTimeout(100);
+    }
+    assert.equal(await p2.evaluate(() => boss36.debug().state), 'idle');
     assert.deepEqual(e2, []);
     await c2.close();
   });

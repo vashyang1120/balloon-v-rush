@@ -52,7 +52,7 @@ test('3-6 UI: layering, phone action label, aim stick', { timeout: 600000 }, asy
     assert.ok(r.idle.indexOf('barrel:right') < r.idle.indexOf('player') && r.idle.indexOf('barrel:left') < r.idle.indexOf('player'), r.idle.join(','));
     assert.equal(r.held.some(x => x.startsWith('barrel:right')), false, 'the operated gun is not drawn behind 小V (front layer draws it): ' + r.held.join(','));
     assert.ok(r.held.indexOf('barrel:left') < r.held.indexOf('player'));
-    assert.deepEqual(r.z, [10, 20, 25, 30]);
+    assert.deepEqual(r.z, [5, 10, 20, 25, 30]);
     await page.evaluate(() => { T.ledge('right'); T.step(3); draw(); });
     await shot('beside-gun');
   });

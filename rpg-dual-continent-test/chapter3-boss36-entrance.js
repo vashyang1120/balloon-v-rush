@@ -1,0 +1,357 @@
+// Chapter 3-6 — Combat Balance Patch 4, second batch: the formal Boss entrance (Batch D / E / F / G).
+// Loaded after chapter3-boss36-intro.js (it reuses that file's lock, RPG slot policy, retry and event bus).
+//
+//  entry (black fade-in, stage BGM off)
+//  → heroRun      小V runs in from off-screen left (empty-handed), stops at the staging point
+//  → heroStop     … leather-shoe footsteps are heard
+//  → merchantWalk Stage-1 merchant walks in from the right (BOSS-D-WALK-V1.3-LOCK 1-2-3-4-5-4-3-2, 180 ms, footfall SFX)
+//  → merchantStop stops on a footfall (footsteps stop with him), Stage-1 Idle
+//  → stage1Talk   Stage-1 RPG (merchant still friendly) — lines pending (PM), formal portrait
+//  → trans01..05  BOSS-D-TRANS-V1.0 key poses with layered purple FX, camera shake, ceiling dust; 小V startled (3-5 A51)
+//  → growth       TRANS-05 grows into the background giant (behind the floor)
+//  → trans06      burst complete at giant size, cross-fades into the background Boss rig
+//  → stage3Talk   Stage-3 RPG (taunting) — BOSS-D-RPG-stage3-V1.0 portrait, lines pending (PM)
+//  → spirit → ready (name + HP bar) → idle: controls back, umbrella out, 2-4 橘子王 Boss BGM starts
+// No RPG at stage 2. No BGM before the fight (event SFX only). Hit logic never waits on any of this.
+(() => {
+'use strict';
+const B = window.B36;
+if (!B || !B.intro || !B.combat || !B.core) return;
+const IN = B.intro, LOCKED = IN.LOCKED, C = B.combat.C, P = window.B36_PARAMS;
+const fr = ms => Math.max(1, Math.round(ms / 16.667));
+const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const ease = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+const H = 120 * (401 - 13) / 410;            // 小V Idle visible body height ≈ 113.6 px (the 'H' of every BOSS-D manifest)
+
+// ── Parameters ────────────────────────────────────────────────────────────────────────────────────
+const E = P.entrance = {
+  heroStartX: -80, heroStopX: 150, heroRunPx: 3.8,            // 小V's run speed (the normal run)
+  heroStopMs: 450,
+  merchStartX: 1070, merchStopX: 740,                        // starts off-screen right (≈ 2 footsteps heard first)
+  walkMs: 180, walkSeq: [1, 2, 3, 4, 5, 4, 3, 2], contactIdx: [0, 4],   // frames 1 and 5 are the footfalls
+  // BOSS-D-WALK-V1.3: shoes 32–108 / 141–205 at the footfall → step ≈ 103 src px per half cycle (4 exposures);
+  // body moves 103 / 4 src px per 180 ms exposure at H/327 → ≈ 0.83 px per frame, no sliding
+  stepSrcPx: 103,
+  stepSounds: ['b36Step1', 'b36Step2', 'b36Step3', 'b36Step4'], stepVolOff: 0.6,
+  merchStopMs: 500,
+  ms: { trans01: 1100, trans02: 900, trans03: 1100, trans04: 1000, trans05: 900, growth: 1300, trans06: 1400 },
+  trans06HoldMs: 600,
+  stage1SceneId: 'rpg036_stage1', stage3SceneId: 'rpg036_stage3',
+  // giant target = the locked background rig (hat top y 100, hat brim 231 rig px × 0.9 = 208 px, brim centre x ≈ 469.6)
+  giant: { hatTopY: 100, hatCx: 469.6, brimPx: 208 },
+};
+// SFX: footsteps cut from the producer's soundreality-footsteps-walking-boots-parquet-1 (1st footstep never used)
+if (typeof SFX_DEFS === 'object') {
+  E.stepSounds.forEach((k, i) => { if (!SFX_DEFS[k]) SFX_DEFS[k] = { path: 'chapter3/boss36/sfx_merchant_step_0' + (i + 1) + '.mp3', vol: 0.85, minGapMs: 120, maxVoices: 2 }; });
+}
+// Event sounds: existing formal resources where one fits; null = hook kept, no sound delivered (listed in the report)
+E.sfx = { charge: 'chargeUp', burst: 'b36H2Explosion', impact: 'bossWallImpact', reveal: null, growth: null, dust: null, complete: null };
+
+// ── Art ───────────────────────────────────────────────────────────────────────────────────────────
+const FORMS = {
+  s1: { file: 'D-S2-stage1-idle-V1/stage1_merchant_idle.webp', a: [221, 711], k: H / 628 },
+  s2: { file: 'D-S3-S4-V1.0/stage2_trickster_idle.webp', a: [265, 856], k: 1.35 * H / 766 },
+  t1: { file: 'D-TRANS-V1.0/TRANS-01_stage1_charge.webp', a: [234.5, 842], k: H / 628 * 0.666 },
+  t2: { file: 'D-TRANS-V1.0/TRANS-02_stage1_burst.webp', a: [241.5, 878], k: H / 628 * 0.744 },
+  t3: { file: 'D-TRANS-V1.0/TRANS-03_stage2_reveal.webp', a: [382, 875], k: 1.35 * H / 766 * 0.99 },
+  t4: { file: 'D-TRANS-V1.0/TRANS-04_stage2_charge.webp', a: [244.5, 778], k: 1.35 * H / 766 * 0.923 },
+  t5: { file: 'D-TRANS-V1.0/TRANS-05_stage3_burst.webp', a: [343.5, 867], k: 1.8 * H / 767 * 1.023, hat: [224, 12], brim: 390 },
+  t6: { file: 'D-TRANS-V1.0/TRANS-06_stage3_complete.webp', a: [277, 867], k: 1.8 * H / 767 * 1.017, hat: [220.5, 12], brim: 377 },
+};
+for (let i = 1; i <= 5; i++) FORMS['w' + i] = { file: 'D-WALK-V1.3/walk-0' + i + '.webp', a: [128, 398], k: H / 327 };
+for (const [k, f] of Object.entries(FORMS)) B.loadArt('ent_' + k, 'boss36/' + f.file);
+const FX = ['foot_mist', 'gather', 'vortex', 'shockwave', 'ceiling_dust', 'sheet2_burst_small', 'sheet2_burst_mid', 'sheet2_burst_big',
+  'sheet2_flame_small', 'sheet2_flame_tall', 'sheet2_swirl', 'sheet2_swirl_big', 'sheet2_arc_a', 'sheet2_arc_b', 'sheet2_ring', 'sheet2_ring_big', 'sheet2_dust_rocks'];
+FX.forEach(n => B.loadArt('fx_' + n, 'boss36/transform-FX-V1/' + n + '.webp'));
+B.loadArt('xv_startled', 'batch-b/ART-A51-V1-A-startled.png');           // 3-5 first scarab encounter (not redrawn)
+B.loadArt('rpg_merchant', 'temple_merchant_rpg_normal_v2.webp', true);           // 3-5 merchant RPG portrait (friendly)
+const S3 = { A: 'stage3_rpg_A_confident_smirk', B: 'stage3_rpg_B_arrogant_laugh', C: 'stage3_rpg_C_angry_resentful', D: 'stage3_rpg_D_weak_disbelief' };
+for (const [k, f] of Object.entries(S3)) B.loadArt('rpg_s3' + k, 'boss36/D-RPG-stage3-V1.0/' + f + '.webp', true);
+const img = k => B.ready(k) ? B.images[k] : null;
+function bindPortraits() {
+  if (typeof rpgImgs !== 'object') return;
+  if (!rpgImgs.b36_merchant && img('rpg_merchant')) { rpgImgs.b36_merchant = img('rpg_merchant'); rpgImgStatus.b36_merchant = 'ok'; }
+  for (const k of Object.keys(S3)) if (!rpgImgs['b36_s3' + k] && img('rpg_s3' + k)) { rpgImgs['b36_s3' + k] = img('rpg_s3' + k); rpgImgStatus['b36_s3' + k] = 'ok'; }
+}
+if (typeof RPG_SPEAKERS === 'object') {
+  RPG_SPEAKERS.b36merchant = RPG_SPEAKERS.b36merchant || { name: '神祕攤販', side: 'right' };
+  RPG_SPEAKERS.b36trickster = RPG_SPEAKERS.b36trickster || { name: '詐術師', side: 'right' };
+}
+
+// ── States ────────────────────────────────────────────────────────────────────────────────────────
+const SEQ = ['heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04',
+  'trans05', 'growth', 'trans06', 'stage3Talk'];
+Object.assign(B.STATES, {
+  heroRun: { label: '小V跑進場（鎖操作）' },
+  heroStop: { label: '小V停下', frames: fr(E.heroStopMs), next: 'merchantWalk' },
+  merchantWalk: { label: '攤販走進場（皮鞋腳步聲）' },
+  merchantStop: { label: '攤販停下', frames: fr(E.merchStopMs), next: 'stage1Talk' },
+  stage1Talk: { label: '第一型態 RPG（遊戲暫停）' },
+  trans01: { label: 'TRANS-01 低頭蓄力', frames: fr(E.ms.trans01), next: 'trans02' },
+  trans02: { label: 'TRANS-02 初次爆氣', frames: fr(E.ms.trans02), next: 'trans03' },
+  trans03: { label: 'TRANS-03 真身揭露', frames: fr(E.ms.trans03), next: 'trans04' },
+  trans04: { label: 'TRANS-04 二次蓄力', frames: fr(E.ms.trans04), next: 'trans05' },
+  trans05: { label: 'TRANS-05 全力爆發', frames: fr(E.ms.trans05), next: 'growth' },
+  growth: { label: '巨大化', frames: fr(E.ms.growth), next: 'trans06' },
+  trans06: { label: 'TRANS-06 爆氣完成（銜接背景 Boss）', frames: fr(E.ms.trans06), next: 'stage3Talk' },
+  stage3Talk: { label: '第三型態 RPG（遊戲暫停）' },
+});
+B.STATES.entry.next = 'heroRun';
+SEQ.forEach(s => LOCKED.add(s));
+const PRE_GROWTH = new Set(['entry', 'dormant', ...SEQ.slice(0, SEQ.indexOf('trans06'))]);
+const STARTLED = new Set(['trans02', 'trans03', 'trans04', 'trans05', 'growth', 'trans06']);
+
+const R = { heroX: E.heroStartX, m: null, stepVoice: null, stepN: 0, chargeOn: false, dust: [], log: [], talks: {}, sessionShown: {}, missing: {} };
+const ms = () => B.boss.t * 16.667;
+
+// Background Boss placement during the entrance (chapter3-boss36.js bossPose → B36.poseOverride)
+B.poseOverride = (state, t) => {
+  if (!B.active()) return null;
+  if (PRE_GROWTH.has(state)) return { visible: false, growth: 0 };
+  if (state === 'trans06') return { visible: true, growth: 1, alpha: ease((t * 16.667 - E.trans06HoldMs) / (E.ms.trans06 - E.trans06HoldMs)) };
+  return null;
+};
+// Name + HP bar appear at 'ready'
+B.hudHidden = () => B.active() && LOCKED.has(B.boss.state) && B.boss.state !== 'ready';
+
+// ── Sounds ────────────────────────────────────────────────────────────────────────────────────────
+function sfx(name, opts) {
+  const key = E.sfx[name];
+  IN.anim.emit('sfx:' + name);
+  if (!key) { R.missing[name] = (R.missing[name] || 0) + 1; return null; }
+  try { return sfxPlay(key, opts); } catch (e) { return null; }
+}
+function charge(on) {
+  if (R.chargeOn === on) return;
+  R.chargeOn = on;
+  try { sfxLoop(E.sfx.charge, on); } catch (e) {}
+}
+function stopStep() { if (R.stepVoice) { try { sfxStopVoice(R.stepVoice, 60); } catch (e) {} R.stepVoice = null; } }
+function footfall() {
+  const k = E.stepSounds[R.stepN++ % E.stepSounds.length], off = R.m.x > CANVAS_W + 30;
+  R.stepVoice = (() => { try { return sfxPlay(k, { vol: off ? E.stepVolOff : 1 }); } catch (e) { return null; } })();
+  R.m.footfalls = (R.m.footfalls || 0) + 1;
+  R.log.push({ ev: 'footfall', frame: frameCount, x: Math.round(R.m.x), idx: R.m.idx, key: k }); if (R.log.length > 60) R.log.shift();
+  IN.anim.emit('footfall', { x: R.m.x });
+}
+function preloadSounds() { try { [...E.stepSounds, E.sfx.burst, E.sfx.impact, E.sfx.charge].forEach(k => k && sfxLoad(k)); } catch (e) {} }
+
+// ── RPG slots (formal portraits; lines are the PM's — until then a labelled placeholder page) ─────────────
+const lines = id => {
+  const s = window.B36_INTRO_SCRIPT;
+  if (!s) return null;
+  if (Array.isArray(s)) return id === E.stage1SceneId && s.length ? s : null;     // older single-array form = stage 1
+  const l = s[id === E.stage1SceneId ? 'stage1' : 'stage3'];
+  return Array.isArray(l) && l.length ? l : null;
+};
+{
+  const build = window.rpgBuildScene;
+  window.rpgBuildScene = function (id) {
+    if (!B.active() || (id !== E.stage1SceneId && id !== E.stage3SceneId)) return build.apply(this, arguments);
+    bindPortraits();
+    const s1 = id === E.stage1SceneId, l = lines(id);
+    if (l) return { id, title: s1 ? '3-6 神祕攤販' : '3-6 詐術師', policy: 'bossIntro', saveHistory: true, left: null, right: null, pages: l.map(x => Object.assign({}, x)) };
+    return { id, title: s1 ? '3-6 神祕攤販（台詞待補）' : '3-6 詐術師（台詞待補）', saveHistory: false, repeatable: true, left: null, right: null, pages: [
+      s1 ? { sp: 'b36merchant', face: 'b36_merchant', instant: true, text: '（第一型態：攤販仍假裝友善的台詞位置。台詞待 PM 提供。）' }
+         : { sp: 'b36trickster', face: 'b36_s3B', instant: true, text: '（第三型態：詐術師嘲諷的台詞位置。台詞待 PM 提供。）' } ] };
+  };
+}
+function startTalk(id, state) {
+  const t = R.talks[id] = { requested: false, shown: false, skipped: null };
+  if (!lines(id)) {
+    if (typeof rpgGetMode === 'function' && rpgGetMode() === 'off') t.skipped = 'mode-off';
+    else if (R.sessionShown[id]) t.skipped = 'already-shown-this-session';
+  }
+  if (!t.skipped) {
+    t.requested = !!(typeof rpgRequest === 'function' && rpgRequest(id, () => B.boss.state === state));
+    if (!t.requested) t.skipped = 'rpg-declined';
+  }
+  return !t.skipped;
+}
+function talkStep(id, state, next, t) {
+  const tk = R.talks[id];
+  const shown = typeof rpgAttempt === 'object' && rpgAttempt.shown.has(id), queued = typeof rpgAttempt === 'object' && rpgAttempt.queued.has(id);
+  if (shown && !rpgActive) { tk.shown = true; R.sessionShown[id] = true; IN.anim.emit('talkEnd', { id }); B.setState(next); }
+  else if (!queued && !rpgActive && t > 2) { tk.skipped = tk.skipped || 'not-opened'; IN.anim.emit('talkSkipped', { id, reason: tk.skipped }); B.setState(next); }
+}
+
+// ── Flow ──────────────────────────────────────────────────────────────────────────────────────────
+B.hooks.state.push(next => {
+  if (!B.active()) return;
+  if (next === 'entry') { B.core.S.balloons.length = 0; B.core.S.drops.length = 0; R.heroX = E.heroStartX; R.m = null; R.dust.length = 0; R.stepN = 0; stopStep(); charge(false); preloadSounds(); bindPortraits(); }
+  if (next !== 'merchantWalk') stopStep();
+  if (!['trans01', 'trans04'].includes(next)) charge(false);
+  IN.anim.emit('enter:' + next);
+  switch (next) {
+    case 'heroRun': player.facingRight = true; break;
+    case 'merchantWalk': R.m = { x: E.merchStartX, idx: 0, acc: 0, footfalls: 0 }; footfall(); break;
+    case 'stage1Talk': if (!startTalk(E.stage1SceneId, 'stage1Talk')) { IN.anim.emit('talkSkipped', { id: E.stage1SceneId, reason: R.talks[E.stage1SceneId].skipped }); B.setState('trans01'); } break;
+    case 'trans01': charge(true); shake(2, 900); break;
+    case 'trans02': sfx('burst'); shake(5, 380); flash(0.45, 200); break;
+    case 'trans03': sfx('reveal'); flash(0.25, 160); break;
+    case 'trans04': charge(true); shake(2, 900); break;
+    case 'trans05': sfx('burst'); sfx('impact'); shake(9, 850); flash(0.65, 260); sfx('dust'); break;
+    case 'growth': sfx('growth'); break;
+    case 'trans06': sfx('complete'); shake(5, 320); break;
+    case 'stage3Talk': if (!startTalk(E.stage3SceneId, 'stage3Talk')) { IN.anim.emit('talkSkipped', { id: E.stage3SceneId, reason: R.talks[E.stage3SceneId].skipped }); B.setState('spirit'); } break;
+  }
+});
+function shake(power, msDur) { C.shakePower = Math.max(C.shakePower || 0, power); C.shakeMs = Math.max(C.shakeMs || 0, msDur); }
+let flashFx = null;
+function flash(a, msDur) { flashFx = { a, ms: msDur, t0: performance.now() }; }
+
+const walkK = () => FORMS.w1.k, walkPxPerFrame = () => E.stepSrcPx / 4 * walkK() / (E.walkMs / 16.667);
+B.hooks.boss.push((state, t) => {
+  if (!B.active()) return;
+  if (state === 'merchantWalk' && R.m) {
+    const m = R.m;
+    m.x -= walkPxPerFrame();
+    m.acc += 16.667;
+    if (m.acc >= E.walkMs) {
+      m.acc -= E.walkMs; m.idx = (m.idx + 1) % E.walkSeq.length;
+      if (E.contactIdx.includes(m.idx)) {
+        // stop on a footfall once the next step would pass the staging point
+        if (m.x - walkPxPerFrame() * 4 * (E.walkMs / 16.667) < E.merchStopX) { footfall(); m.stopped = true; B.setState('merchantStop'); return; }
+        footfall();
+      }
+    }
+  }
+  if (state === 'stage1Talk') talkStep(E.stage1SceneId, 'stage1Talk', 'trans01', t);
+  if (state === 'stage3Talk') talkStep(E.stage3SceneId, 'stage3Talk', 'spirit', t);
+  if (state === 'growth') { if (C.shakeMs < 100) shake(3, 200); }
+  if (['trans05', 'growth', 'trans06'].includes(state) && t % 9 === 0) R.dust.push({ x: 40 + Math.random() * (CANVAS_W - 80), y: -20, age: 0, s: 0.45 + Math.random() * 0.35, rock: Math.random() < 0.35 });
+});
+// 小V: scripted run-in (the normal run art), facing right the whole time; no extra turn
+B.hooks.step.push(() => {
+  if (!B.active()) return;
+  const s = B.boss.state;
+  if (s === 'entry') { player.x = E.heroStartX; player.vx = 0; player.facingRight = true; }
+  else if (s === 'heroRun') {
+    R.heroX += E.heroRunPx; player.x = R.heroX; player.vx = E.heroRunPx; player.facingRight = true;
+    if (R.heroX >= E.heroStopX) { player.x = E.heroStopX; B.setState('heroStop'); }
+  } else if (LOCKED.has(s)) player.facingRight = true;
+  R.dust.forEach(d => { d.age++; d.y += 1.6 + d.age * 0.05; }); R.dust = R.dust.filter(d => d.age < 90);
+  if (['trans01', 'trans04'].includes(s)) charge(gameState === 'playing');
+});
+// pause / RPG / tab hidden / leaving: the footsteps and the charge loop stop
+B.hooks.overlay.push(() => {
+  if (gameState !== 'playing' || (typeof rpgActive !== 'undefined' && rpgActive) || document.hidden) { stopStep(); charge(false); }
+});
+B.hooks.reset.push(() => { stopStep(); charge(false); R.dust.length = 0; R.m = null; preloadSounds(); bindPortraits(); });
+
+// ── Drawing ───────────────────────────────────────────────────────────────────────────────────────
+function drawForm(key, x, sole, k, alpha) {
+  const f = FORMS[key], im = img('ent_' + key);
+  if (!im) return false;
+  ctx.save(); if (alpha != null) ctx.globalAlpha *= alpha;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, x - f.a[0] * k, sole - f.a[1] * k, im.naturalWidth * k, im.naturalHeight * k);
+  ctx.restore(); return true;
+}
+function fx(name, x, y, w, opts = {}) {
+  const im = img('fx_' + name); if (!im) return;
+  const h = w * im.naturalHeight / im.naturalWidth, ax = opts.ax ?? 0.5, ay = opts.ay ?? 0.5;
+  ctx.save();
+  ctx.globalAlpha *= opts.alpha ?? 1;
+  if (opts.add) ctx.globalCompositeOperation = 'lighter';
+  ctx.translate(x, y); if (opts.rot) ctx.rotate(opts.rot); if (opts.sy) ctx.scale(1, opts.sy);
+  ctx.drawImage(im, -w * ax, -h * ay, w, h);
+  ctx.restore();
+}
+const formOf = s => ({ merchantStop: 's1', stage1Talk: 's1', trans01: 't1', trans02: 't2', trans03: 't3', trans04: 't4', trans05: 't5' })[s];
+const worldH = s => ({ s1: 1, t1: 1, t2: 1, s2: 1.35, t3: 1.35, t4: 1.35, t5: 1.8 })[formOf(s)] * H;
+// foreground plane (same plane as 小V): walk, stage-1, TRANS-01..05 with their FX
+B.hooks.front.push(cx => {
+  if (!B.active()) return;
+  const s = B.boss.state, t = ms(), x = E.merchStopX - cx, y = GROUND_Y;
+  if (s === 'merchantWalk' && R.m) { drawForm('w' + E.walkSeq[R.m.idx], R.m.x - cx, y, FORMS.w1.k); return; }
+  const form = formOf(s); if (!form) return;
+  const hC = worldH(s), cy = y - hC * 0.55, d = B.STATES[s].frames ? t / (B.STATES[s].frames * 16.667) : 0;
+  const trans = /^trans/.test(s), n = trans ? +s.slice(5) : 0;
+  // behind the character: foot mist, purple flames, magic airflow, gathering energy
+  if (trans) {
+    fx('foot_mist', x, y + 4, hC * (n >= 5 ? 2.6 : 2.0), { ay: 1, alpha: (n === 1 ? ease(d * 2) : 1) * (0.7 + 0.25 * Math.sin(t / 140)) });
+    if (n === 1) fx('sheet2_flame_small', x, y + 6, hC * (0.8 + 0.4 * ease(d)), { ay: 1, alpha: 0.55 * ease(d * 1.5), add: true });
+    if (n >= 3) fx('sheet2_flame_tall', x, y + 8, hC * (n === 5 ? 1.5 : 1.15), { ay: 1, alpha: 0.6 + 0.2 * Math.sin(t / 90), add: true });
+    if (n >= 3) fx(n >= 4 ? 'sheet2_swirl_big' : 'sheet2_swirl', x, cy, hC * (n >= 4 ? 1.8 : 1.5), { alpha: 0.55, add: true, rot: Math.sin(t / 400) * 0.15 });
+    if (n === 1 || n === 4) fx('gather', x, cy, hC * (3.2 - 2.0 * ease(d)), { alpha: 0.85 * ease(d * 2), add: true, rot: t / 600 });
+    if (n === 2 && t < 600) fx('sheet2_burst_mid', x, cy, hC * (0.9 + 1.1 * ease(t / 450)), { alpha: 1 - clamp((t - 250) / 350), add: true });
+    if (n === 5 && t < 800) fx('sheet2_burst_big', x, cy, hC * (1.4 + 1.2 * ease(t / 500)), { alpha: 1 - clamp((t - 350) / 450), add: true });
+  }
+  // the character (stage-1 Idle / key pose) — charge poses keep their own lowered height
+  drawForm(form, x, y, FORMS[form].k);
+  // in front: rings / shockwave, arcs, the vortex veil that covers each form swap
+  if (trans) {
+    if ((n === 2 || n === 5) && t < 650) fx('shockwave', x, cy, hC * (0.6 + (n === 5 ? 3.2 : 2.2) * ease(t / 650)), { alpha: 0.9 * (1 - clamp(t / 650)), add: true });
+    if (n === 5 && t < 700) fx('sheet2_ring_big', x, y, hC * (1.2 + 1.6 * ease(t / 700)), { ay: 0.6, alpha: 1 - clamp(t / 700), add: true });
+    if (n === 2 && t < 500) fx('sheet2_ring', x, y, hC * (0.9 + 1.2 * ease(t / 500)), { ay: 0.6, alpha: 1 - clamp(t / 500), add: true });
+    if (n >= 4 && Math.floor(t / 90) % 2 === 0) {
+      const a = (Math.floor(t / 90) * 2.399) % (Math.PI * 2), r = hC * 0.42;
+      fx(Math.floor(t / 90) % 4 < 2 ? 'sheet2_arc_a' : 'sheet2_arc_b', x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8, hC * 0.45, { alpha: 0.9, add: true, rot: a });
+    }
+    if ((n === 3 || n === 5) && t < 450) fx('vortex', x, cy, hC * 2.3, { alpha: 1 - clamp(t / 450), add: true, rot: t / 120 });
+  }
+});
+// background giant: TRANS-05 growing behind the floor, then TRANS-06 at giant size over the fading-in rig
+function giantDraw(key, e, alpha) {
+  const f = FORMS[key], im = img('ent_' + key); if (!im) return;
+  const G = E.giant, k0 = f.k, kG = G.brimPx / f.brim;
+  const hx0 = E.merchStopX + (f.hat[0] - f.a[0]) * k0, hy0 = GROUND_Y - (f.a[1] - f.hat[1]) * k0;
+  const k = k0 + (kG - k0) * e, hx = hx0 + (G.hatCx - hx0) * e, hy = hy0 + (G.hatTopY - hy0) * e;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(im, hx - f.hat[0] * k, hy - f.hat[1] * k, im.naturalWidth * k, im.naturalHeight * k);
+  ctx.restore();
+}
+B.hooks.back.push(() => {
+  if (!B.active()) return;
+  const s = B.boss.state, t = ms();
+  if (s === 'growth') {
+    const e = ease(t / E.ms.growth);
+    fx('foot_mist', E.merchStopX + (E.giant.hatCx - E.merchStopX) * e, GROUND_Y + 4, H * 1.8 * (2.6 + 2 * e), { ay: 1, alpha: 0.8 * (1 - e * 0.5) });
+    giantDraw('t5', e, 1);
+    fx('sheet2_swirl_big', E.giant.hatCx, 260, 300 + 260 * e, { alpha: 0.45 * (1 - e * 0.6), add: true, rot: t / 500 });
+    ctx.fillStyle = 'rgba(20,14,48,' + (0.16 * e).toFixed(3) + ')'; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);   // same veil as the giant
+  }
+  if (s === 'trans06') {
+    const fade = 1 - ease((t - E.trans06HoldMs) / (E.ms.trans06 - E.trans06HoldMs));
+    if (t < 500) fx('sheet2_burst_big', E.giant.hatCx, 300, 700 * (0.7 + 0.5 * ease(t / 400)), { alpha: 0.7 * (1 - clamp(t / 500)), add: true });
+    giantDraw('t6', 1, fade);
+  }
+});
+// 小V's surprise: the 3-5 first-scarab-encounter pose (ART-A51 A startled, same anchor / scale rule as 3-5)
+{
+  const dp = window.drawPlayer;
+  window.drawPlayer = function (cx) {
+    if (B.active() && STARTLED.has(B.boss.state) && img('xv_startled')) {
+      try { for (const t of B.core.turrets()) B.core.drawBarrel(t, cx); } catch (e) {}   // idle guns behind 小V (as the scene layer does)
+      const im = img('xv_startled'), k = player.w * HERO_DRAW_SCALE / 300;
+      const sole = (400 / 410 - HERO_FOOT_ANCHOR_Y) * player.w * HERO_DRAW_SCALE + HERO_DRAW_OFFSET_Y;
+      ctx.save(); ctx.translate(player.x - cx + player.w / 2, player.y + player.h + sole); if (!player.facingRight) ctx.scale(-1, 1);
+      ctx.drawImage(im, -128 * k, -310 * k, im.naturalWidth * k, im.naturalHeight * k); ctx.restore();
+      return;
+    }
+    return dp.apply(this, arguments);
+  };
+}
+// ceiling dust and small stones (world, above the characters), screen flash (over the world, under the HUD)
+B.hooks.frontTop.push(Object.assign(cx => {
+  if (!B.active() || !R.dust.length) return;
+  for (const d of R.dust) fx(d.rock ? 'sheet2_dust_rocks' : 'ceiling_dust', d.x - cx, d.y, (d.rock ? 70 : 90) * d.s, { ay: 0, alpha: (1 - d.age / 90) * 0.9 });
+}, { z: 5 }));
+B.hooks.frontTop.sort((a, b) => (a.z || 0) - (b.z || 0));
+B.hooks.overlay.push(() => {
+  if (!flashFx) return;
+  const k = (performance.now() - flashFx.t0) / flashFx.ms;
+  if (k >= 1 || gameState !== 'playing') { flashFx = null; return; }
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(200,140,255,' + (flashFx.a * (1 - k)).toFixed(3) + ')'; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H); ctx.restore();
+});
+
+// ── Debug ─────────────────────────────────────────────────────────────────────────────────────────
+B.hooks.debug.push(() => ({ entrance: {
+  heroX: Math.round(R.heroX), merchant: R.m ? { x: Math.round(R.m.x), frame: E.walkSeq[R.m.idx], footfalls: R.m.footfalls, stopped: !!R.m.stopped } : null,
+  talks: JSON.parse(JSON.stringify(R.talks)), sessionShown: Object.assign({}, R.sessionShown), sfxMissing: Object.assign({}, R.missing),
+  charge: R.chargeOn, stepVoice: !!(R.stepVoice && !R.stepVoice.ended), footfallLog: R.log.slice(-20),
+  art: Object.keys(FORMS).filter(k => !img('ent_' + k)).concat(FX.filter(n => !img('fx_' + n)).map(n => 'fx_' + n)),
+} }));
+B.entrance = { E, R, FORMS, SEQ, STARTLED, walkPxPerFrame, giantDraw };
+})();
