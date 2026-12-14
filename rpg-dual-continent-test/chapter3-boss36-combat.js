@@ -271,7 +271,7 @@ function bossStep(state, t) {
       break;
     case 'awakenWait':
       stepTreasure();
-      if (C.treasure && C.treasure.state === 'collected' && C.aura <= 0) resumeAfterAwakening();
+      if (C.treasure && C.treasure.state === 'collected' && C.aura <= 0 && !(B.skyguard && B.skyguard.cutinActive())) resumeAfterAwakening();
       break;
   }
 }
@@ -438,8 +438,10 @@ function collectTreasure() {
   try { sfxPlay('ringGet'); } catch (e) {}
   C.treasure.state = 'collected';
   C.awakened = true;
-  C.aura = frames(1400);                                  // existing awakening show (aura); the fight stays frozen
+  C.aura = frames(1400);                                  // 2-4 golden aura (ringAuraMs 1400); the fight stays frozen
   try { showHint('小V的氣球雨傘變成「蒼穹守護傘」了！（不會損壞，但擋不住火）', 230); } catch (e) {}
+  // SKYGUARD Batch B: then the 2-4 王權劍 awakening cut-in with the 蒼穹守護傘 art (chapter3-boss36-skyguard.js)
+  try { if (B.skyguard) B.skyguard.startCutin(); } catch (e) {}
 }
 function resumeAfterAwakening() {
   // every combat deadline counted in frames moves by the frozen time, so nothing expired while frozen

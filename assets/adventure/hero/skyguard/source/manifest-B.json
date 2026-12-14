@@ -1,0 +1,125 @@
+{
+  "asset_id": "SKYGUARD-ANIMATION",
+  "version": "V1.0",
+  "batch": "B",
+  "status": "pending_producer_review",
+  "repo_ref": "6f9b4048601a9df0cc1d463275329b2aecd962fe",
+  "design": "SKYGUARD-UMBRELLA V1.1 B / approved Idle V1.5",
+  "original_reference_canvas_width": 1254,
+  "global_umbrella_scale": 1.28,
+  "engine_scale_note": "Keep existing 1254 refCanvasW denominator; do NOT scale by new PNG canvas width or height. Reuse existing pose offsets, feet and scaleMul.",
+  "original_frames_preserved": true,
+  "frames": [
+    {
+      "key": "block",
+      "file": "hero_skyguard_block.png",
+      "batch": "B",
+      "width": 1694,
+      "height": 1354,
+      "ax": 486,
+      "gy": 1191,
+      "feet": 11,
+      "top_padding": 100,
+      "right_padding": 440,
+      "original_file": "hero_umbrella_block.png",
+      "original_ax": 486,
+      "original_gy": 1091,
+      "grip": [
+        710,
+        759
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        148,
+        348,
+        1392,
+        1192
+      ],
+      "sha256": "3E373FD1073FBC8469CF8114D62BB183BBA44D693777A21025C93B0A3B935812",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_block.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_block.png"
+    },
+    {
+      "key": "fall",
+      "file": "hero_skyguard_fall.png",
+      "batch": "B",
+      "width": 1381,
+      "height": 1621,
+      "ax": 511,
+      "gy": 1321,
+      "feet": 4,
+      "top_padding": 290,
+      "right_padding": 200,
+      "original_file": "hero_umbrella_fall.png",
+      "original_ax": 511,
+      "original_gy": 1031,
+      "grip": [
+        698,
+        855
+      ],
+      "scale_mul": 1.15,
+      "alpha_bounds_inclusive": [
+        271,
+        110,
+        946,
+        1323
+      ],
+      "sha256": "72041B644F8D9F8EB33577FAFA7E9E85261545F2E8EACC53B9CE02FF3C068680",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_fall.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_fall.png"
+    },
+    {
+      "key": "hurt",
+      "file": "hero_skyguard_hurt.png",
+      "batch": "B",
+      "width": 1514,
+      "height": 1714,
+      "ax": 490,
+      "gy": 1661,
+      "feet": 11,
+      "top_padding": 460,
+      "right_padding": 260,
+      "original_file": "hero_umbrella_hurt.png",
+      "original_ax": 490,
+      "original_gy": 1201,
+      "grip": [
+        749,
+        1080
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        228,
+        135,
+        1250,
+        1664
+      ],
+      "sha256": "BEE97A273D1363D754158A63F3DC1C0DFD2872FA823C4623DE7DBD8849ADBCDD",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_hurt.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_hurt.png"
+    }
+  ],
+  "clips": {
+    "fall": [
+      "fall"
+    ],
+    "float": [
+      "fall"
+    ],
+    "glide": [
+      "fall"
+    ],
+    "hurt": [
+      "hurt"
+    ],
+    "block": [
+      "block"
+    ]
+  },
+  "notes": [
+    "Transparent canvas enlarged to accommodate approved long/wide artifact; original visible figure not rescaled. Original pixels used, only previously hidden hair filled where needed.",
+    "All source art remains untouched. New filenames and independent directory; use only while awoken.",
+    "Existing source uses one static frame for jump/fall/hover/glide/hurt/block, no new action or timing.",
+    "Block artwork uses a shortened straight shaft to keep usable guarding silhouette, but the canopy is bigger than original; engineering must assess visual overlap against existing block collision without changing it without PM approval.",
+    "Do not bake glow; no game logic changes; in-game visual acceptance pending."
+  ]
+}

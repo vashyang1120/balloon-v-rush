@@ -162,7 +162,7 @@ test('3-6 Patch 4 first delivery (A / B / C)', { timeout: 600000 }, async t => {
   });
 
   await t.test('C: first damage → formal golden ring; the whole fight freezes (harmless) until pickup + show; then resumes', async () => {
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate(async () => {
       const C = B36.combat.C, S = B36.core.S; T.calm(); player.invincible = 0; player.hp = 3;
       C.hp = B36_PARAMS.maxHp; C.firstDamage = false; C.awakened = false; C.treasure = null;
       // a fire ball and a water jet in flight, floating balloons, 小V on the left gun
@@ -189,11 +189,13 @@ test('3-6 Patch 4 first delivery (A / B / C)', { timeout: 600000 }, async t => {
       B36.core.releaseTurret(); ball.x = 900; ball.y = 100;
       const ring = C.treasure; T.ground(ring.x - 200); keys['ArrowRight'] = true;
       const n = T.until(() => C.treasure.state === 'collected', 400); keys['ArrowRight'] = false;
-      const show = boss36.debug().state;
-      const nr = T.until(() => boss36.debug().state === 'idle', 200);
+      const show = boss36.debug().state, cutin = !!royalCutin;
+      T.step(90); const showHeld = boss36.debug().state;            // SKYGUARD: frozen for as long as the cut-in plays
+      await new Promise(res => { const iv = setInterval(() => { if (!royalCutin) { clearInterval(iv); res(); } }, 40); });
+      const nr = boss36.debug().state === 'idle' ? 0 : T.until(() => boss36.debug().state === 'idle', 200);
       const after = { resistLeft: C.resistUntil - frameCount, inv: C.invulnMs, ballMoving: C.shots.includes(ball) ? (T.step(1), ball.x !== 900) : 'gone', frozenLog: C.frozenLog.slice(-1)[0] };
       S.spawner = false; S.balloons.length = 0; C.shots.length = 0;
-      return { st0, frozen, ringDrawn, qaBox, walkFrames: n, show, showFrames: nr, after, resistLeft0 };
+      return { st0, frozen, ringDrawn, qaBox, walkFrames: n, show, cutin, showHeld, showFrames: nr, after, resistLeft0 };
     });
     await shot('awaken');
     assert.equal(r.st0, 'awakenWait');
@@ -203,7 +205,7 @@ test('3-6 Patch 4 first delivery (A / B / C)', { timeout: 600000 }, async t => {
     assert.equal(r.frozen.hp, 3, 'frozen hazards are harmless'); assert.equal(r.frozen.inv, r.frozen.inv0, 'invulnerability paused');
     assert.ok(r.ringDrawn, 'formal golden ring art'); assert.ok(!r.qaBox, 'no QA box / text stand-in');
     assert.ok(r.walkFrames > 0, '小V walked to it'); assert.equal(r.show, 'awakenWait', 'still frozen during the awakening show');
-    assert.ok(r.showFrames > 60, 'show ' + r.showFrames);
+    assert.equal(r.cutin, true, 'the awakening cut-in plays'); assert.equal(r.showHeld, 'awakenWait'); assert.ok(r.showFrames >= 0 && r.showFrames < 5, 'resumes right after the cut-in: ' + r.showFrames);
     assert.equal(r.after.resistLeft > 0, true, 'combat timers resume where they stopped'); assert.equal(r.after.ballMoving, true, 'the ball flies on');
     assert.ok(r.after.frozenLog.frames > 120);
     assert.deepEqual(errors, []);
