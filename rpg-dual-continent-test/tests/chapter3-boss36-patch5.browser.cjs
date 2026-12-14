@@ -289,6 +289,7 @@ test('3-6 Patch 5 rules: TRANS facing, fire ball art / hitbox, F05 threshold, ti
   });
 
   await t.test('R03: every Boss form and walk frame stands on 小V\'s drawn sole line', async () => {
+    await page.waitForFunction(() => Object.keys(B36.entrance.FORMS).every(k => B36.ready('ent_' + k)), undefined, { timeout: 60000 });
     const r = await page.evaluate(() => {
       const cv = document.getElementById('gameCanvas'), c = cv.getContext('2d'), E = B36.entrance;
       const lowest = () => { const W = cv.width, Hh = cv.height, d = c.getImageData(0, 0, W, Hh).data, ky = Hh / CANVAS_H; for (let y = Hh - 1; y >= 0; y--) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 60) return y / ky; return null; };
