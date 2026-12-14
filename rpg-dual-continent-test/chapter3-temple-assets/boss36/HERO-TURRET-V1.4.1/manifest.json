@@ -1,0 +1,133 @@
+{
+  "version": "HERO-TURRET-V1.4.1",
+  "status": "approved art / final export",
+  "source": "V1.4 exact masks and approved near-side poses",
+  "canvas": [
+    512,
+    768
+  ],
+  "coordinateSystem": "image pixels, x right, y down",
+  "facing": "right",
+  "mirror": "left handled by engineering",
+  "scaleReference": {
+    "commonScaleInExistingV14Preview": 0.145,
+    "nominalExistingIdleVisibleHeightPx": 113.6,
+    "note": "Same proportional preview scale for all three poses; no rescaling or recropping performed."
+  },
+  "layersBackToFront": [
+    "existing official base",
+    "existing official barrel",
+    "independent hero"
+  ],
+  "poses": [
+    {
+      "id": "horizontal",
+      "file": "hero_turret_horizontal.png",
+      "footSoleAnchor": [
+        196,
+        740
+      ],
+      "footBaselineY": 740,
+      "approvedPlacementReference": [
+        256,
+        740
+      ],
+      "gripAnchor": [
+        384,
+        581
+      ],
+      "visibleNearHandCenter": [
+        350,
+        590
+      ],
+      "sourceArtOrientation": "right",
+      "previewPositionInOriginal1200x860": [
+        32.414,
+        60
+      ],
+      "note": "Grip anchor preserves approved V1.4 placement; may fall between the original two-hand grip, independent of visible near-hand center."
+    },
+    {
+      "id": "up",
+      "file": "hero_turret_up.png",
+      "footSoleAnchor": [
+        201,
+        740
+      ],
+      "footBaselineY": 740,
+      "approvedPlacementReference": [
+        256,
+        740
+      ],
+      "gripAnchor": [
+        379,
+        659
+      ],
+      "visibleNearHandCenter": [
+        350,
+        661
+      ],
+      "sourceArtOrientation": "right",
+      "previewPositionInOriginal1200x860": [
+        183.241,
+        60
+      ],
+      "note": "Grip anchor preserves approved V1.4 placement; may fall between the original two-hand grip, independent of visible near-hand center."
+    },
+    {
+      "id": "down",
+      "file": "hero_turret_down.png",
+      "footSoleAnchor": [
+        204,
+        740
+      ],
+      "footBaselineY": 740,
+      "approvedPlacementReference": [
+        256,
+        740
+      ],
+      "gripAnchor": [
+        407,
+        526
+      ],
+      "visibleNearHandCenter": [
+        375,
+        530
+      ],
+      "sourceArtOrientation": "right",
+      "previewPositionInOriginal1200x860": [
+        -45.016,
+        60
+      ],
+      "note": "Grip anchor preserves approved V1.4 placement; may fall between the original two-hand grip, independent of visible near-hand center."
+    }
+  ],
+  "notes": [
+    "No cannon, base, handle or other prop pixels in hero images.",
+    "Only three approved poses.",
+    "Far side omitted.",
+    "Actual rotation / cross-angle occlusion and placement pending Claude runtime integration."
+  ],
+  "poseRangesDegrees": {
+    "UP": [
+      15,
+      65
+    ],
+    "HORIZONTAL": [
+      -15,
+      15
+    ],
+    "DOWN": [
+      -65,
+      -15
+    ],
+    "convention": "positive up, relative to facing",
+    "boundary": "Shared endpoints at +/-15; PM range unchanged."
+  },
+  "anchorDefinitions": {
+    "footSoleAnchor": "Approximate center of the visible near-side shoe at common y=740.",
+    "approvedPlacementReference": "Original V1.4 character placement anchor retained for visual alignment.",
+    "gripAnchor": "Original V1.4 hand/handle alignment reference; not a new grip point.",
+    "visibleNearHandCenter": "Approximate visual center of visible fist."
+  }
+}
