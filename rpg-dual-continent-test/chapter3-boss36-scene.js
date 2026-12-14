@@ -173,11 +173,11 @@ B.hooks.reset.push(() => { G.on = false; G.armedAt = null; G.log.length = 0; });
   };
 }
 
-// ── Phone action button label (producer 2026-12-14): 擋/抓 · next to a gun 火砲 · operating a gun 放手 ──────
+// ── Phone action button label (producer 2026-12-14): 擋/抓 · next to a gun 火砲 · operating a gun / holding a balloon 放手 ──
 const ACTION = { idle: '擋/抓', gun: '火砲', operating: '放手' };
 function actionLabel() {
   const S = B.core.S;
-  if (S.turret) return ACTION.operating;
+  if (S.turret || S.hold) return ACTION.operating;                 // operating a gun / holding a balloon → 放手
   if (B.core.turretInReach()) return ACTION.gun;
   return ACTION.idle;
 }

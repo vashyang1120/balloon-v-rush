@@ -15,7 +15,9 @@ Object.assign(P, {
     rise: 1.15, wobblePx: 5, spawnGapMs: 700, minSpacingX: 80, xMin: 40, xMax: 920,
     w: 46, h: 53, r: 21, grabPadX: 26, grabPadY: 30, seed: 3606,
   },
-  hang: { string: 14, ceilingHandY: 56, regrabFrames: 24 },
+  // poseScale (producer 2026-12-14): the hanging pose is scaled so 小V's head (hair top → chin) matches the idle umbrella
+  // art in game: idle 317 src px × 0.1225 = 38.8 px, float 144 src px × 0.2317 = 33.4 px → × 1.16 (anchored at the hand)
+  hang: { string: 14, ceilingHandY: 56, regrabFrames: 24, poseScale: 1.16 },
   turret: { fireGapMs: 260, shellSpeed: 10.5, shellGravity: 0.16, shellR: 6, aimKeyPx: 6, aimTouchMul: 1.6, grabPadY: 96,
     // Boss direct hit: shells pass through the background Boss (no HP, "無效" shown at most this often)
     directPuffGapMs: 600,
@@ -223,6 +225,11 @@ const up = window.updatePlayer;
 window.updatePlayer = function () {
   if (!B.active()) return up.apply(this, arguments);
   const g = P.lowGravity;
+  // producer 2026-12-14: jump (Space / phone 跳) while operating a gun lets go of it and jumps right away
+  // (↑ stays the keyboard aim key on the gun, so it does not jump)
+  if (S.turret && !(B.inputLocked && B.inputLocked()) && (keys['Space'] || (typeof mobileBtn !== 'undefined' && mobileBtn.jump))) {
+    releaseTurret(); S.log.jumpRelease = (S.log.jumpRelease || 0) + 1; player.onGround = true;
+  }
   if (!S.hold && !S.turret) player.vy -= GRAVITY * (1 - g);       // net gravity this step = GRAVITY × g
   const vyBefore = player.vy;
   const r = up.apply(this, arguments);
@@ -334,7 +341,7 @@ const origDrawPlayer = window.drawPlayer;
 window.drawPlayer = function (cx) {
   if (!B.active() || !S.hold || !B.ready('core_floatPose')) return origDrawPlayer.apply(this, arguments);
   // existing 3-5 float pose (hand 285,60 / feet 457 on a 410×470 sheet)
-  const im = B.images.core_floatPose, s = (player.h + 12) / (457 - 60);
+  const im = B.images.core_floatPose, s = (player.h + 12) / (457 - 60) * (P.hang.poseScale || 1);
   const hx = player.x + player.w / 2 - cx, hy = player.y;
   ctx.save();
   if (player.invincible > 0 && frameCount % 6 < 3) ctx.globalAlpha = 0.4;

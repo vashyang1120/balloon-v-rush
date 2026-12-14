@@ -68,6 +68,43 @@ test('3-6 UI: layering, phone action label, aim stick', { timeout: 600000 }, asy
     assert.equal(await label(), '擋/抓');
   });
 
+  await t.test('holding a balloon → 放手; jump on the gun lets go and jumps (real key / phone 跳); hanging pose head = idle head', async () => {
+    await page.evaluate(() => { T.ground(300); const b = B36.core.spawnBalloon({ kind: 'blue', x: player.x + player.w / 2, y: player.y - 20 }); B36.core.grabBalloon(b); T.step(2); draw(); });
+    assert.equal(await label(), '放手');
+    await page.evaluate(() => { B36.core.releaseAll('qa'); B36.core.S.balloons.length = 0; T.ground(300); T.step(3); draw(); });
+    assert.equal(await label(), '擋/抓');
+    // keyboard Space on the gun
+    await page.evaluate(() => { const t = T.ledge('left'); B36.core.grabTurret(t); T.step(2); window.__y0 = player.y; });
+    await page.keyboard.down('Space'); await page.waitForTimeout(120); await page.keyboard.up('Space');
+    const k = await page.evaluate(() => ({ turret: !!B36.core.S.turret, rising: player.vy < 0 || player.y < __y0 - 5, log: B36.core.S.log.jumpRelease }));
+    assert.equal(k.turret, false); assert.equal(k.rising, true, JSON.stringify(k));
+    await page.waitForFunction(() => player.onGround, undefined, { timeout: 5000 });
+    // phone 跳 button (real touch) on the gun
+    await page.evaluate(() => { const t = T.ledge('right'); B36.core.grabTurret(t); T.step(2); window.__y0 = player.y; });
+    const jb = await page.locator('#btn-jump').boundingBox(), cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 3, x: jb.x + jb.width / 2, y: jb.y + jb.height / 2 }] });
+    await page.waitForTimeout(120);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const m = await page.evaluate(() => ({ turret: !!B36.core.S.turret, rising: player.vy < 0 || player.y < __y0 - 5 }));
+    assert.equal(m.turret, false); assert.equal(m.rising, true, JSON.stringify(m));
+    await page.waitForFunction(() => player.onGround, undefined, { timeout: 5000 });
+    // ↑ (keyboard aim) on the gun does not let go
+    await page.evaluate(() => { const t = T.ledge('left'); B36.core.grabTurret(t); T.step(2); });
+    await page.keyboard.down('ArrowUp'); await page.waitForTimeout(150); await page.keyboard.up('ArrowUp');
+    assert.equal(await page.evaluate(() => !!B36.core.S.turret), true, '↑ only aims');
+    await page.evaluate(() => { B36.core.releaseTurret(); T.ground(300); });
+    // hanging pose: drawn scale × 1.16 (head hair-top → chin 144 src px × s ≈ idle 38.8 px)
+    const h = await page.evaluate(() => {
+      const b = B36.core.spawnBalloon({ kind: 'blue', x: player.x + player.w / 2, y: player.y - 20 }); B36.core.grabBalloon(b); T.step(2);
+      const P = CanvasRenderingContext2D.prototype, o = P.drawImage; let w = null;
+      P.drawImage = function (im, x, y, dw) { if (im === B36.images.core_floatPose) w = dw; return o.apply(this, arguments); };
+      try { draw(); } finally { P.drawImage = o; }
+      B36.core.releaseAll('qa'); B36.core.S.balloons.length = 0; T.ground(300);
+      const s = w / 410; return { head: +(144 * s).toFixed(1), idleHead: +(317 * player.w * 2 * 1.28 / 1254).toFixed(1) };
+    });
+    assert.ok(Math.abs(h.head - h.idleHead) < 1, JSON.stringify(h));
+  });
+
   await t.test('aim stick only on the gun; ◀▶ hidden there; any direction (360°) by touch; off the gun ◀▶ back', async () => {
     const off = await page.evaluate(() => ({ stick: boss36.debug().scene.stick.shown, left: getComputedStyle(document.getElementById('btn-left')).visibility }));
     assert.equal(off.stick, false); assert.equal(off.left, 'visible');
