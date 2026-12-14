@@ -208,4 +208,44 @@ test('3-6 Patch 4 first delivery (A / B / C)', { timeout: 600000 }, async t => {
     assert.ok(r.after.frozenLog.frames > 120);
     assert.deepEqual(errors, []);
   });
+
+  await t.test('P4-R01: the jet is the approved waterfall texture turned to the attack, clipped to the hit width, from the muzzle', async () => {
+    await page.waitForFunction(() => B36.combat.JET_FRAMES.filter(Boolean).length === 4, undefined, { timeout: 30000 });
+    const r = await page.evaluate(() => {
+      const C = B36.combat.C; T.calm(); player.invincible = 9999; T.ground(150); B36.actions.b02water();
+      T.until(() => boss36.debug().state === 'waterJet'); T.step(2);
+      const used = [], clips = []; const di = ctx.drawImage, rc = ctx.rect, fr = ctx.fillRect;
+      ctx.drawImage = function (im) { if (B36.combat.JET_FRAMES.includes(im)) used.push(ctx.getTransform()); return di.apply(this, arguments); };
+      ctx.rect = function (x, y, w, h) { clips.push([x, y, w, h]); return rc.apply(this, arguments); };
+      let plain = false; ctx.fillRect = function (x, y, w, h) { if (Math.abs(h - B36_PARAMS.water.width) < 0.01 && String(ctx.fillStyle).includes('120')) plain = true; return fr.apply(this, arguments); };
+      draw(); ctx.drawImage = di; ctx.rect = rc; ctx.fillRect = fr;
+      const m = B36.combat.muzzle('water'), dir = C.jet.dir;
+      const band = clips.find(c => c[0] === 0 && Math.abs(c[3] - B36_PARAMS.water.width) < 0.01);
+      let n = 0; while (boss36.debug().state === 'waterJet') { T.step(1); n++; }
+      T.calm();
+      return { frames: used.length, band, plain, m, dir, jetMs: Math.round((n + 3) * 16.667), w: B36_PARAMS.water.width, L: B36_PARAMS.water.length };
+    });
+    assert.ok(r.frames >= 2, 'texture layers drawn: ' + r.frames); assert.ok(!r.plain, 'no plain blue rectangle');
+    assert.deepEqual(r.band, [0, -r.w / 2, r.L, r.w], 'clipped to the jet width / length from the muzzle');
+    assert.ok(Math.abs(r.jetMs - 500) <= 34, 'jet ' + r.jetMs + ' ms');
+  });
+
+  await t.test('P4-R03: 小V uses the existing umbrella animation set (idle / run / jump / float / block / hurt)', async () => {
+    await page.evaluate(() => B36.prepareUmbrellaHero());
+    await page.waitForFunction(() => ['idle', 'run1', 'jump', 'fall', 'hurt', 'block'].every(k => c2UmbArtReady(k)), undefined, { timeout: 30000 });
+    const r = await page.evaluate(() => {
+      const k = () => { draw(); return _heroLastArtKey; }, out = {};
+      T.calm(); player.invincible = 0; T.ground(300); T.step(3); out.idle = k();
+      keys['ArrowRight'] = true; T.step(12); out.run = k(); keys['ArrowRight'] = false;
+      T.ground(300); keys['ArrowUp'] = true; T.step(1); keys['ArrowUp'] = false; T.step(5); out.jump = k();
+      player.x = CANVAS_W / 2 - player.w / 2; player.y = GROUND_Y - player.h; player.onGround = true; T.step(120); out.vent = k();
+      T.ground(300); player.c2Block = true; out.block = k(); player.c2Block = false;
+      player.invincible = 40; player.popScare = 20; out.hurt = k(); player.invincible = 0; player.popScare = 0;
+      out.equipped = umbEquipped(); T.ground(300);
+      return out;
+    });
+    assert.equal(r.equipped, true);
+    assert.equal(r.idle, 'umb_idle'); assert.match(r.run, /^umb_run[1-5]$/); assert.equal(r.jump, 'umb_jump');
+    assert.equal(r.vent, 'umb_fall'); assert.equal(r.block, 'umb_block'); assert.equal(r.hurt, 'umb_hurt');
+  });
 });

@@ -307,6 +307,29 @@ function drawRig(pose) {
   RIGLIB.draw(ctx, rigImages, sol, tf, { glow });
   trace?.push('boss-rig');
 }
+// P4-R03: 小V's umbrella animation set (idle / run ×5 / jump / fall / hurt / block). The 3-6 test entry starts after
+// the shared asset boot, when the normal c2umbrella group would only be applied at the next level change — so,
+// exactly like the 3-5 direct entry (chapter3-temple.js prepareTempleUmbrella), load and apply the same entries now.
+// The existing c2UmbArtKey / drawUmbrellaHero rules then pick the pose from the real state; nothing new is drawn.
+let umbPrepared = null;
+function prepareUmbrellaHero() {
+  if (umbPrepared || typeof c2UmbArtEntries !== 'function') return umbPrepared;
+  const loader = window.AdventureAssetLoader;
+  umbPrepared = Promise.all(c2UmbArtEntries().map(async entry => {
+    const key = entry.label.slice('umbrella:'.length);
+    if (c2UmbArtReady(key)) return;
+    try {
+      const pinned = path => new URL('../' + path, location.href).href;
+      const { value } = await loader.load(loader.candidates(entry.path, [], pinned, GAME_VERSION), { priority: loader.Priority.SCENE }, blob => loader.imageFromBlob(blob));
+      entry.apply(value);
+    } catch (e) {
+      const record = getAssetRecord(entry);
+      if (record.status === 'failed') resetFailedAsset(record);
+      await loadImageRecord(record); applyAssetRecord(record);
+    }
+  })).catch(e => console.warn('[3-6] umbrella hero art', e));
+  return umbPrepared;
+}
 hooks.reset.push(() => { rig.st = { fire: {}, water: {} }; rig.sol = null; rig.hurtFrames = 0; });
 hooks.state.push(next => { if (next === 'dormant') { rig.st = { fire: {}, water: {} }; rig.sol = null; } });
 const rigScreen = (p, tf = rigTf()) => ({ x: tf.x + p[0] * tf.k, y: tf.y + p[1] * tf.k });
@@ -416,7 +439,7 @@ wrap('getChapterDisplayTitle', o => function () { return active() ? '3-6 Boss �
 wrap('drawPlayer', o => function () { if (active()) trace?.push('player'); return o.apply(this, arguments); });
 wrap('update', o => function () {
   const r = o.apply(this, arguments);
-  if (active() && gameState === 'playing') { stepBoss(); run('step'); rigStep(); }
+  if (active() && gameState === 'playing') { prepareUmbrellaHero(); stepBoss(); run('step'); rigStep(); }
   return r;
 });
 wrap('drawChapter2ForegroundProps', o => function () {
@@ -526,6 +549,7 @@ window.boss36 = Object.freeze({
 const B36 = window.B36 = {
   VERSION, ARENA, ART, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query,
   A24_CANVAS, renderPanel, run,
+  prepareUmbrellaHero,
   rig: {
     lib: RIGLIB, state: rig, place: RIG_PLACE, ready: rigReady, tf: rigTf, step: rigStep, solution: rigSolution, screen: rigScreen, head: rigHead,
     setGoal: fn => { rig.goal = fn; },
