@@ -53,7 +53,7 @@ if (typeof SFX_DEFS === 'object') {
   E.stepSounds.forEach((k, i) => { if (!SFX_DEFS[k]) SFX_DEFS[k] = { path: 'chapter3/boss36/sfx_merchant_step_0' + (i + 1) + '.mp3', vol: 0.85, minGapMs: 120, maxVoices: 2 }; });
 }
 // Event sounds: existing formal resources where one fits; null = hook kept, no sound delivered (listed in the report)
-E.sfx = { charge: 'chargeUp', burst: 'b36H2Explosion', impact: 'bossWallImpact', reveal: null, growth: null, dust: null, complete: null };
+E.sfx = { steal: null, charge: 'chargeUp', burst: 'b36H2Explosion', impact: 'bossWallImpact', reveal: null, growth: null, dust: null, complete: null };
 
 // ── Art ───────────────────────────────────────────────────────────────────────────────────────────
 const FORMS = {
@@ -126,9 +126,10 @@ Object.assign(B.STATES, {
 B.STATES.entry.next = 'heroRun';
 SEQ.forEach(s => LOCKED.add(s));
 const PRE_GROWTH = new Set(['entry', 'dormant', ...SEQ.slice(0, SEQ.indexOf('bgGrow'))]);
-const STARTLED = new Set(SEQ.slice(SEQ.indexOf('trans02'), SEQ.indexOf('bgGrow') + 1));
+const STARTLED = new Set(['steal', 'stage1Talk2', ...SEQ.slice(SEQ.indexOf('trans02'), SEQ.indexOf('bgGrow') + 1)]);
+const PRE_STEAL = new Set(['entry', 'dormant', ...SEQ.slice(0, SEQ.indexOf('steal') + 1)]);
 
-const R = { heroX: E.heroStartX, m: null, x3: null, stepVoice: null, stepN: 0, chargeOn: false, dust: [], log: [], talks: {}, sessionShown: {}, missing: {} };
+const R = { heroX: E.heroStartX, m: null, x3: null, stolen: false, loot: [], stepVoice: null, stepN: 0, chargeOn: false, dust: [], log: [], talks: {}, sessionShown: {}, missing: {} };
 const ms = () => B.boss.t * 16.667;
 
 // Background Boss placement during the entrance (chapter3-boss36.js bossPose → B36.poseOverride)
@@ -232,7 +233,7 @@ function talkStep(id, state, next, t) {
 // ── Flow ──────────────────────────────────────────────────────────────────────────────────────────
 B.hooks.state.push(next => {
   if (!B.active()) return;
-  if (next === 'entry') { B.core.S.balloons.length = 0; B.core.S.drops.length = 0; R.heroX = E.heroStartX; R.m = null; R.x3 = null; R.dust.length = 0; R.stepN = 0; stopStep(); charge(false); preloadSounds(); bindPortraits(); }
+  if (next === 'entry') { B.core.S.balloons.length = 0; B.core.S.drops.length = 0; R.heroX = E.heroStartX; R.m = null; R.x3 = null; R.stolen = false; R.loot = []; lootList().forEach(k => { try { weaponHudImg(k); } catch (e) {} }); R.dust.length = 0; R.stepN = 0; stopStep(); charge(false); preloadSounds(); bindPortraits(); }
   if (next !== 'merchantWalk' && next !== 's3Exit') stopStep();
   if (!['trans01', 'trans04'].includes(next)) charge(false);
   IN.anim.emit('enter:' + next);
@@ -241,6 +242,7 @@ B.hooks.state.push(next => {
     case 'merchantWalk': R.m = { x: E.merchStartX, idx: 0, acc: 0, footfalls: 0 }; footfall(); break;
     case 'stage1Talk': if (!startTalk(E.stage1SceneId, 'stage1Talk')) { IN.anim.emit('talkSkipped', { id: E.stage1SceneId, reason: R.talks[E.stage1SceneId].skipped }); B.setState('steal'); } break;
     case 'stage1Talk2': if (!startTalk(E.stage1bSceneId, 'stage1Talk2')) { IN.anim.emit('talkSkipped', { id: E.stage1bSceneId, reason: R.talks[E.stage1bSceneId].skipped }); B.setState('trans01'); } break;
+    case 'steal': R.loot = lootList().map((k, i) => ({ k, i })); sfx('steal'); shake(2, 700); IN.anim.emit('stealStart', { items: R.loot.map(l => l.k) }); break;
     case 'trans01': charge(true); shake(2, 900); break;
     case 'trans02': sfx('burst'); shake(5, 380); flash(0.45, 200); break;
     case 'trans03': sfx('reveal'); flash(0.25, 160); break;
@@ -286,6 +288,7 @@ B.hooks.boss.push((state, t) => {
     }
     if (m.x - exitLeftPx() - cameraX > CANVAS_W + E.exit.offMargin) { m.done = true; B.setState('bgGather'); return; }
   }
+  if (state === 'steal' && !R.stolen && t * 16.667 >= STEAL.hudSwapMs) { R.stolen = true; IN.anim.emit('equipmentTaken', { items: R.loot.map(l => l.k) }); }
   if (state === 'stage1Talk') talkStep(E.stage1SceneId, 'stage1Talk', 'steal', t);
   if (state === 'stage1Talk2') talkStep(E.stage1bSceneId, 'stage1Talk2', 'trans01', t);
   if (state === 'stage3Talk') talkStep(E.stage3SceneId, 'stage3Talk', 'spirit', t);
@@ -310,6 +313,82 @@ B.hooks.overlay.push(() => {
   if (gameState !== 'playing' || (typeof rpgActive !== 'undefined' && rpgActive) || document.hidden) { stopStep(); charge(false); }
 });
 B.hooks.reset.push(() => { stopStep(); charge(false); R.dust.length = 0; R.m = null; R.x3 = null; preloadSounds(); bindPortraits(); });
+
+// ── Patch 5 C: the equipment steal ────────────────────────────────────────────────────────────────
+// Presentation only. The Boss-fight equipment limits are the existing ones (chapter3-boss36-core.js: sword, hammer,
+// shield, winged boots and the invincible star are stashed — never deleted — for 3-6 and given back on leaving); this
+// makes the story show it: the icons of what 小V actually carries fly from 小V to the trickster, and the HUD weapon card
+// shows his weapon until that moment, then the umbrella card (the umbrella is deliberately left to him).
+const STEAL = { castMs: 700, gatherMs: [350, 950], flyStartMs: 950, flyMs: 850, staggerMs: 120, hudSwapMs: 950, iconPx: 46 };
+function lootList() {
+  const L = [];
+  try {
+    if (equippedSword && equippedSword.id) L.push('basicSword');
+    if (equippedHammer && equippedHammer.id) L.push('basicHammer');
+    const inv = typeof v395Inv === 'function' ? v395Inv() : null;
+    if (inv && inv.equip.shield) L.push('vShield');
+    if (inv && inv.equip.boots) L.push('wingedBoots');
+    if (inv && (inv.items || {}).invincibleStar > 0) L.push('invincibleStar');
+  } catch (e) {}
+  if (!L.length) L.push('basicSword', 'basicHammer');   // nothing carried (e.g. a fresh QA save): the chapter's own weapons
+  return L;
+}
+const stolenNow = () => R.stolen || !PRE_STEAL.has(B.boss.state);
+// HUD: until the steal, the card shows the weapon 小V brought (the existing card, its own art and durability)
+{
+  const orig = window.drawWeaponDogHud;
+  if (typeof orig === 'function') window.drawWeaponDogHud = function (pad, equipment) {
+    if (B.active() && !equipment && !stolenNow()) {
+      const st = B.core.S.stash, hammerFirst = st && st.slot === 'hammer';
+      const pick = [hammerFirst ? 'hammer' : 'sword', hammerFirst ? 'sword' : 'hammer'].find(k => (k === 'hammer' ? equippedHammer : equippedSword).id);
+      if (pick) {
+        const it = pick === 'hammer' ? equippedHammer : equippedSword;
+        return orig.call(this, pad, { id: pick, name: pick === 'hammer' ? '氣球槌' : '氣球劍', image: weaponHudImg(pick === 'hammer' ? 'basicHammer' : 'basicSword') || undefined,
+          quantity: it.currentDur + '/' + it.maxDur, currentDur: it.currentDur, maxDur: it.maxDur });
+      }
+    }
+    return orig.apply(this, arguments);
+  };
+}
+function stealIcons(cx) {
+  if (B.boss.state !== 'steal' || !R.loot.length) return;
+  const t = ms(), from = { x: player.x - cx + player.w / 2, y: player.y + player.h * 0.35 }, to = { x: E.merchStopX - cx - 26, y: GROUND_Y - H * 0.62 };
+  for (const l of R.loot) {
+    const k = (t - STEAL.flyStartMs - l.i * STEAL.staggerMs) / STEAL.flyMs;
+    if (k < 0 || k > 1) continue;
+    const e = ease(k), mx = (from.x + to.x) / 2, my = Math.min(from.y, to.y) - 150 - l.i * 14;
+    const P = u => ({ x: (1 - u) * (1 - u) * from.x + 2 * (1 - u) * u * mx + u * u * to.x, y: (1 - u) * (1 - u) * from.y + 2 * (1 - u) * u * my + u * u * to.y });
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let j = 1; j <= 6; j++) {                                   // purple magic trail
+      const q = P(Math.max(0, e - j * 0.035)), r = 14 - j * 1.6;
+      const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r * 1.8);
+      g.addColorStop(0, 'rgba(200,120,255,' + (0.5 * (1 - j / 7)).toFixed(3) + ')'); g.addColorStop(1, 'rgba(120,40,220,0)');
+      ctx.fillStyle = g; ctx.fillRect(q.x - r * 2, q.y - r * 2, r * 4, r * 4);
+    }
+    ctx.restore();
+    const q = P(e), im = (() => { try { return weaponHudImg(l.k); } catch (err) { return null; } })();
+    const sz = STEAL.iconPx * Math.min(1, 0.4 + k * 6) * (1 - 0.5 * ease((k - 0.6) / 0.4));
+    ctx.save(); ctx.globalAlpha *= 1 - clamp((k - 0.82) / 0.18);
+    ctx.shadowColor = 'rgba(190,110,255,0.95)'; ctx.shadowBlur = 14;
+    if (im) ctx.drawImage(im, q.x - sz / 2, q.y - sz / 2, sz, sz * (im.height || im.naturalHeight) / (im.width || im.naturalWidth));
+    ctx.restore();
+  }
+}
+function stealMagic(cx) {
+  if (B.boss.state !== 'steal') return;
+  const t = ms(), d = t / E.ms.steal, x = E.merchStopX - cx, cy = GROUND_Y - H * 0.55;
+  // the trickster casts: purple swirl / vortex at his hand, then it closes once the loot is in
+  const on = clamp(t / 250) * (1 - clamp((t - 2100) / 500));
+  fx('sheet2_swirl', x - 18, cy, H * 1.5, { alpha: 0.65 * on, add: true, rot: t / 260 });
+  fx('vortex', x - 26, GROUND_Y - H * 0.62, H * 0.9 * (0.6 + 0.4 * on), { alpha: 0.8 * on, add: true, rot: -t / 140 });
+  fx('foot_mist', x, GROUND_Y + 4, H * 2, { ay: 1, alpha: 0.5 * on });
+  // the magic wraps around 小V before the equipment is pulled away
+  const g0 = STEAL.gatherMs[0], g1 = STEAL.gatherMs[1];
+  if (t > g0 && t < g1 + 250) {
+    const k = clamp((t - g0) / (g1 - g0)), px = player.x - cx + player.w / 2, py = player.y + player.h * 0.45;
+    fx('gather', px, py, H * (2.4 - 1.4 * ease(k)), { alpha: 0.8 * (1 - clamp((t - g1) / 250)), add: true, rot: t / 300 });
+  }
+}
 
 // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────
 function drawForm(key, x, sole, k, alpha) {
@@ -353,6 +432,7 @@ B.hooks.front.push(cx => {
     if (n === 2 && t < 600) fx('sheet2_burst_mid', x, cy, hC * (0.9 + 1.1 * ease(t / 450)), { alpha: 1 - clamp((t - 250) / 350), add: true });
     if (n === 5 && t < 800) fx('sheet2_burst_big', x, cy, hC * (1.4 + 1.2 * ease(t / 500)), { alpha: 1 - clamp((t - 350) / 450), add: true });
   }
+  if (s === 'steal') stealMagic(cx);
   if (s === 's3Hold') fx('foot_mist', x, y + 4, hC * 2.2, { ay: 1, alpha: 0.5 * (1 - ease(d)) });
   // the character (stage-1 Idle / key pose) — charge poses keep their own lowered height. Stage-3 Idle faces 小V
   // (mirrored) while it pauses, then turns right (native) before walking out.
@@ -411,6 +491,7 @@ B.hooks.frontTop.push(Object.assign(cx => {
   if (!B.active() || !R.dust.length) return;
   for (const d of R.dust) fx(d.rock ? 'sheet2_dust_rocks' : 'ceiling_dust', d.x - cx, d.y, (d.rock ? 70 : 90) * d.s, { ay: 0, alpha: (1 - d.age / 90) * 0.9 });
 }, { z: 5 }));
+B.hooks.frontTop.push(Object.assign(cx => { if (B.active()) stealIcons(cx); }, { z: 6 }));
 B.hooks.frontTop.sort((a, b) => (a.z || 0) - (b.z || 0));
 B.hooks.overlay.push(() => {
   if (!flashFx) return;
@@ -422,6 +503,7 @@ B.hooks.overlay.push(() => {
 // ── Debug ─────────────────────────────────────────────────────────────────────────────────────────
 B.hooks.debug.push(() => ({ entrance: {
   heroX: Math.round(R.heroX), merchant: R.m ? { x: Math.round(R.m.x), frame: E.walkSeq[R.m.idx], footfalls: R.m.footfalls, stopped: !!R.m.stopped } : null,
+  stolen: stolenNow(), loot: R.loot.map(l => l.k),
   exit: R.x3 ? { x: Math.round(R.x3.x), frame: E.walkSeq[R.x3.idx], footfalls: R.x3.footfalls, done: !!R.x3.done, leftEdge: Math.round(R.x3.x - exitLeftPx() - cameraX) } : null,
   talks: JSON.parse(JSON.stringify(R.talks)), sessionShown: Object.assign({}, R.sessionShown), sfxMissing: Object.assign({}, R.missing),
   charge: R.chargeOn, stepVoice: !!(R.stepVoice && !R.stepVoice.ended), footfallLog: R.log.slice(-20),
