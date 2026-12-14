@@ -1,7 +1,7 @@
 // Chapter 3-6 — B04-A Boss entrance (presentation flow and state control).
 // Loaded after chapter3-boss36.js / -combat.js / -core.js; does nothing outside the 3-6 QA entry.
-// Spec: docs/development/chapter3-boss36/DESIGN.md §B04. Lines of dialogue are NOT written here: the PM supplies them
-// (window.B36_INTRO_SCRIPT); until then a clearly labelled QA slot stands in for the conversation.
+// Spec: docs/development/chapter3-boss36/DESIGN.md §B04. Patch 5: the formal entrance and its approved lines live in
+// chapter3-boss36-entrance.js; this file keeps the lock, 星靈, retry, the event bus and the ready / fight start.
 (() => {
 'use strict';
 const B = window.B36;
@@ -78,9 +78,9 @@ if (typeof origInp === 'function') {
   window.inp = function (action) { if (inputLocked()) return false; return origInp.apply(this, arguments); };
 }
 
-// ── Dialogue slot ─────────────────────────────────────────────────────────────────────────────────
-const script = () => (Array.isArray(window.B36_INTRO_SCRIPT) && window.B36_INTRO_SCRIPT.length ? window.B36_INTRO_SCRIPT : null);
-if (typeof RPG_SPEAKERS === 'object' && !RPG_SPEAKERS.b36qa) RPG_SPEAKERS.b36qa = { name: '【QA 預留】3-6 登場對話', side: 'right' };
+// ── Dialogue ──────────────────────────────────────────────────────────────────────────────────────
+// Patch 5: the formal entrance (chapter3-boss36-entrance.js) carries the approved RPG V1.1 lines; the B04-A 'talk'
+// slot is no longer reached (entry → heroRun) and no QA placeholder page exists any more.
 const origBuild = window.rpgBuildScene;
 window.rpgBuildScene = function (id) {
   if (id === I.spiritSceneId && B.active()) {
@@ -88,30 +88,12 @@ window.rpgBuildScene = function (id) {
     return { id, title: '3-6 星靈提示', policy: 'bossIntro', saveHistory: false, left: null, right: 'star_spirit_normal',
       pages: I.spiritLines.map(text => ({ sp: 'spirit', face: 'star_spirit_normal', text })) };
   }
-  if (id !== I.sceneId || !B.active()) return origBuild.apply(this, arguments);
-  const lines = script();
-  if (lines) {
-    // PM-supplied lines: same policy as the 2-4 Boss entrance (bossIntro: 'first' mode once per player,
-    // full mode once per page session, retries do not force a replay).
-    return { id: I.sceneId, title: '3-6 詐術師登場', policy: 'bossIntro', saveHistory: true, left: null, right: null,
-      pages: lines.map(l => Object.assign({}, l)) };
-  }
-  // No approved lines yet → a labelled placeholder page (never saved as seen, never added to the notes).
-  return { id: I.sceneId, title: '3-6 登場對話（待補）', saveHistory: false, repeatable: true, left: null, right: null, pages: [
-    { sp: 'b36qa', face: null, instant: true, text: '（這裡是詐術師登場對話的位置。台詞及 A33／A34 立繪待 PM 提供，程式不自行撰寫。）' } ] };
+  if (id === I.sceneId && B.active()) return null;
+  return origBuild.apply(this, arguments);
 };
-function talkWanted() {
-  if (script()) return true;                                   // the RPG system applies bossIntro by itself
-  if (typeof rpgGetMode === 'function' && rpgGetMode() === 'off') return false;
-  return !R.sessionTalkShown;                                   // placeholder: once per page session, like bossIntro "full"
-}
 function startTalk() {
-  R.talk = { requested: false, shown: false, skippedReason: null };
-  if (!talkWanted()) { R.talk.skippedReason = R.sessionTalkShown ? 'already-shown-this-session' : 'mode-off'; return false; }
-  const ok = typeof rpgRequest === 'function' && rpgRequest(I.sceneId, () => B.boss.state === 'talk');
-  R.talk.requested = !!ok;
-  if (!ok) R.talk.skippedReason = 'rpg-declined';
-  return ok;
+  R.talk = { requested: false, shown: false, skippedReason: 'no-scene' };
+  return false;
 }
 
 // ── Flow ──────────────────────────────────────────────────────────────────────────────────────────
@@ -226,7 +208,7 @@ B.hooks.status.push(out => {
 // ── Debug / QA ────────────────────────────────────────────────────────────────────────────────────
 B.hooks.debug.push(() => ({ intro: {
   attempt: R.attempt, mode: R.mode, locked: inputLocked(), talk: R.talk && Object.assign({}, R.talk), spirit: R.spirit && Object.assign({}, R.spirit), sessionTalkShown: R.sessionTalkShown,
-  script: !!script(), events: R.events.map(e => e.name), cuesMissing: Object.assign({}, R.cuesMissing), retryMode: I.retry,
+  events: R.events.map(e => e.name), cuesMissing: Object.assign({}, R.cuesMissing), retryMode: I.retry,
 } }));
 Object.assign(B.actions, {
   b04first: () => { R.sessionTalkShown = false; player.x = B.ARENA.start.x; player.y = GROUND_Y - player.h; player.vx = 0; B.run('reset'); B.setState('dormant'); },

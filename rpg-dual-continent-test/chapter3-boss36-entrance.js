@@ -6,7 +6,9 @@
 //  → heroStop     … leather-shoe footsteps are heard
 //  → merchantWalk Stage-1 merchant walks in from the right (BOSS-D-WALK-V1.3-LOCK 1-2-3-4-5-4-3-2, 180 ms, footfall SFX)
 //  → merchantStop stops on a footfall (footsteps stop with him), Stage-1 Idle
-//  → stage1Talk   Stage-1 RPG (merchant still friendly) — lines pending (PM), formal portrait
+//  → stage1Talk   Stage-1 RPG, part 1 (Patch 5 B: producer-approved RPG V1.1 lines, formal portraits)
+//  → steal        the trickster takes 小V's equipment (Patch 5 C) — the RPG closes for it
+//  → stage1Talk2  Stage-1 RPG, part 2
 //  → trans01..06  BOSS-D-TRANS-V1.0 key poses (facing 小V) with layered purple FX, camera shake, ceiling dust; 小V startled (3-5 A51)
 //  → s3Hold       Stage-3 Idle, facing 小V, a short pause                                   (Patch 5 A02 / D)
 //  → s3Turn       turns right (the same Idle, unmirrored)
@@ -14,7 +16,7 @@
 //  → bgGather     magic gathers in the background, rumble, shake, ceiling dust
 //  → bgGrow       the background Boss rig itself grows out of the magic (behind the floor) — the foreground Stage 3
 //                 is never enlarged and moved to the background
-//  → stage3Talk   Stage-3 RPG (taunting) — BOSS-D-RPG-stage3-V1.0 portrait, lines pending (PM)
+//  → stage3Talk   Stage-3 RPG (Patch 5 E: approved V1.1 lines) — BOSS-D-RPG-stage3-V1.0 portraits
 //  → spirit → ready (name + HP bar) → idle: controls back, umbrella out, 2-4 橘子王 Boss BGM starts
 // No RPG at stage 2. No BGM before the fight (event SFX only). Hit logic never waits on any of this.
 (() => {
@@ -38,13 +40,13 @@ const E = P.entrance = {
   stepSrcPx: 103,
   stepSounds: ['b36Step1', 'b36Step2', 'b36Step3', 'b36Step4'], stepVolOff: 0.6,
   merchStopMs: 500,
-  ms: { trans01: 1100, trans02: 900, trans03: 1100, trans04: 1000, trans05: 900, trans06: 1000,
+  ms: { steal: 2600, trans01: 1100, trans02: 900, trans03: 1100, trans04: 1000, trans05: 900, trans06: 1000,
         s3Hold: 700, s3Turn: 350, bgGather: 1100, bgGrow: 1900 },
   // Patch 5 D: Stage-3 exit walk (BOSS-D-WALK-STAGE3-V1.0): 1.80H / 422, sole (220, 494), frames 1 and 5 are footfalls.
   // Planted shoe travels ≈ 40 src px per exposure (frame 2 → 4: 250 → 172 px centre) → 160 src px per half cycle.
   exit: { walkMs: 150, stepSrcPx: 160, contactIdx: [0, 4], leftSrc: 31, offMargin: 12 },
   bg: { scale0: 0.3, settleMs: 400 },              // background giant grows from 30 % (behind the floor) to its locked size
-  stage1SceneId: 'rpg036_stage1', stage3SceneId: 'rpg036_stage3',
+  stage1SceneId: 'rpg036_stage1', stage1bSceneId: 'rpg036_stage1b', stage3SceneId: 'rpg036_stage3',
 };
 // SFX: footsteps cut from the producer's soundreality-footsteps-walking-boots-parquet-1 (1st footstep never used)
 if (typeof SFX_DEFS === 'object') {
@@ -93,19 +95,21 @@ function bindPortraits() {
   for (const k of Object.keys(S3)) bindOne('b36_s3' + k, 'rpg_s3' + k);
 }
 if (typeof RPG_SPEAKERS === 'object') {
-  RPG_SPEAKERS.b36merchant = RPG_SPEAKERS.b36merchant || { name: '神祕攤販', side: 'right' };
+  RPG_SPEAKERS.b36merchant = { name: '神秘攤販', side: 'right' };                 // RPG V1.1 speaker name
   RPG_SPEAKERS.b36trickster = RPG_SPEAKERS.b36trickster || { name: '詐術師', side: 'right' };
 }
 
 // ── States ────────────────────────────────────────────────────────────────────────────────────────
-const SEQ = ['heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04',
+const SEQ = ['heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'steal', 'stage1Talk2', 'trans01', 'trans02', 'trans03', 'trans04',
   'trans05', 'trans06', 's3Hold', 's3Turn', 's3Exit', 'bgGather', 'bgGrow', 'stage3Talk'];
 Object.assign(B.STATES, {
   heroRun: { label: '小V跑進場（鎖操作）' },
   heroStop: { label: '小V停下', frames: fr(E.heroStopMs), next: 'merchantWalk' },
   merchantWalk: { label: '攤販走進場（皮鞋腳步聲）' },
   merchantStop: { label: '攤販停下', frames: fr(E.merchStopMs), next: 'stage1Talk' },
-  stage1Talk: { label: '第一型態 RPG（遊戲暫停）' },
+  stage1Talk: { label: '第一型態 RPG 前段（遊戲暫停）' },
+  steal: { label: '奪取裝備', frames: fr(E.ms.steal), next: 'stage1Talk2' },
+  stage1Talk2: { label: '第一型態 RPG 後段（遊戲暫停）' },
   trans01: { label: 'TRANS-01 低頭蓄力', frames: fr(E.ms.trans01), next: 'trans02' },
   trans02: { label: 'TRANS-02 初次爆氣', frames: fr(E.ms.trans02), next: 'trans03' },
   trans03: { label: 'TRANS-03 真身揭露', frames: fr(E.ms.trans03), next: 'trans04' },
@@ -163,35 +167,58 @@ function footfall(m = R.m, who = 'stage1') {
 }
 function preloadSounds() { try { [...E.stepSounds, E.sfx.burst, E.sfx.impact, E.sfx.charge].forEach(k => k && sfxLoad(k)); } catch (e) {} }
 
-// ── RPG slots (formal portraits; lines are the PM's — until then a labelled placeholder page) ─────────────
-const lines = id => {
-  const s = window.B36_INTRO_SCRIPT;
-  if (!s) return null;
-  if (Array.isArray(s)) return id === E.stage1SceneId && s.length ? s : null;     // older single-array form = stage 1
-  const l = s[id === E.stage1SceneId ? 'stage1' : 'stage3'];
-  return Array.isArray(l) && l.length ? l : null;
-};
+// ── RPG V1.1 (producer-approved lines, used verbatim; no placeholder pages) ─────────────────────────────
+// Faces: 小V uses the existing formal expressions; the Stage-1 merchant has one approved portrait (the 3-5 friendly
+// merchant) — it stands in for 親切微笑 / 神秘微笑 / 邪笑 (closest approved art, nothing new drawn). Stage 3 uses
+// BOSS-D-RPG-stage3-V1.0 (A = 自信邪笑, B = 狂妄大笑).
+const M = text => ({ sp: 'b36merchant', face: 'b36_merchant', text });
+const V = (face, text) => ({ sp: 'balloonv', face, text });
+const T = (k, text) => ({ sp: 'b36trickster', face: 'b36_s3' + k, text });
+const SCRIPT = Object.freeze({
+  rpg036_stage1: [
+    M('哎呀呀！我們又見面了。'),                                              // 親切微笑
+    V('balloonv_surprised', '是你！你怎麼會在這裡？'),                        // 驚訝
+    M('真了不起，竟然能一路闖過那些機關，來到神殿深處。'),                     // 親切微笑
+    V('balloonv_confused', '你到底是誰？為什麼對這座神殿這麼熟悉？'),          // 疑惑
+    M('呵呵……既然你都走到這裡了，也沒有繼續隱瞞的必要了。'),                  // 神秘微笑
+    M('不過，在那之前……你的那些裝備，就先交給我保管吧！'),
+  ],
+  // (RPG closes → the equipment steal)
+  rpg036_stage1b: [
+    V('balloonv_panic', '咦？！我的裝備！你做了什麼？！'),                    // 驚慌
+    M('哈哈哈！沒有了那些裝備，你還能做些什麼呢？'),                          // 邪笑
+    M('至於那把可笑的氣球雨傘……就留給你吧！'),
+    V('balloonv_angry', '可惡！快把我的裝備還給我！'),                        // 生氣
+    M('想拿回去？那就憑你的本事吧！'),                                        // 邪笑
+    M('現在，就讓你見識一下我真正的力量！'),
+  ],
+  // (RPG closes → the two transformations)
+  rpg036_stage3: [
+    T('B', '哈哈哈哈！看見了嗎？這才是我真正的力量！'),                       // RPG-B 狂妄大笑
+    V('balloonv_surprised', '好……好大！'),                                    // 驚訝
+    T('A', '怎麼樣？現在的你，只剩下一把氣球雨傘了！'),                       // RPG-A 自信邪笑
+    T('A', '難不成，你還想用那把雨傘打敗我？'),
+    T('B', '哈哈哈哈！真是不自量力！'),                                       // RPG-B 狂妄大笑
+    V('balloonv_heroic', '別小看我的氣球雨傘！'),                             // 堅定
+    V('balloonv_heroic', '就算沒有其他裝備，我也一定會找到打敗你的方法！'),
+  ],
+});
+const TITLES = { rpg036_stage1: '3-6 神秘攤販', rpg036_stage1b: '3-6 神秘攤販', rpg036_stage3: '3-6 詐術師' };
 {
   const build = window.rpgBuildScene;
   window.rpgBuildScene = function (id) {
-    if (!B.active() || (id !== E.stage1SceneId && id !== E.stage3SceneId)) return build.apply(this, arguments);
+    if (!B.active() || !SCRIPT[id]) return build.apply(this, arguments);
     bindPortraits();
-    const s1 = id === E.stage1SceneId, l = lines(id);
-    if (l) return { id, title: s1 ? '3-6 神祕攤販' : '3-6 詐術師', policy: 'bossIntro', saveHistory: true, left: null, right: null, pages: l.map(x => Object.assign({}, x)) };
-    return { id, title: s1 ? '3-6 神祕攤販（台詞待補）' : '3-6 詐術師（台詞待補）', saveHistory: false, repeatable: true, left: null, right: null, pages: [
-      s1 ? { sp: 'b36merchant', face: 'b36_merchant', instant: true, text: '（第一型態：攤販仍假裝友善的台詞位置。台詞待 PM 提供。）' }
-         : { sp: 'b36trickster', face: 'b36_s3B', instant: true, text: '（第三型態：詐術師嘲諷的台詞位置。台詞待 PM 提供。）' } ] };
+    // the 2-4 Boss-entrance rule: 'first' display mode once per player, full mode once per page session, off = skipped
+    return { id, title: TITLES[id], policy: 'bossIntro', saveHistory: true, left: null, right: null, pages: SCRIPT[id].map(x => Object.assign({}, x)) };
   };
 }
 function startTalk(id, state) {
   const t = R.talks[id] = { requested: false, shown: false, skipped: null };
-  if (!lines(id)) {
-    if (typeof rpgGetMode === 'function' && rpgGetMode() === 'off') t.skipped = 'mode-off';
-    else if (R.sessionShown[id]) t.skipped = 'already-shown-this-session';
-  }
-  if (!t.skipped) {
-    t.requested = !!(typeof rpgRequest === 'function' && rpgRequest(id, () => B.boss.state === state));
-    if (!t.requested) t.skipped = 'rpg-declined';
+  t.requested = !!(typeof rpgRequest === 'function' && rpgRequest(id, () => B.boss.state === state));
+  if (!t.requested) {
+    const off = typeof rpgGetMode === 'function' && rpgGetMode() === 'off';
+    t.skipped = off ? 'mode-off' : R.sessionShown[id] ? 'already-shown-this-session' : 'already-seen';
   }
   return !t.skipped;
 }
@@ -212,7 +239,8 @@ B.hooks.state.push(next => {
   switch (next) {
     case 'heroRun': player.facingRight = true; break;
     case 'merchantWalk': R.m = { x: E.merchStartX, idx: 0, acc: 0, footfalls: 0 }; footfall(); break;
-    case 'stage1Talk': if (!startTalk(E.stage1SceneId, 'stage1Talk')) { IN.anim.emit('talkSkipped', { id: E.stage1SceneId, reason: R.talks[E.stage1SceneId].skipped }); B.setState('trans01'); } break;
+    case 'stage1Talk': if (!startTalk(E.stage1SceneId, 'stage1Talk')) { IN.anim.emit('talkSkipped', { id: E.stage1SceneId, reason: R.talks[E.stage1SceneId].skipped }); B.setState('steal'); } break;
+    case 'stage1Talk2': if (!startTalk(E.stage1bSceneId, 'stage1Talk2')) { IN.anim.emit('talkSkipped', { id: E.stage1bSceneId, reason: R.talks[E.stage1bSceneId].skipped }); B.setState('trans01'); } break;
     case 'trans01': charge(true); shake(2, 900); break;
     case 'trans02': sfx('burst'); shake(5, 380); flash(0.45, 200); break;
     case 'trans03': sfx('reveal'); flash(0.25, 160); break;
@@ -258,7 +286,8 @@ B.hooks.boss.push((state, t) => {
     }
     if (m.x - exitLeftPx() - cameraX > CANVAS_W + E.exit.offMargin) { m.done = true; B.setState('bgGather'); return; }
   }
-  if (state === 'stage1Talk') talkStep(E.stage1SceneId, 'stage1Talk', 'trans01', t);
+  if (state === 'stage1Talk') talkStep(E.stage1SceneId, 'stage1Talk', 'steal', t);
+  if (state === 'stage1Talk2') talkStep(E.stage1bSceneId, 'stage1Talk2', 'trans01', t);
   if (state === 'stage3Talk') talkStep(E.stage3SceneId, 'stage3Talk', 'spirit', t);
   if (state === 'bgGrow' && t * 16.667 < E.ms.bgGrow - E.bg.settleMs && C.shakeMs < 100) shake(5, 200);
   if (['trans05', 'trans06', 'bgGather', 'bgGrow'].includes(state) && t % (state === 'bgGrow' ? 5 : 9) === 0) R.dust.push({ x: 40 + Math.random() * (CANVAS_W - 80), y: -20, age: 0, s: 0.45 + Math.random() * 0.35, rock: Math.random() < 0.35 });
@@ -302,7 +331,7 @@ function fx(name, x, y, w, opts = {}) {
   ctx.drawImage(im, -w * ax, -h * ay, w, h);
   ctx.restore();
 }
-const formOf = s => ({ merchantStop: 's1', stage1Talk: 's1', trans01: 't1', trans02: 't2', trans03: 't3', trans04: 't4', trans05: 't5',
+const formOf = s => ({ merchantStop: 's1', stage1Talk: 's1', steal: 's1', stage1Talk2: 's1', trans01: 't1', trans02: 't2', trans03: 't3', trans04: 't4', trans05: 't5',
   trans06: 't6', s3Hold: 's3', s3Turn: 's3' })[s];
 const worldH = s => ({ s1: 1, t1: 1, t2: 1, s2: 1.35, t3: 1.35, t4: 1.35, t5: 1.8, t6: 1.8, s3: 1.8 })[formOf(s)] * H;
 // foreground plane (same plane as 小V): walk, stage-1, TRANS-01..05 with their FX
