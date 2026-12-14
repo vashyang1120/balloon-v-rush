@@ -42,9 +42,8 @@
   const extent=6520;
   const artFloor=460, base=448;
   const paving=470;
-  // A41 V4 approved world-coordinate contract. The formal PNGs have not
-  // passed PM review yet: registration stays null, so no missing requests
-  // are issued and P5's temporary backdrop is unchanged.
+  // Historical A41 V4 contract retained for existing QA compatibility.
+  // P11 PM cancelled the new background: registration remains null.
   const v4Zones=Object.freeze([
     ['A',0,1343],['B',1343,3200],['C',3200,4450],
     ['D',4450,5900],['E',5900,7305],['F',7305,8085]
@@ -112,9 +111,9 @@
       width:statueImage.naturalWidth*scale,height:statueImage.naturalHeight*scale};
   }
 
-  function row(ctx,image,offset,y,width,height){
+  function row(ctx,image,offset,y,width,height,scale=.5){
     if(!image?.naturalWidth)return;
-    const tileWidth=image.naturalWidth*.5;
+    const tileWidth=image.naturalWidth*scale;
     const first=Math.floor(offset/tileWidth);
     for(let i=first;i*tileWidth-offset<width;i++){
       const x=i*tileWidth-offset;
@@ -129,21 +128,9 @@
   function backdrop(ctx,art,cam,width){
     if(drawV4Backdrop(ctx,art,cam,width))return;
     const wall=art.sandstone;
-    if(!wall?.naturalWidth)return;
-    row(ctx,wall,cam*.72,0,width,paving);
-    // Repeat the masonry at its original half-scale below the rear sill;
-    // never reflect the architecture vertically at the elevated walkway.
-    row(ctx,wall,cam*.72,paving,width,wall.naturalHeight*.5);
-
-    // Recessed wall-to-paving joint under the stone bases.
-    const joint=ctx.createLinearGradient(0,artFloor,0,paving);
-    joint.addColorStop(0,'rgba(64,34,12,0)');
-    joint.addColorStop(.7,'rgba(64,34,12,.34)');
-    joint.addColorStop(1,'rgba(64,34,12,.58)');
-    ctx.save();
-    ctx.fillStyle=joint;
-    ctx.fillRect(0,artFloor,width,paving-artFloor);
-    ctx.restore();
+    // R9 Patch 3: one complete proportional wall row down to the viewport
+    // bottom. No second strip, vertical reflection or compressed wall seam.
+    if(wall?.naturalHeight)row(ctx,wall,cam*.72,0,width,540,540/wall.naturalHeight);
   }
 
   function glowEyes(ctx,eyes,left,top,scale,age){
@@ -195,8 +182,8 @@
       // The formal background already carries the fixed architecture and
       // niches. Existing light, statues, their eyes, terrain and mechanisms
       // remain independent live layers.
-      drawLights();
       for(const person of people)drawHumanStatue(ctx,art,person,cam,width);
+      drawLights();
       drawGuardianStatues(ctx,art,cam,width,shrineId,shrineAge,position);
       return;
     }
@@ -209,53 +196,37 @@
     }
     function drawLights(){
       for(const x of [420,943,1438,2140,2655,3280,3830,4460,4900,5360,5880,6315]){
-        // The supplied light has a small transparent visible core, so it
-        // remains a subtle lighting layer instead of another opaque bay.
-        ctx.save();ctx.globalAlpha*=.62;
         placeAt('light',position(x+30),431);
-        ctx.restore();
       }
+      if(guardExtension)for(const x of [6200,6570,6930,7190])placeAt('light',x,431);
     }
-    // A42 architectural bays are opaque, not transparent props. Reserve the
-    // accepted statue facades before arranging any decorative masonry.
-    const occupied=[];
-    const reserve=(x,w)=>occupied.push([x-w/2,x+w/2]);
-    const widthOf=(key,scale=.5,fallback=244)=>(art[key]?.naturalWidth||fallback)*scale;
-    const fits=(x,w)=>occupied.every(([l,r])=>x+w/2<=l+.5||x-w/2>=r-.5);
-    for(const {x} of guardians)reserve(position(x),widthOf('guardianNiche',.5,776));
-    for(const person of people)reserve(position(person.x),widthOf('humanNiche'+person.niche));
-    const bays=[];
-    function bay(key,x,scale=.5,fallback=244,shift=0){
-      const w=widthOf(key,scale,fallback);
-      // Shift only decorative modules into an adjacent free bay, never a shrine
-      // or a human statue. No arbitrary crop, distortion or overpainting.
-      const candidates=[x];
-      for(let d=4;d<=shift;d+=4)candidates.push(x-d,x+d);
-      const at=candidates.find(cx=>cx-w/2>=0&&cx+w/2<=extent+eastExtension&&fits(cx,w));
-      if(at===undefined)return;
-      reserve(at,w);bays.push({key,x:at,scale,w});
-    }
-    for(const x of corridors)bay('corridor',position(x),.5,280,24);
-    for(const x of reliefs)bay('relief',position(x),.38,598,32);
+    // Restore the authored R9 depth order. Partial overlap of architectural
+    // frames is intentional: pillars cap the rear bay edges, not a competing
+    // rectangle packing problem. Never dynamically shift or omit a module.
+    for(const x of corridors)placeAt('corridor',x===6280&&eastExtension?7975:position(x),artFloor);
+    // The old relief at 2500 visibly occluded the adjacent recessed arch.
+    // Use the measured 235px bay between the two arches; the eastern relief
+    // likewise sits in its complete bay between Eric and the exit arch.
+    for(const x of reliefs)placeAt('relief',x===2500?2438:x===6210&&eastExtension?7780:position(x),artFloor,.38);
+    // Explicit local extension in the new guard hall. These are full A42
+    // modules at the historical scale; no extra pillars in the high walkway.
     if(guardExtension){
-      for(const x of [6480,7100])bay('relief',x,.38,598,32);
+      placeAt('corridor',6540,artFloor);
+      for(const x of [6240,6925])placeAt('relief',x,artFloor,.38);
     }
-    // Fill the long elevated route with wall supports behind the playable
-    // platforms. Their bases share the rear architectural sill, not deck Y.
-    const supports=[...pillars.map(position),3105,3515,3990,4420,4740];
-    if(guardExtension)supports.push(6280,6570,6930,7210);
-    for(const x of supports)bay('pillar',x,.5,114,32);
-    for(const {key,x,scale} of bays)placeAt(key,x,artFloor,scale);
-
-    drawLights();
-
-    // All approved niches, statue placement and shrine eye anchors stay fixed.
     for(const {x} of guardians)placeAt('guardianNiche',position(x),artFloor);
     for(const person of people){
       const nicheKey='humanNiche'+person.niche;
       placeAt(nicheKey,position(person.x),artFloor);
       drawHumanStatue(ctx,art,person,cam,width);
     }
+    // The two adjacent late human niches now sit at the locked 5192/5318.
+    // Move only their right decorative framing column clear of the outer jamb.
+    for(const x of pillars){
+      const fixed=x===1038?1035:eastExtension&&x===5380?5408:eastExtension&&x===5710?5963:eastExtension&&x===6385?7888:position(x);
+      placeAt('pillar',fixed,artFloor);
+    }
+    if(guardExtension)for(const x of [6105,6390,6705,7060,7230])placeAt('pillar',x,artFloor);
 
     // The beam is a continuous world-anchored cornice. Native pillar height
     // 356.5 reaches its underside at y=103.5 (beam bottom y=105).
@@ -265,12 +236,8 @@
     ctx.restore();
     const windowSites=windows.map(position);
     if(guardExtension)windowSites.push(6190,6440,6720,7040);
-    for(const x of windowSites){
-      const w=widthOf('clerestory',.5,126);
-      // Windows occupy the clerestory band; don't paste them over capitals.
-      if(bays.some(b=>b.key==='pillar'&&Math.abs(b.x-x)<(b.w+w)/2))continue;
-      placeAt('clerestory',x,131);
-    }
+    for(const x of windowSites)placeAt('clerestory',x,131);
+    drawLights();
     drawGuardianStatues(ctx,art,cam,width,shrineId,shrineAge,position);
   }
 

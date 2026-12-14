@@ -16,19 +16,24 @@ function recording(){
     drawImage(img,x,y,w,h){draws.push({key:img.key,x,y,w,h});},
     createLinearGradient(){return {addColorStop(){}}},fillRect(){}};
 }
-test('accepted hall facades stay anchored; decorative bays do not overlap',()=>{
+test('P11 restores authored R9 pillar order, full bays and locked statue anchors',()=>{
   const ctx=recording();hall.architecture(ctx,art,0,8085,null,0,1565,1370);
   const fixed=ctx.draws.filter(d=>d.key==='guardianNiche'||d.key.startsWith('humanNiche'));
   assert.deepEqual(fixed.map(d=>d.x+d.w/2),[248,7465,692,1105,1500,1940,2820,5192,5318]);
   assert.ok(fixed.every(d=>d.y+d.h===460));
   const bays=ctx.draws.filter(d=>['pillar','corridor','relief'].includes(d.key));
-  assert.ok(bays.some(d=>d.key==='pillar'&&d.x>3200&&d.x<4450));
-  for(const [i,d] of [...fixed,...bays].entries()){
-    for(const other of [...fixed,...bays].slice(i+1)){
-      assert.ok(d.x+d.w<=other.x+.5||other.x+other.w<=d.x+.5,
-        d.key+' overlaps '+other.key+' at '+d.x);
-    }
-  }
+  const centers=key=>bays.filter(d=>d.key===key).map(d=>d.x+d.w/2);
+  assert.deepEqual(centers('pillar'),[456,602,775,1035,1178,1390,1581,1812,2100,2370,2680,2965,5100,5408,5963,7690,7888,6105,6390,6705,7060,7230]);
+  assert.deepEqual(centers('corridor'),[514,2250,2625,5865,7975,6540]);
+  assert.deepEqual(centers('relief'),[897,1268,1680,2438,5020,7780,6240,6925]);
+  for(const relief of bays.filter(d=>d.key==='relief'))for(const arch of bays.filter(d=>d.key==='corridor'))
+    assert.ok(relief.x+relief.w<=arch.x||arch.x+arch.w<=relief.x,'complete relief and arch use separate bays');
+  assert.ok(!bays.some(d=>d.x+d.w/2>3200&&d.x+d.w/2<4450));
+  // R9 opaque frames intentionally overlap at their jambs. Verify the
+  // complete rear modules precede niches, statues and overlaid columns.
+  assert.ok(ctx.draws.findIndex(d=>d.key==='corridor')<ctx.draws.findIndex(d=>d.key==='guardianNiche'));
+  assert.ok(ctx.draws.findIndex(d=>d.key==='humanNiche1')<ctx.draws.findIndex(d=>d.key==='pillar'));
+  assert.ok(ctx.draws.findIndex(d=>d.key==='pillar')<ctx.draws.findIndex(d=>d.key==='beam'));
   for(const d of bays) {
     assert.equal(d.y+d.h,460);
     assert.ok(Math.abs(d.w/d.h-art[d.key].naturalWidth/art[d.key].naturalHeight)<1e-9);
@@ -36,12 +41,15 @@ test('accepted hall facades stay anchored; decorative bays do not overlap',()=>{
   const guardian=ctx.draws.filter(d=>['pompom','eric'].includes(d.key));
   assert.deepEqual(guardian.map(d=>d.x+d.w/2),[248,7465]);
   assert.ok(guardian.every(d=>d.y+d.h===448));
+  const humans=ctx.draws.filter(d=>d.key.startsWith('legacyStatue')||d.key.startsWith('companion_'));
+  assert.equal(humans.length,7);
+  assert.deepEqual(humans.map(d=>d.h),Array(7).fill(184));
 });
-test('far wall uses slower camera phase and never flips vertically',()=>{
+test('P11 R9 far wall uses one proportional full-height row; no vertical flip or strip seam',()=>{
   const ctx=recording();hall.backdrop(ctx,art,100,960);
   assert.equal(ctx.translations[0][0],-72);
   assert.ok(ctx.scales.every(([x,y])=>y===1));
-  assert.ok(ctx.draws.every(d=>d.w===384&&d.h===470));
+  assert.ok(ctx.draws.every(d=>Math.abs(d.w-768*540/940)<1e-9&&d.y===0&&d.h===540));
 });
 test('endpoint columns preserve aspect and near paving anchor',()=>{
   const ctx=recording();hall.foreground(ctx,art,8085,0,960);
@@ -49,6 +57,34 @@ test('endpoint columns preserve aspect and near paving anchor',()=>{
   const [d]=ctx.draws;
   assert.equal(d.y+d.h,495);
   assert.ok(Math.abs(d.w/d.h-114/713)<1e-9);
+});
+
+test('P11 nine real source sprites align to locked sills and remain clear of front columns',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const assetRoot=path.join(__dirname,'../chapter3-temple-assets');
+  const actual={};
+  for(const [key,file] of Object.entries({...hall.files,companion_bubble:'companion-bubble.webp',companion_curl:'companion-curl.webp'})){
+    const b=fs.readFileSync(path.join(assetRoot,file));
+    assert.equal(b.toString('ascii',8,12),'WEBP');
+    const chunk=b.toString('ascii',12,16);
+    const [naturalWidth,naturalHeight]=chunk==='VP8X'?[1+b.readUIntLE(24,3),1+b.readUIntLE(27,3)]:chunk==='VP8L'?
+      [1+(b.readUInt32LE(21)&16383),1+((b.readUInt32LE(21)>>14)&16383)]:[b.readUInt16LE(26)&16383,b.readUInt16LE(28)&16383];
+    actual[key]={key,naturalWidth,naturalHeight};
+  }
+  const c=recording();hall.architecture(c,actual,0,8085,null,0,1565,1370);
+  const humanKeys=['legacyStatue1','legacyStatue2','legacyStatue3','legacyStatue4','legacyStatue5','companion_bubble','companion_curl'];
+  const anchors=[[692,123,577,121,365],[1105,122,577,82,354],[1500,120,575,143,373],[1940,121,577,70,357],[2820,120,576,104,366],[5192,124,579,204,750],[5318,122,577,127,750]];
+  for(let i=0;i<humanKeys.length;i++){
+    const key=humanKeys[i],d=c.draws.find(d=>d.key===key),[x,axis,sill,pedestalX,pedestalY]=anchors[i],scale=184/actual[key].naturalHeight;
+    assert.ok(Math.abs(d.x+pedestalX*scale-(x+(axis-122)*.5))<1e-9);
+    assert.ok(Math.abs(d.y+pedestalY*scale-(460-(616-sill)*.5))<1e-9);
+  }
+  const guardian=c.draws.filter(d=>['pompom','eric'].includes(d.key));
+  assert.deepEqual(guardian.map(d=>[d.x+d.w/2,d.y+d.h]),[[248,448],[7465,448]]);
+  const statues=c.draws.filter(d=>humanKeys.includes(d.key)||['pompom','eric'].includes(d.key));
+  assert.equal(statues.length,9);
+  for(const statue of statues)for(const pillar of c.draws.filter(d=>d.key==='pillar'))
+    assert.ok(statue.x+statue.w<=pillar.x||pillar.x+pillar.w<=statue.x,statue.key+' obscured by column at '+pillar.x);
 });
 
 const fs=require('node:fs'),vm=require('node:vm');
