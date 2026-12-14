@@ -68,10 +68,17 @@ B.loadArt('rpg_merchant', 'temple_merchant_rpg_normal_v2.webp', true);          
 const S3 = { A: 'stage3_rpg_A_confident_smirk', B: 'stage3_rpg_B_arrogant_laugh', C: 'stage3_rpg_C_angry_resentful', D: 'stage3_rpg_D_weak_disbelief' };
 for (const [k, f] of Object.entries(S3)) B.loadArt('rpg_s3' + k, 'boss36/D-RPG-stage3-V1.0/' + f + '.webp', true);
 const img = k => B.ready(k) ? B.images[k] : null;
+// RPG portraits: the RPG waits until every face of a scene is loaded (or failed), so keep binding them as they arrive
+// (slow CDN) and report a failed download as failed — the scene then opens with its fallback instead of waiting.
+function bindOne(face, artKey) {
+  if (rpgImgs[face]) return;
+  if (img(artKey)) { rpgImgs[face] = img(artKey); rpgImgStatus[face] = 'ok'; }
+  else if (B.assetLog && B.assetLog[artKey] && B.assetLog[artKey].status === 'failed') rpgImgStatus[face] = 'error';
+}
 function bindPortraits() {
   if (typeof rpgImgs !== 'object') return;
-  if (!rpgImgs.b36_merchant && img('rpg_merchant')) { rpgImgs.b36_merchant = img('rpg_merchant'); rpgImgStatus.b36_merchant = 'ok'; }
-  for (const k of Object.keys(S3)) if (!rpgImgs['b36_s3' + k] && img('rpg_s3' + k)) { rpgImgs['b36_s3' + k] = img('rpg_s3' + k); rpgImgStatus['b36_s3' + k] = 'ok'; }
+  bindOne('b36_merchant', 'rpg_merchant');
+  for (const k of Object.keys(S3)) bindOne('b36_s3' + k, 'rpg_s3' + k);
 }
 if (typeof RPG_SPEAKERS === 'object') {
   RPG_SPEAKERS.b36merchant = RPG_SPEAKERS.b36merchant || { name: '神祕攤販', side: 'right' };
@@ -224,6 +231,7 @@ B.hooks.boss.push((state, t) => {
 // 小V: scripted run-in (the normal run art), facing right the whole time; no extra turn
 B.hooks.step.push(() => {
   if (!B.active()) return;
+  bindPortraits();
   const s = B.boss.state;
   if (s === 'entry') { player.x = E.heroStartX; player.vx = 0; player.facingRight = true; }
   else if (s === 'heroRun') {

@@ -556,7 +556,7 @@ window.boss36 = Object.freeze({
 });
 // Internal namespace for the B02 / B03 modules (loaded after this file, same QA entry only).
 const B36 = window.B36 = {
-  VERSION, ARENA, ART, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query,
+  VERSION, ARENA, ART, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query, assetLog,
   A24_CANVAS, renderPanel, run,
   prepareUmbrellaHero,
   rig: {
