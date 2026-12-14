@@ -111,7 +111,7 @@ test('3-6 SKYGUARD V1.0', { timeout: 600000 }, async t => {
     await shot('idle-awakened');
   });
 
-  await t.test('D: balloon hang uses its own art; gun stance uses the SKYGUARD idle; both return to SKYGUARD; HUD shows 蒼穹守護傘 ∞ with the item icon', async () => {
+  await t.test('D: balloon hang uses its own art; gun = HERO-TURRET operating pose; both return to SKYGUARD; HUD shows 蒼穹守護傘 ∞ with the item icon', async () => {
     const r = await page.evaluate(() => {
       const S = B36.core.S, out = {};
       T.ground(300); const b = B36.core.spawnBalloon({ kind: 'blue', x: player.x + player.w / 2, y: player.y - 20 });
@@ -122,8 +122,8 @@ test('3-6 SKYGUARD V1.0', { timeout: 600000 }, async t => {
       B36.core.releaseAll('qa'); S.balloons.length = 0;
       T.ground(300); T.step(5); draw(); out.afterHang = _heroLastArtKey;
       { const t = B36.core.turrets()[0]; player.x = t.x + 40; player.y = t.y - player.h; player.vx = player.vy = 0; player.onGround = true; B36.core.grabTurret(t); T.step(2);
-        const P = CanvasRenderingContext2D.prototype, o = P.drawImage; out.gunUmb = false;
-        P.drawImage = function (im) { const w = T.which(im); if (w) out.gunUmb = w; return o.apply(this, arguments); };
+        const P = CanvasRenderingContext2D.prototype, o = P.drawImage; out.gunUmb = false; out.gunPose = null;
+        P.drawImage = function (im) { const w = T.which(im); if (w) out.gunUmb = w; for (const k of ['horizontal', 'up', 'down']) if (im === B36.images['heroTurret_' + k]) out.gunPose = k; return o.apply(this, arguments); };
         try { draw(); } finally { P.drawImage = o; }
         B36.core.releaseTurret(); T.step(5); P.drawImage = function (im) { const w = T.which(im); if (w) out.afterGun = w; return o.apply(this, arguments); };
         try { draw(); } finally { P.drawImage = o; } }
@@ -136,7 +136,9 @@ test('3-6 SKYGUARD V1.0', { timeout: 600000 }, async t => {
     });
     assert.equal(r.hang, 'floatPose', 'hanging uses the existing 3-5 float pose'); assert.equal(r.hangUmb, false);
     assert.equal(r.afterHang, 'umb_idle');
-    assert.equal(r.gunUmb, 'hero_skyguard_idle.png', 'at the gun 小V stands in his current umbrella idle (behind the barrel)'); assert.equal(r.afterGun, 'hero_skyguard_idle.png');
+    // HERO-TURRET V1.0: on the gun 小V uses the operating pose (no umbrella art); letting go returns to the SKYGUARD idle
+    assert.equal(r.gunUmb, false, 'no umbrella art while operating'); assert.ok(['horizontal', 'up', 'down'].includes(r.gunPose), 'operating pose: ' + r.gunPose);
+    assert.equal(r.afterGun, 'hero_skyguard_idle.png');
     assert.equal(r.name, true); assert.equal(r.inf, true); assert.equal(r.icon, true);
     await shot('hud');
   });

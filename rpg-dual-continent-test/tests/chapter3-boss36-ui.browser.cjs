@@ -201,11 +201,13 @@ test('3-6 UI: layering, phone action label, aim stick', { timeout: 600000 }, asy
     });
     assert.equal(r.vol, 0.42); assert.equal(r.loop, true); assert.equal(r.c3paused, true);
     assert.deepEqual(r.seen, [['coin', r.coinW], ['b260', r.b260W], ['bandage', 42]]);
-    const src = await page.evaluate(() => performance.getEntriesByType('resource').some(e => /orange_king_boss_bgm\.mp3/.test(e.name)));
-    assert.equal(src, true, 'the 2-4 file was requested');
+    // (the browser's resource-timing list holds 250 entries — with more art loaded the BGM entry can scroll out — and the
+    //  loader plays a blob URL, so check the source the 3-6 music module loads and that it is decoded and playing)
+    const src = await page.evaluate(() => { const a = B36.bgm.BGM.a; return /orange_king_boss_bgm\.mp3$/.test(ORANGE_KING_BGM_PATH) && B36.bgm.BGM.status === 'ok' && !a.paused && a.readyState >= 2; });
+    assert.equal(src, true, 'the 2-4 file is loaded and playing');
   });
 
-  await t.test('aim stick only on the gun; ◀▶ hidden there; any direction (360°) by touch; off the gun ◀▶ back', async () => {
+  await t.test('aim stick only on the gun; ◀▶ hidden there; follows the touch inside the 130° fan (held on the limit outside); off the gun ◀▶ back', async () => {
     const off = await page.evaluate(() => ({ stick: boss36.debug().scene.stick.shown, left: getComputedStyle(document.getElementById('btn-left')).visibility }));
     assert.equal(off.stick, false); assert.equal(off.left, 'visible');
     await page.evaluate(() => { const t = T.ledge('left'); B36.core.grabTurret(t); T.step(2); });
@@ -220,8 +222,10 @@ test('3-6 UI: layering, phone action label, aim stick', { timeout: 600000 }, asy
       for (let i = 0; i < 8; i++) {
         const a = i * Math.PI / 4, x = cx + Math.cos(a) * 40, y = cy + Math.sin(a) * 40;
         touch('touchstart', cx, cy); touch('touchmove', x, y); T.step(1);
-        const T0 = B36.core.S.turret, d = B36.core.aimDir(T0);
-        res.push(Math.round(((d - a) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) === 0 ? 'ok' : (d * 180 / Math.PI).toFixed(0) + ' vs ' + (a * 180 / Math.PI));
+        // HERO-TURRET V1.0: the stick direction is followed inside the 130° fan and held on the nearest limit outside it
+        const T0 = B36.core.S.turret; B36.core.aimDir(T0);
+        const want = B36.core.clampElev(B36.core.elevOf(T0.p, a));
+        res.push(Math.abs(T0.elev - want) < 0.5 ? 'ok' : T0.elev.toFixed(1) + ' vs ' + want.toFixed(1));
         touch('touchend', x, y);
       }
       const keep = B36.core.aimDir(B36.core.S.turret); T.step(10); const kept = B36.core.aimDir(B36.core.S.turret);

@@ -104,7 +104,7 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
     assert.equal(r.after.result, 'stagger'); assert.equal(r.after.state, 'stagger');
   });
 
-  await t.test('P0-01: formal cannon — manifest anchors, 360° aim, muzzle turns with the barrel, grip, no QA frame', async () => {
+  await t.test('P0-01: formal cannon — manifest anchors, aim (130° fan since HERO-TURRET V1.0), muzzle turns with the barrel, no QA frame', async () => {
     const r = await page.evaluate(() => {
       const S = B36.core.S, K = B36.core.CANNON, k = B36_PARAMS.turret.cannonScale; T.calm(); T.ms(3200);
       const out = { ready: ['base', 'barrel', 'projectile', 'reticle'].every(n => B36.ready('cannon_' + n)), sides: {} };
@@ -120,7 +120,7 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
           const g = B36.core.turretGrip(t, dir), hand = player.x + player.w * (player.facingRight ? 0.72 : 0.28);
           S.turret.fireAt = frameCount; T.step(1); const shell = S.shells[0];
           const sv = shell ? Math.atan2(shell.vy, shell.vx) : null;
-          rows.push({ deg, err: +err.toFixed(3), muzzleDist: +Math.hypot(m.x - pv.x, m.y - pv.y).toFixed(1), gripGap: +Math.abs(g.x - hand).toFixed(1), facing: player.facingRight, fired: !!shell, sv });
+          rows.push({ deg, elev: +B36.core.elevOf(t, dir).toFixed(2), err: +err.toFixed(3), muzzleDist: +Math.hypot(m.x - pv.x, m.y - pv.y).toFixed(1), gripGap: +Math.abs(g.x - hand).toFixed(1), facing: player.facingRight, fired: !!shell, sv });
         }
         out.sides[side] = { pivotAboveLedge: +(t.y - pv.y).toFixed(1), expectPivot: +((K.base.ground[1] - K.base.mount[1]) * k).toFixed(1), rows };
         B36.core.releaseTurret(); S.shells.length = 0;
@@ -149,10 +149,10 @@ test('3-6 formal-art batch: A03 judging view, A04 stagger limits', { timeout: 60
         assert.ok(row.err < 0.06, side + ' ' + row.deg + '° muzzle follows the barrel (' + row.err + ')');
         assert.ok(row.muzzleDist > 38, side + ' ' + row.deg + '° muzzle out at the barrel tip');
         assert.ok(row.fired, side + ' ' + row.deg + '° fires');
-        if (row.deg % 180 !== 90) assert.equal(row.facing, Math.cos(row.deg * Math.PI / 180) > 0, side + ' ' + row.deg + '° faces along the barrel');   // straight up/down: either side
+        assert.equal(row.facing, side === 'left', side + ' ' + row.deg + '° 小V faces the way his gun fires');
+        assert.ok(Math.abs(row.elev) <= 65.001, side + ' ' + row.deg + '° held inside the fan (' + row.elev + ')');
       }
-      // grip: hand at the barrel grip when the grip lies over the ledge (it is clamped near the ledge ends)
-      assert.ok(S.rows.filter(x => x.gripGap < 3).length >= 6, side + ' hand at the grip for most angles');
+      // (grip / hand placement: HERO-TURRET operating poses — chapter3-boss36-heroturret.browser.cjs)
     }
   });
 

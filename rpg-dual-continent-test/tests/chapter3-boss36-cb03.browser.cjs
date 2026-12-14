@@ -46,15 +46,15 @@ test('3-6 Combat Balance Patch 3', { timeout: 900000 }, async t => {
     };
   });
 
-  await t.test('both guns shoot in every direction: shells start outside the platforms, are not blocked, pop balloons all around', async () => {
+  await t.test('both guns shoot across their whole 130° fan (HERO-TURRET V1.0, was 360°): shells start outside the platforms, are not blocked, pop balloons', async () => {
     const r = await page.evaluate(() => {
       const S = B36.core.S, out = {};
       player.invincible = 99999;
       for (const side of ['left', 'right']) {
         T.calm(); const t = T.onLedge(side); B36.core.grabTurret(t);
         const pv = B36.core.turretPivot(t), res = [];
-        for (const deg of [0, 30, 60, 90, 120, 150, 180, -30, -90, -150]) {
-          const a = deg * Math.PI / 180;
+        for (const deg of [-60, -30, 0, 30, 60]) {                          // elevation, + up, toward the arena centre
+          const a = B36.core.dirOf(t, deg);
           // a red balloon 170 px away in that direction (above the floor), aim at it, let the gun fire
           // (Patch 4: the guns stand near the screen edges — keep the target balloon on screen)
           const bx = Math.max(24, Math.min(CANVAS_W - 24, pv.x + Math.cos(a) * 170)), by = Math.max(24, Math.min(GROUND_Y - 40, pv.y + Math.sin(a) * 170));
