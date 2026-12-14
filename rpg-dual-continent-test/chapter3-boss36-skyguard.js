@@ -70,11 +70,19 @@ const on = () => B.active() && !!C.awakened;
     S.lastKey = key;
   };
 }
-const S = { lastKey: null, cutins: 0, cutinActive: false, saved: null, log: [] };
+const S = { lastKey: null, cutins: 0, cutinActive: false, pending: null, saved: null, log: [] };
 
 // ── Batch B / C: the 2-4 awakening cut-in, with the 蒼穹守護傘 art ────────────────────────────────────
+// If the cut-in art is still downloading (cold CDN, early hit), the frozen fight waits for it (max 3 s), then plays.
 function startCutin() {
-  if (S.cutinActive || typeof royalCutinStart !== 'function') return false;
+  if (S.cutinActive || S.pending || typeof royalCutinStart !== 'function') return false;
+  if (!ready('cutin') && status.cutin !== 'error') { S.pending = performance.now(); load(); return true; }
+  return playCutin();
+}
+B.hooks.step.push(() => {
+  if (S.pending && (ready('cutin') || status.cutin === 'error' || performance.now() - S.pending > 3000)) { S.pending = null; playCutin(); }
+});
+function playCutin() {
   S.saved = { img: royalCutinImg, text: ROYAL_CUTIN.text };
   if (ready('cutin')) royalCutinImg = img.cutin; else royalCutinImg = null;   // art not loaded → band + title only (2-4 rule)
   ROYAL_CUTIN.text = CUTIN_TEXT;
@@ -105,7 +113,7 @@ function restoreCutin() {
     return r;
   };
 }
-B.skyguard = { startCutin, cutinActive: () => S.cutinActive, ready, load, SKY, S, NAME, img };
+B.skyguard = { startCutin, cutinActive: () => S.cutinActive || !!S.pending, ready, load, SKY, S, NAME, img };
 
 // ── Batch D: HUD — the 2-4 王權劍 equipment card (gold, ∞), with the 蒼穹守護傘 icon and name ─────────────
 {
@@ -130,17 +138,18 @@ B.skyguard = { startCutin, cutinActive: () => S.cutinActive, ready, load, SKY, S
   };
 }
 
-B.hooks.reset.push(() => { load(); if (S.cutinActive && typeof royalCutinEnd === 'function') royalCutinEnd('restart'); });
+if (B.query.get('ch3test') === '3-6') load();                    // direct 3-6 entry: start downloading right away
+B.hooks.reset.push(() => { load(); S.pending = null; if (S.cutinActive && typeof royalCutinEnd === 'function') royalCutinEnd('restart'); });
 B.hooks.debug.push(() => ({ skyguard: { awakened: !!C.awakened, loaded: Object.keys(status).filter(k => status[k] === 'ok').length, total: Object.keys(SKY).length + 2,
   errors: Object.keys(status).filter(k => status[k] === 'error'), lastKey: S.lastKey, heroArt: typeof _heroLastArtKey !== 'undefined' ? _heroLastArtKey : null,
-  cutins: S.cutins, cutinActive: S.cutinActive, log: S.log.slice() } }));
+  cutins: S.cutins, cutinActive: S.cutinActive, pending: !!S.pending, log: S.log.slice() } }));
 
 // QA (dev panel / ?b36awaken=1): drop the golden oil ring right away to test the whole awakening
 Object.assign(B.actions, { sgAwaken: () => { B.actions.b02hp(); const h = B.combat.hurtRect(); B.combat.explode(h.x + h.w / 2, h.y + h.h * 0.6, 'h2', 'qa'); } });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">SKYGUARD</b> ' + btn('sgAwaken', '覺醒流程'));
 if (B.query.get('b36awaken') === '1') {
   let done = false;
-  B.hooks.step.push(() => { if (!done && B.active() && B.boss.state === 'idle' && !C.awakened && !C.treasure) { done = true; B.actions.sgAwaken(); } });
+  B.hooks.step.push(() => { if (!done && B.active() && B.boss.state === 'idle' && !C.awakened && !C.treasure && Object.keys(SKY).every(ready)) { done = true; B.actions.sgAwaken(); } });
   B.hooks.reset.push(() => { done = false; });
 }
 B.renderPanel();
