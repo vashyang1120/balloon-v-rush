@@ -58,6 +58,9 @@ const FORMS = {
   t5: { file: 'D-TRANS-V1.0/TRANS-05_stage3_burst.webp', a: [343.5, 867], k: 1.8 * H / 767 * 1.023, hat: [224, 12], brim: 390 },
   t6: { file: 'D-TRANS-V1.0/TRANS-06_stage3_complete.webp', a: [277, 867], k: 1.8 * H / 767 * 1.017, hat: [220.5, 12], brim: 377 },
 };
+// Patch 5 A01: the TRANS key poses were drawn facing right; on stage the trickster stands right of 小V and must face him
+// (left) → mirrored about the sole anchor (existing art, nothing regenerated). The walk-in (V1.3) already faces left.
+['t1', 't2', 't3', 't4', 't5', 't6'].forEach(k => { FORMS[k].mirror = true; });
 for (let i = 1; i <= 5; i++) FORMS['w' + i] = { file: 'D-WALK-V1.3/walk-0' + i + '.webp', a: [128, 398], k: H / 327 };
 for (const [k, f] of Object.entries(FORMS)) B.loadArt('ent_' + k, 'boss36/' + f.file);
 const FX = ['foot_mist', 'gather', 'vortex', 'shockwave', 'ceiling_dust', 'sheet2_burst_small', 'sheet2_burst_mid', 'sheet2_burst_big',
@@ -253,7 +256,8 @@ function drawForm(key, x, sole, k, alpha) {
   if (!im) return false;
   ctx.save(); if (alpha != null) ctx.globalAlpha *= alpha;
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(im, x - f.a[0] * k, sole - f.a[1] * k, im.naturalWidth * k, im.naturalHeight * k);
+  ctx.translate(x, sole); if (f.mirror) ctx.scale(-1, 1);
+  ctx.drawImage(im, -f.a[0] * k, -f.a[1] * k, im.naturalWidth * k, im.naturalHeight * k);
   ctx.restore(); return true;
 }
 function fx(name, x, y, w, opts = {}) {
@@ -304,10 +308,11 @@ B.hooks.front.push(cx => {
 function giantDraw(key, e, alpha) {
   const f = FORMS[key], im = img('ent_' + key); if (!im) return;
   const G = E.giant, k0 = f.k, kG = G.brimPx / f.brim;
-  const hx0 = E.merchStopX + (f.hat[0] - f.a[0]) * k0, hy0 = GROUND_Y - (f.a[1] - f.hat[1]) * k0;
+  const hx0 = E.merchStopX + (f.mirror ? -1 : 1) * (f.hat[0] - f.a[0]) * k0, hy0 = GROUND_Y - (f.a[1] - f.hat[1]) * k0;
   const k = k0 + (kG - k0) * e, hx = hx0 + (G.hatCx - hx0) * e, hy = hy0 + (G.hatTopY - hy0) * e;
   ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(im, hx - f.hat[0] * k, hy - f.hat[1] * k, im.naturalWidth * k, im.naturalHeight * k);
+  ctx.translate(hx, hy); if (f.mirror) ctx.scale(-1, 1);
+  ctx.drawImage(im, -f.hat[0] * k, -f.hat[1] * k, im.naturalWidth * k, im.naturalHeight * k);
   ctx.restore();
 }
 B.hooks.back.push(() => {
