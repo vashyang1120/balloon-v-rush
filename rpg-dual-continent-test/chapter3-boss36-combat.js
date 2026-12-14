@@ -523,6 +523,10 @@ if (typeof SFX_DEFS === 'object' && !SFX_DEFS.b36H2Explosion) {
   SFX_DEFS.b36H2Explosion = { path: 'chapter3/temple/sfx_hydrogen_explosion.mp3', vol: 0.72, minGapMs: 350, maxVoices: 1 };
   try { sfxLoad('b36H2Explosion'); } catch (e) {}
 }
+// P4-R01: approved 3-4 waterfall main-column frames for the Boss's water jet (4 of the 24, ~3 MB)
+const JET_FRAMES = [];
+['01', '07', '13', '19'].forEach((n, i) => { const im = new Image(); im.onload = () => { JET_FRAMES[i] = im; };
+  im.src = resolveAdventureAssetSrc('rpg-dual-continent-test/chapter3-art/01_waterfall_main/waterfall_main_' + n + '.png'); });
 // Patch 4 C: the formal 金色油管環 (same file the 2-4 橘子王 uses)
 { const im = new Image(); im.onload = () => { B.images.goldenRing = im; }; im.src = resolveAdventureAssetSrc('assets/bosses/orange-king/orange_king_golden_oil_ring.png'); }
 const A48 = { sheet: 'ART-A48-V1-spritesheet.webp', flash: 'ART-A48-V1-fx-flash.webp', wave: 'ART-A48-V1-fx-shockwave.webp', sparks: 'ART-A48-V1-fx-sparks.webp' };
@@ -649,11 +653,26 @@ B.hooks.front.push(cx => {
     ctx.restore();
   }
   if (C.jet && C.jet.end) {
-    const m = muzzle('water');
-    ctx.save();
-    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(120,215,255,.8)'; ctx.lineWidth = P.water.width;
-    ctx.beginPath(); ctx.moveTo(m.x - cx, m.y); ctx.lineTo(C.jet.end.x - cx, C.jet.end.y); ctx.stroke();
-    ctx.strokeStyle = 'rgba(235,250,255,.9)'; ctx.lineWidth = P.water.width * 0.35; ctx.stroke();
+    // P4-R01: the jet uses the approved 3-4 waterfall main-column texture (the Boss's own water-jet art is not
+    // delivered yet), turned to the attack direction and scrolled along it so the water flows out of the gun.
+    // Clipped to exactly the hit width (P.water.width) and length; it starts at the drawn muzzle.
+    const m = muzzle('water'), a = C.jet.dir, hw = P.water.width / 2, L = P.water.length;
+    const fr = JET_FRAMES.filter(Boolean);
+    ctx.save(); ctx.translate(m.x - cx, m.y); ctx.rotate(a);
+    if (fr.length) {
+      const t = frameCount * 16.667, im = fr[Math.floor(t / 90) % fr.length];
+      // opaque core ≈ 270 of 724 px → core ≈ 60 % of the hit width, the texture's translucent spray fills the rest
+      const w = P.water.width * 724 / 270 * 0.75, h = w * 2160 / 724, scroll = (t * 0.9) % h;
+      ctx.beginPath(); ctx.rect(0, -hw, L, hw * 2); ctx.clip();
+      ctx.rotate(-Math.PI / 2);                              // texture flows "down" → along the jet
+      for (let y = scroll - h; y < L; y += h) ctx.drawImage(im, -w / 2, y, w, h + 0.5);
+      ctx.globalAlpha = 0.55;                                 // second, faster layer offset sideways: depth / turbulence
+      for (let y = scroll * 1.7 % h - h; y < L; y += h) ctx.drawImage(fr[(Math.floor(t / 90) + 2) % fr.length], -w / 2 * 1.25, y, w * 1.25, h + 0.5);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.16;
+      for (let y = scroll * 2.3 % h - h; y < L; y += h) ctx.drawImage(im, -w / 2 * 0.45, y, w * 0.45, h + 0.5);
+    } else {                                                   // texture not loaded yet: plain fallback
+      ctx.fillStyle = 'rgba(120,215,255,.8)'; ctx.fillRect(0, -hw, L, hw * 2);
+    }
     ctx.restore();
   }
   for (const sh of C.shots) {
@@ -778,6 +797,6 @@ Object.assign(B.actions, {
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B02</b> ' + btn('b02fire', '單發') + btn('b02sweep', '掃射3') + btn('b02sweep5', '掃射5')
   + btn('b02water', '水柱') + btn('b02h2', '氫爆') + btn('b02he', '氦爆') + btn('b02hp', 'HP重置'));
-B.combat = { P, C, frozen, explode, damageBoss, hurtRect, hurtShapes, hurtGap, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
+B.combat = { P, C, frozen, JET_FRAMES, explode, damageBoss, hurtRect, hurtShapes, hurtGap, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
 B.renderPanel();
 })();
