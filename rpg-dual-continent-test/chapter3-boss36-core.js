@@ -30,13 +30,13 @@ Object.assign(P, {
     arcUpDeg: 65, arcDownDeg: 65,
   },
   // HERO-TURRET-V1.4.1: 小V's near-side operating poses, drawn in front of the barrel (base → barrel → 小V).
-  // Pose by elevation (positive = up, relative to the gun's facing): > 15° UP, −15°…15° HORIZONTAL, < −15° DOWN.
+  // Pose by the real aim (positive = up, relative to the gun's facing): > 15° UP, −15°…15° HORIZONTAL, < −15° DOWN.
   // Art faces right; the right gun mirrors it. Scale = the manifest's common scale (0.145).
-  // foot: where his feet go —
-  //   'fixed'  : one foot point per gun (the best fit of the three grips to the barrel handle over the whole fan)
-  //   'follow' : feet slide along the ledge so the grip stays on the handle horizontally
-  //   0…1      : a blend of the two (share of the 'follow' slide)
-  heroTurret: { scale: 0.145, upDeg: 15, downDeg: -15, foot: 'fixed', fixedFootDx: -51.1, soleDy: 0 },
+  // V1.1 (producer): the barrel ART no longer follows the aim. Each pose is a fixed assembly — barrel shown at a fixed
+  // angle (from the approved V1.4.1 composition preview) and 小V placed so his grip anchor sits on that barrel's handle.
+  // The angles are where the P0-01 handle meets each pose's grip height (hand gap < 0.4 px); they reproduce the preview's
+  // relative placement (UP ≈ 27 px forward, DOWN ≈ 9 px back). The real aim, reticle and shell direction stay continuous.
+  heroTurret: { scale: 0.145, upDeg: 15, downDeg: -15, displayDeg: { up: 35, horizontal: 0, down: -14 }, soleDy: 0 },
   drops: { kinds: ['balloon', 'coin', 'bandage'], lifeMs: 8000, blinkMs: 2500, coin: 3, landXMin: 200, landXMax: 760 },
 });
 
@@ -204,11 +204,13 @@ function turretMuzzle(t, dir) {
   return { x, y };
 }
 const turretGrip = (t, dir) => barrelPoint(t, dir, CANNON.barrel.grip);
+// the barrel direction shown for a gun in use (V1.1: one fixed angle per pose, chosen by the real aim)
+function shownDir(T) { const e = T.elev != null ? T.elev : (aimDir(T), T.elev); return dirOf(T.p, P.heroTurret.displayDeg[heroPoseOf(e)]); }
 function stepTurret() {
   const T = S.turret, t = T.p, cfg = P.turret;
   // HERO-TURRET: 小V faces the way his gun fires; his feet stand where the operating pose puts them (heroTurretPlace)
   aimDir(T);
-  player.facingRight = gunFacing(t) > 0;
+  player.facingRight = gunFacing(t) > 0;                                             // (placement: fixed per pose)
   const pl = heroTurretPlace(t, T.elev || 0);
   player.x = pl.soleX - player.w / 2;
   player.y = t.y - player.h; player.vx = player.vy = 0; player.onGround = true;
@@ -223,7 +225,7 @@ function stepTurret() {
   // automatic continuous fire, unlimited ammo (not while the fight is frozen for the awakening ring)
   if (frozen()) return;
   if (frameCount >= T.fireAt) {
-    const dir = aimDir(T), m = turretMuzzle(t, dir);
+    const dir = aimDir(T), m = turretMuzzle(t, shownDir(T));                         // visible muzzle, real aim direction
     S.shells.push({ x: m.x, y: m.y, vx: Math.cos(dir) * cfg.shellSpeed, vy: Math.sin(dir) * cfg.shellSpeed, r: cfg.shellR, age: 0, dir, side: T.side });
     T.fireAt = frameCount + frames(cfg.fireGapMs);
     T.shots = (T.shots || 0) + 1;
@@ -391,17 +393,15 @@ const HERO_TURRET = {
 };
 for (const [k, v] of Object.entries(HERO_TURRET.poses)) B.loadArt('heroTurret_' + k, HERO_TURRET.dir + v.file);
 const heroPoseOf = e => (e > P.heroTurret.upDeg ? 'up' : e < P.heroTurret.downDeg ? 'down' : 'horizontal');
-// Where 小V's feet go for a gun at elevation e (world px). The sole line is the ledge top (+ soleDy).
+// V1.1 fixed assembly for a pose: the barrel's display angle and where 小V stands (grip anchor on that barrel's handle).
+const displayElev = pose => P.heroTurret.displayDeg[pose];
 function heroTurretPlace(t, e) {
   const H = P.heroTurret, f = gunFacing(t), pose = heroPoseOf(e), A = HERO_TURRET.poses[pose], k = H.scale;
-  const cx = t.x + t.w / 2, soleY = t.y + H.soleDy;
-  const fixedX = cx + f * H.fixedFootDx;
-  const g = turretGrip(t, dirOf(t, e));                                           // the barrel's handle (P0-01 grip)
-  const followX = g.x - f * (A.grip[0] - A.sole[0]) * k;                          // feet under the grip (horizontally)
-  const w = H.foot === 'fixed' ? 0 : H.foot === 'follow' ? 1 : +H.foot || 0;
-  const soleX = fixedX + (followX - fixedX) * w;
+  const shown = displayElev(pose), g = turretGrip(t, dirOf(t, shown));             // the visible barrel's handle
+  const soleY = t.y + H.soleDy;                                                    // feet on the ledge
+  const soleX = g.x - f * (A.grip[0] - A.sole[0]) * k;
   const hand = { x: soleX + f * (A.grip[0] - A.sole[0]) * k, y: soleY + (A.grip[1] - A.sole[1]) * k };
-  return { pose, soleX, soleY, hand, handle: g, gap: Math.hypot(hand.x - g.x, hand.y - g.y), f };
+  return { pose, shown, soleX, soleY, hand, handle: g, gap: Math.hypot(hand.x - g.x, hand.y - g.y), f };
 }
 function drawHeroTurret(cx) {
   const T = S.turret, t = T.p, e = T.elev || 0, pl = heroTurretPlace(t, e), A = HERO_TURRET.poses[pl.pose];
@@ -415,7 +415,7 @@ function drawHeroTurret(cx) {
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(im, -A.sole[0] * k, -A.sole[1] * k, 512 * k, 768 * k);
   ctx.restore();
-  S.heroTurretLast = { pose: pl.pose, elev: +e.toFixed(1), gap: +pl.gap.toFixed(1), soleX: +pl.soleX.toFixed(1), soleY: pl.soleY };
+  S.heroTurretLast = { pose: pl.pose, elev: +e.toFixed(1), shown: pl.shown, gap: +pl.gap.toFixed(2), soleX: +pl.soleX.toFixed(1), soleY: pl.soleY };
   return true;
 }
 
@@ -436,7 +436,8 @@ window.drawPlayer = function (cx) {
 };
 function drawBarrel(t, cx) {
   const held = S.turret && S.turret.p === t, p = turretPivot(t);
-  const dir = held ? aimDir(S.turret) : (t.b36Turret === 'left' ? 0 : Math.PI);    // idle: facing the Boss side
+  // V1.1: a gun in use shows its pose's fixed barrel angle (UP / HORIZONTAL / DOWN); an idle gun faces the Boss side
+  const dir = held ? shownDir(S.turret) : (t.b36Turret === 'left' ? 0 : Math.PI);
   const im = cannonImg('barrel');
   ctx.save();
   if (im) {
@@ -540,6 +541,6 @@ B.drawTurretBase = (p, cx) => {
   ctx.restore();
   return true;
 };
-B.core = { HERO_TURRET, heroTurretPlace, heroPoseOf, elevOf, dirOf, gunFacing, clampElev, popByBossFire, balloonHit, S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, drawBarrel, turretInReach, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
+B.core = { HERO_TURRET, heroTurretPlace, heroPoseOf, shownDir, elevOf, dirOf, gunFacing, clampElev, popByBossFire, balloonHit, S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, drawBarrel, turretInReach, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
 B.renderPanel();
 })();

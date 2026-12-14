@@ -3,7 +3,9 @@
 //   · 130° fan: left gun fires right, right gun fires left, ±65° from the line toward the arena centre; aim continuous
 //     inside, held on the nearest limit outside (keyboard, mouse, phone aim stick)
 //   · three layers base → barrel → 小V near-side pose; HORIZONTAL / UP / DOWN at ±15°; mirrored for the right gun
-//   · feet stable across pose switches; 小V never rotated; muzzle, reticle and shell direction agree
+//   · V1.1: three fixed assemblies — the barrel ART shows UP 35° / HORIZONTAL 0° / DOWN −14° (approved preview), 小V's
+//     grip on that barrel's handle, feet on the ledge, fixed per pose; the real aim / reticle / shell stay continuous and
+//     the shell leaves the visible muzzle
 //   · Z / action button grab and release unchanged; a Boss hit lets go and the normal umbrella art returns
 const assert = require('node:assert/strict');
 const { mkdir } = require('node:fs/promises');
@@ -69,7 +71,7 @@ test('3-6 HERO-TURRET Integration V1.0', { timeout: 600000 }, async t => {
     assert.equal(r.left.centre.d, 0); assert.equal(Math.abs(r.right.centre.d), 180);
   });
 
-  await t.test('poses: > 15° UP, −15°…15° HORIZONTAL, < −15° DOWN; feet stay put; 小V is never rotated; right gun mirrored', async () => {
+  await t.test('V1.1 assemblies: > 15° UP, −15°…15° HORIZONTAL, < −15° DOWN; barrel shown at the pose angle; hand on the handle; fixed per pose; never rotated', async () => {
     const r = await page.evaluate(() => {
       const C = B36.core, out = {};
       for (const side of ['left', 'right']) {
@@ -87,7 +89,8 @@ test('3-6 HERO-TURRET Integration V1.0', { timeout: 600000 }, async t => {
             return di.apply(this, arguments);
           };
           draw(); ctx.drawImage = di;
-          rows.push({ e, pose, order: order.filter(o => o !== 'barrel' || order.indexOf('hero') > -1).join('>'), tf, sole: C.S.heroTurretLast.soleX, px: +player.x.toFixed(1) });
+          const L = C.S.heroTurretLast, sd = C.shownDir(T);
+          rows.push({ e, pose, order: order.filter(o => o !== 'barrel' || order.indexOf('hero') > -1).join('>'), tf, sole: L.soleX, soleY: L.soleY, gap: L.gap, shown: +C.elevOf(t, sd).toFixed(2), ledge: t.y });
         }
         out[side] = rows; C.releaseTurret();
       }
@@ -99,8 +102,13 @@ test('3-6 HERO-TURRET Integration V1.0', { timeout: 600000 }, async t => {
       assert.ok(rows.every(x => /barrel.*>hero$/.test(x.order) || x.order.endsWith('barrel>hero')), 'barrel drawn before 小V: ' + rows.map(x => x.order).join(' | '));
       assert.ok(rows.every(x => x.tf.b === 0), '小V never rotated');
       assert.ok(rows.every(x => Math.sign(x.tf.a) === (side === 'left' ? 1 : -1)), side + ' gun: ' + (side === 'left' ? 'native' : 'mirrored'));
-      const soles = rows.map(x => x.sole);
-      assert.ok(Math.max(...soles) - Math.min(...soles) < 0.01, side + ' feet stable across every pose: ' + soles);
+      const want = { up: 35, horizontal: 0, down: -14 };
+      assert.ok(rows.every(x => Math.abs(x.shown - want[x.pose]) < 0.01), side + ' barrel shown at the pose angle: ' + rows.map(x => x.shown));
+      assert.ok(rows.every(x => x.gap < 1), side + ' hand on the visible handle: ' + rows.map(x => x.gap));
+      assert.ok(rows.every(x => x.soleY === x.ledge), 'feet on the ledge');
+      for (const pose of ['up', 'horizontal', 'down']) { const s2 = rows.filter(x => x.pose === pose).map(x => x.sole); assert.ok(Math.max(...s2) - Math.min(...s2) < 0.01, side + ' ' + pose + ' fixed (no per-degree movement)'); }
+      const at = pose => rows.find(x => x.pose === pose).sole;
+      assert.ok(Math.abs(at('up') - at('horizontal')) < 30 && Math.abs(at('down') - at('horizontal')) < 12, side + ' switch moves ≤ 30 px: ' + [at('up'), at('horizontal'), at('down')]);
     }
   });
 
@@ -114,7 +122,7 @@ test('3-6 HERO-TURRET Integration V1.0', { timeout: 600000 }, async t => {
           const d = C.dirOf(t, e); T.aim = { x: p.x + Math.cos(d) * 150, y: p.y + Math.sin(d) * 150 };
           C.S.shells.length = 0; T.fireAt = frameCount;
           update(1, 16.667);
-          const s = C.S.shells[0], m = C.turretMuzzle(t, C.aimDir(T));
+          const s = C.S.shells[0]; C.aimDir(T); const m = C.turretMuzzle(t, C.shownDir(T));       // V1.1: the visible muzzle
           const shellE = s ? C.elevOf(t, Math.atan2(s.vy - B36_PARAMS.turret.shellGravity, s.vx)) : null;
           const reticleE = C.elevOf(t, Math.atan2(T.aim.y - p.y, T.aim.x - p.x));
           out.push({ side, e, elev: +T.elev.toFixed(2), shellE: shellE == null ? null : +shellE.toFixed(1), reticleE: +reticleE.toFixed(2), start: s ? Math.hypot(s.x - s.vx - m.x, s.y - (s.vy - B36_PARAMS.turret.shellGravity) - m.y) : null });
@@ -127,7 +135,7 @@ test('3-6 HERO-TURRET Integration V1.0', { timeout: 600000 }, async t => {
       assert.equal(x.elev, x.e, 'continuous elevation kept: ' + JSON.stringify(x));
       assert.ok(Math.abs(x.reticleE - x.e) < 0.05, 'reticle on the barrel line ' + JSON.stringify(x));
       assert.ok(x.shellE != null && Math.abs(x.shellE - x.e) < 0.6, 'shell leaves along the barrel ' + JSON.stringify(x));
-      assert.ok(x.start < 1, 'shell starts at the muzzle ' + JSON.stringify(x));
+      assert.ok(x.start < 1, 'shell starts at the visible muzzle ' + JSON.stringify(x));
     }
   });
 
