@@ -1,0 +1,52 @@
+{
+  "art": "ART-A17 V2.2",
+  "center_sha256": "f489d7c6dd63c1ae43316f59eb7a47a00cb915afd840825528111469e104c7d2",
+  "center_canvas": [
+    1448,
+    520
+  ],
+  "modules": {
+    "left": {
+      "canvas": [
+        640,
+        520
+      ],
+      "alpha_bbox_exclusive": [
+        22,
+        44,
+        640,
+        466
+      ],
+      "join_anchor": [
+        640,
+        44
+      ]
+    },
+    "right": {
+      "canvas": [
+        640,
+        520
+      ],
+      "alpha_bbox_exclusive": [
+        0,
+        44,
+        596,
+        466
+      ],
+      "join_anchor": [
+        0,
+        44
+      ]
+    }
+  },
+  "effective_y": [
+    44,
+    465
+  ],
+  "display_scale": 0.26066350710900477,
+  "seam_max_rgba_delta": 0,
+  "short_assembly": "left + right; x=0,640",
+  "long_assembly": "left + n*center + right; x cumulative full canvas widths",
+  "standing_reference_y": 44,
+  "collision": "unchanged; visual reference only"
+}

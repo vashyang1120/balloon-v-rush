@@ -1,0 +1,195 @@
+{
+  "version": "V1 extraction",
+  "source": "寺院噴火器與火焰特效素材表.png",
+  "status": "source art preserved; engineering anchors provisional",
+  "coordinates": "canvas top-left, x right y down",
+  "nozzle_canvas": [
+    550,
+    570
+  ],
+  "mount_anchor": [
+    22,
+    285
+  ],
+  "flame_origin": [
+    420,
+    285
+  ],
+  "fx_placement": {
+    "sparks": [
+      420,
+      168
+    ],
+    "flame": [
+      420,
+      130
+    ],
+    "smoke": [
+      420,
+      163
+    ]
+  },
+  "direction": [
+    1,
+    0
+  ],
+  "fire_visual_extent": [
+    420,
+    130,
+    1105,
+    440
+  ],
+  "mirror": "mirror entire assembly and transform anchors x -> width-x",
+  "timings_ms": [
+    400,
+    300,
+    500,
+    350
+  ],
+  "note": "visual range only; collision/timing not approved",
+  "files": {
+    "state-fire.png": {
+      "size": [
+        1250,
+        570
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        22,
+        22,
+        1083,
+        550
+      ]
+    },
+    "state-warning.png": {
+      "size": [
+        1250,
+        570
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        22,
+        22,
+        715,
+        550
+      ]
+    },
+    "warning.png": {
+      "size": [
+        550,
+        570
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        22,
+        22,
+        472,
+        550
+      ]
+    },
+    "sparks.png": {
+      "size": [
+        355,
+        235
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        40,
+        49,
+        295,
+        169
+      ]
+    },
+    "source.png": {
+      "size": [
+        1672,
+        941
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        42,
+        37,
+        1618,
+        863
+      ]
+    },
+    "state-idle.png": {
+      "size": [
+        1250,
+        570
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        22,
+        23,
+        427,
+        550
+      ]
+    },
+    "flame.png": {
+      "size": [
+        685,
+        310
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        20,
+        25,
+        663,
+        288
+      ]
+    },
+    "state-cooldown.png": {
+      "size": [
+        1250,
+        570
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        22,
+        23,
+        958,
+        550
+      ]
+    },
+    "idle.png": {
+      "size": [
+        550,
+        570
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        22,
+        23,
+        427,
+        550
+      ]
+    },
+    "smoke.png": {
+      "size": [
+        575,
+        245
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        18,
+        33,
+        538,
+        220
+      ]
+    },
+    "cooldown.png": {
+      "size": [
+        550,
+        570
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        22,
+        23,
+        427,
+        550
+      ]
+    }
+  }
+}

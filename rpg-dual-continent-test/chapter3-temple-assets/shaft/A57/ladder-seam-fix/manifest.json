@@ -1,0 +1,112 @@
+{
+  "version": "A57 Ladder Seam Fix",
+  "source_top": "神殿金色蓮花梯頂模組.png",
+  "source_bottom": "神殿風金色石梯底座.png",
+  "source_approval_note": "Open crown source identified visually; historical exact V1.1 approval identity not independently verified.",
+  "width": 887,
+  "rung_pitch_px": 221,
+  "rung_centers_assembly_y": [
+    537.0,
+    757.5,
+    979.0,
+    1200.5,
+    1421.5,
+    1642.5,
+    1863.5,
+    2084.5
+  ],
+  "rung_center_deltas_px": [
+    220.5,
+    221.5,
+    221.5,
+    221.0,
+    221.0,
+    221.0,
+    221.0
+  ],
+  "modules": {
+    "top": {
+      "file": "top.png",
+      "size": [
+        887,
+        1090
+      ],
+      "alpha_bbox": [
+        40,
+        190,
+        848,
+        1090
+      ],
+      "top_join": [
+        0,
+        0
+      ],
+      "bottom_join": [
+        0,
+        1090
+      ]
+    },
+    "middle": {
+      "file": "middle.png",
+      "size": [
+        887,
+        442
+      ],
+      "alpha_bbox": [
+        81,
+        0,
+        807,
+        442
+      ],
+      "top_join": [
+        0,
+        0
+      ],
+      "bottom_join": [
+        0,
+        442
+      ]
+    },
+    "bottom": {
+      "file": "bottom.png",
+      "size": [
+        887,
+        826
+      ],
+      "alpha_bbox": [
+        12,
+        0,
+        875,
+        824
+      ],
+      "top_join": [
+        0,
+        0
+      ],
+      "bottom_join": [
+        0,
+        826
+      ]
+    }
+  },
+  "assembly_order": [
+    "top",
+    "middle",
+    "middle",
+    "bottom"
+  ],
+  "assembly_seams_y": [
+    1090,
+    1532,
+    1974
+  ],
+  "seam_max_rgba_difference": {
+    "top_middle": 0,
+    "middle_middle": 0,
+    "middle_bottom": 0
+  },
+  "notes": [
+    "No generated imagery. Open top retained; middle cut from original top shaft; bottom plinth horizontally remapped to fit common rails.",
+    "Join at canvas edges with identical scale. Ground/collision and game scale not changed or tested."
+  ]
+}

@@ -1,0 +1,323 @@
+{
+  "asset": "ART-A57",
+  "revision": "Dog Anchor Fix",
+  "canvas": [
+    310,
+    625
+  ],
+  "origin": "top-left",
+  "frame_count": 8,
+  "duration_ms": 140,
+  "cycle_ms": 1120,
+  "dog_source": "dog-approved-source.png",
+  "dog_sprite": "dog-fixed.png",
+  "dog_source_frame": 1,
+  "dog_size": [
+    97,
+    125
+  ],
+  "dog_rotation_deg": 0,
+  "independent_dog_animation": false,
+  "anchor_rule": "manual upper-back and waist seam landmarks; midpoint; fixed local dog anchor (48,45); no independent offsets or rotation",
+  "frames": [
+    {
+      "frame": 1,
+      "hero_file": "climb-01.png",
+      "hero_bbox": [
+        51,
+        22,
+        280,
+        596
+      ],
+      "upper_back_seam": [
+        153,
+        175
+      ],
+      "waist_seam": [
+        155,
+        271
+      ],
+      "back_anchor": [
+        154,
+        223
+      ],
+      "dog_top_left": [
+        106,
+        178
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 158
+    },
+    {
+      "frame": 2,
+      "hero_file": "climb-02.png",
+      "hero_bbox": [
+        48,
+        21,
+        285,
+        586
+      ],
+      "upper_back_seam": [
+        157,
+        177
+      ],
+      "waist_seam": [
+        158,
+        269
+      ],
+      "back_anchor": [
+        158,
+        223
+      ],
+      "dog_top_left": [
+        110,
+        178
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 164
+    },
+    {
+      "frame": 3,
+      "hero_file": "climb-03.png",
+      "hero_bbox": [
+        45,
+        25,
+        278,
+        557
+      ],
+      "upper_back_seam": [
+        163,
+        182
+      ],
+      "waist_seam": [
+        164,
+        273
+      ],
+      "back_anchor": [
+        164,
+        228
+      ],
+      "dog_top_left": [
+        116,
+        183
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 164
+    },
+    {
+      "frame": 4,
+      "hero_file": "climb-04.png",
+      "hero_bbox": [
+        39,
+        29,
+        274,
+        559
+      ],
+      "upper_back_seam": [
+        171,
+        185
+      ],
+      "waist_seam": [
+        172,
+        276
+      ],
+      "back_anchor": [
+        172,
+        230
+      ],
+      "dog_top_left": [
+        124,
+        185
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 165
+    },
+    {
+      "frame": 5,
+      "hero_file": "climb-05.png",
+      "hero_bbox": [
+        43,
+        23,
+        280,
+        604
+      ],
+      "upper_back_seam": [
+        176,
+        181
+      ],
+      "waist_seam": [
+        185,
+        276
+      ],
+      "back_anchor": [
+        180,
+        228
+      ],
+      "dog_top_left": [
+        132,
+        183
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 165
+    },
+    {
+      "frame": 6,
+      "hero_file": "climb-06.png",
+      "hero_bbox": [
+        39,
+        19,
+        277,
+        606
+      ],
+      "upper_back_seam": [
+        176,
+        178
+      ],
+      "waist_seam": [
+        185,
+        271
+      ],
+      "back_anchor": [
+        180,
+        224
+      ],
+      "dog_top_left": [
+        132,
+        179
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 161
+    },
+    {
+      "frame": 7,
+      "hero_file": "climb-07.png",
+      "hero_bbox": [
+        39,
+        19,
+        281,
+        606
+      ],
+      "upper_back_seam": [
+        177,
+        177
+      ],
+      "waist_seam": [
+        183,
+        272
+      ],
+      "back_anchor": [
+        180,
+        224
+      ],
+      "dog_top_left": [
+        132,
+        179
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 161
+    },
+    {
+      "frame": 8,
+      "hero_file": "climb-08.png",
+      "hero_bbox": [
+        41,
+        20,
+        280,
+        607
+      ],
+      "upper_back_seam": [
+        172,
+        181
+      ],
+      "waist_seam": [
+        174,
+        272
+      ],
+      "back_anchor": [
+        173,
+        226
+      ],
+      "dog_top_left": [
+        125,
+        181
+      ],
+      "dog_local_anchor": [
+        48,
+        45
+      ],
+      "dog_size": [
+        97,
+        125
+      ],
+      "rotation_deg": 0,
+      "duration_ms": 140,
+      "previous_dog_center_x": 163
+    }
+  ],
+  "hero_png_byte_identical": true,
+  "preview_background": "gray, PNG layers retain alpha",
+  "limitations": "Landmarks manually estimated from visible seam; no live game test. Locked ladder and A58/A59 are not included or modified."
+}

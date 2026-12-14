@@ -1,0 +1,75 @@
+{
+  "asset": "ART-A45 V1",
+  "format": "RGBA PNG",
+  "coordinates": "top-left, pixels",
+  "frame": {
+    "canvas": [
+      1133,
+      1388
+    ],
+    "anchor": [
+      566,
+      1369
+    ],
+    "ground_y": 1369,
+    "conservative_clear_opening": {
+      "x": 260,
+      "y": 655,
+      "width": 613,
+      "height": 709
+    }
+  },
+  "panel": {
+    "canvas": [
+      716,
+      740
+    ],
+    "anchor": [
+      358,
+      740
+    ],
+    "closed_top_left": [
+      208,
+      629
+    ],
+    "open_top_left": [
+      208,
+      -100
+    ],
+    "travel_y": -729,
+    "closed_bottom_center_in_frame": [
+      566,
+      1369
+    ],
+    "open_bottom_center_in_frame": [
+      566,
+      640
+    ]
+  },
+  "render_order": [
+    "panel (clipped to frame local rectangle x=0..1133, y=50..1369)",
+    "fixed frame",
+    "activation glow"
+  ],
+  "glow": {
+    "canvas": [
+      1133,
+      1388
+    ],
+    "anchor": [
+      566,
+      1369
+    ]
+  },
+  "reference": {
+    "gate_scale": 0.42,
+    "ground_scale": 0.23,
+    "hero_display_height": 225,
+    "dog_display_height": 100,
+    "canvas": [
+      1280,
+      720
+    ]
+  },
+  "notes": "Art placement only, no gameplay collision or official level positions. Use matching uniform scales for frame and panel. Upper clipping is required to conceal raised slab above lintel."
+}

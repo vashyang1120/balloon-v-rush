@@ -15032,12 +15032,12 @@ function drawHUD() {
   // ── 左上：HP 心心條 ──
   // v0.3.57：HUD 愛心改成清楚的滿心 / 半心 / 空心（和結算頁、小V的家同一套規則），數字放大
   const heartY = 22;
-  const heartSize = 22;
+  const heartSize = 32;
   const _healBounce = getHealHudBounceScale(); // v0.3.55：補血時心心短暫放大回彈
   const _kinds = getHeartKinds(Math.max(0, Math.min(player.maxHp, Number(player.hp) || 0)), player.maxHp);
-  _kinds.forEach((kind, i) => drawHudHeart(pad + 11 + i * (heartSize + 5), heartY, heartSize * _healBounce, kind));
+  _kinds.forEach((kind, i) => drawHudHeart(pad + 16 + i * (heartSize + 5), heartY, heartSize * _healBounce, kind));
   ctx.globalAlpha = 1.0;
-  ctx.font = 'bold 13px sans-serif';
+  ctx.font = 'bold 17px sans-serif';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.55)';
   ctx.fillStyle = player.hp % 1 > 0 ? '#FDCB6E' : '#ffd6e2';
   const _hpTxt = (Number(player.hp) || 0) + ' / ' + player.maxHp;
@@ -15048,7 +15048,7 @@ function drawHUD() {
   ctx.textAlign = 'right';
   ctx.font = 'bold 13px sans-serif';
   const showRound  = roundBalloons.length > 0;
-  let rx = CANVAS_W - pad;
+  let rx = CANVAS_W * 0.79;
   // v0.3.50：HUD 圖示改用正式道具圖（約 18px，數字在右邊）；圖沒載好 → 原本 emoji
   const hudIcon = (key, emoji, num, color) => {
     ctx.fillStyle = color;
@@ -15065,10 +15065,10 @@ function drawHUD() {
   };
   if (showRound) {
     hudIcon('round', '⚪', currentRunStats.roundBalloon, '#A29BFE');
-    rx -= 56;
+    rx -= 43;
   }
   hudIcon('b260', '🎈', player.balloonsCollected, '#FF6B9D');
-  rx -= 60;
+  rx -= 43;
   hudIcon('coin', '🪙', player.coinsCollected, '#FFD93D');
 
   // ── 中央：關卡名稱 + 計時器（正式 UI，非 debug）──
@@ -15492,7 +15492,7 @@ function drawVersionInfo() {
 
     if (compactUi) {
       // 手機版：短版版本號放在左側，避開右側按鈕
-      ctx.fillText('[TEST] ' + getShortVersionLabel(), 8, 44);
+      ctx.fillText('[TEST] ' + getShortVersionLabel(), 8, 49);
     } else {
       ctx.textAlign = 'right';
       ctx.fillText(
@@ -15513,8 +15513,8 @@ function drawVersionInfo() {
   const tw  = ctx.measureText(vText).width;
 
   // 手機版：避開右側按鈕（約佔 120px），改放左側上方
-  const px = compactUi ? 8 : CANVAS_W - tw - 10;
-  const py = compactUi ? 4 : 4;
+  const px = 8;
+  const py = 56;
 
   ctx.fillStyle = 'rgba(0,0,0,0.65)';
   ctx.fillRect(px - 4, py, tw + 8, 18);
@@ -19852,6 +19852,9 @@ function rpgBuildScene(id, extra) {
     // 狗狗陪伴次數用完、消氣 → 星靈一生只提醒一次（顯示模式「全部關閉」也會提醒）（事件 ID 沿用，保護舊觀看紀錄）
     'rpg010_dog_left': { title: '氣球小狗消氣了', policy: 'oncePerPlayer', saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.dogLeft.map(t => ({ sp: 'spirit', face: 'star_spirit_normal', text: t })) },
     // 1-2：真的做出氣球槌（一般教學，三段模式）
+    'rpg011_equipment_controls': { title: '做出氣球槌', modeControlled: true, requirePages: true, saveHistory: true,
+      left: null, right: 'star_spirit_normal',
+      pages: window.adventureEquipmentKeyboard.hammerLesson(rpgIsSeen('rpg011_hammer_crafted'), RPG_TEXT.hammerCrafted.slice(1)) },
     'rpg011_hammer_crafted': { title: '做出氣球槌', modeControlled: true, saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.hammerCrafted.map((t, i, a) => ({ sp: 'spirit', face: 'star_spirit_normal', text: t, focusHud: i === a.length - 1 })) },
     // 2-4：撿到金色油管環、變成王權劍之後（一般教學，三段模式）
     'rpg013_golden_ring': { title: '金色油管環', modeControlled: true, saveHistory: true, left: null, right: 'star_spirit_normal', pages: RPG_TEXT.goldenRing.map(t => ({ sp: 'spirit', face: 'star_spirit_normal', text: t })) },
@@ -19924,7 +19927,7 @@ const RPG_NOTE_DEFS = {
   dogTurns:      { title: '氣球小狗會消氣', summary: '氣球小狗會隨著冒險逐漸耗損、消氣。要留意陪伴次數，好好珍惜牠！', from: ['rpg010_dog_left'] },
   dogStart:      { title: '氣球小狗', summary: '你一開始就有一隻氣球小狗，可以帶牠一起冒險；有牠陪伴，每次通關都能恢復 0.5 點 HP，還能幫你發現隱藏的寶物。', from: ['rpg001_stage11_intro'] },
   hammerSwitch:  { title: '使用氣球槌', summary: '找到氣球槌秘笈、做出氣球槌後：電腦按 2，手機按換武器鍵（🔁），就能切換成槌子。', from: ['rpg007_recipe:basicHammer'] },
-  hammer:        { title: '氣球槌', summary: '氣球槌不只能攻擊，還可以把氣球蠍子打飛。', from: ['rpg011_hammer_crafted'] },
+  hammer:        { title: '氣球槌', summary: '氣球槌不只能攻擊，還可以把氣球蠍子打飛。', from: ['rpg011_hammer_crafted', 'rpg011_equipment_controls'] },
   royalSword:    { title: '王權劍', summary: '金色油管環的力量能讓氣球劍變成王權劍；其他氣球武器（例如氣球槌）沒有這種保護。', from: ['rpg013_golden_ring'] },
   popOrangeOil:  { title: '武器碰到橘子怪', summary: '橘子怪的橘子皮油會把氣球武器弄爆。', from: ['rpg003_weapon_pop:orangeOil'] },
   popSpike:      { title: '武器碰到尖刺', summary: '尖刺會把氣球武器刺破，武器一碰到就會爆掉。', from: ['rpg003_weapon_pop:spike'] }, // v0.3.70
@@ -20481,7 +20484,7 @@ function rpgShowPage(i) {
   nm.dataset.sp = p.sp;
   const next = ov.querySelector('.rpg-next');
   const options = ov.querySelector('.rpg-options');
-  next.hidden = !!p.options;
+  next.hidden = !!p.options || !!p.equipmentStep;
   next.textContent = (i >= scene.pages.length - 1) ? '結束 ▼' : '繼續 ▼';
   options.hidden = !p.options?.length;
   options.classList.toggle('rpg-options--choice', p.options?.length === 2);
@@ -20503,7 +20506,7 @@ function rpgShowPage(i) {
   cancelAnimationFrame(rpgRaf);
   const segs = rpgParseMarkup(rpgPageText(p));
   rpgSetButtonFocus(p.focusSwitchBtn && rpgIsTouchControlsShown() ? 'btn-switch-weapon' : null); // v0.3.62：只在這一頁圈出換武器鍵
-  try { rpgSetHudFocus(!!p.focusHud && !scene.ui); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
+  try { rpgSetHudFocus(!scene.ui && (typeof p.focusHud === 'function' ? p.focusHud() : p.focusHud)); } catch (e) {} // v0.3.70：露出遊戲畫面、圈出右上角武器 HUD
   const total = segs.reduce((a, sg) => a + sg.chars.length, 0);
   const tick = () => {
     if (!rpgActive) return;
@@ -20540,6 +20543,7 @@ function rpgHandleAction(act) {
     ov.querySelector('.rpg-box').classList.add('rpg-box--done');
     return;
   }
+  if (page.equipmentStep) return;
   if (rpgPageIdx < rpgActive.pages.length - 1) rpgShowPage(rpgPageIdx + 1);
   else rpgClose('finished');
 }
@@ -23873,7 +23877,7 @@ function rpgBuildPopScene(id, extra) {
 function rpgHammerTutorialDue() {
   if (typeof adventureTestLoadoutActive !== 'undefined' && adventureTestLoadoutActive) return false;
   if (!(((playerInventory.craftedItems || {}).basicHammer || 0) > 0 || (equippedHammer && equippedHammer.id))) return false;
-  if (rpgIsSeen('rpg011_hammer_crafted')) return false;                    // 只在第一次做出氣球槌時教一次（之後再做不重播）
+  if (advCurrentStageId() !== '1-3' || rpgIsSeen('rpg011_equipment_controls')) return false;                    // 只在第一次做出氣球槌時教一次（之後再做不重播）
   if (typeof isOrangeKingStageActive === 'function' && isOrangeKingStageActive()) return false;
   return elapsedSec >= 0.8;
 }
@@ -23884,7 +23888,8 @@ function rpgSetHudFocus(on) {
   ov.classList.toggle('rpg--hudfocus', !!on);
   if (!on) { if (el) el.style.display = 'none'; return; }
   if (!el) { el = document.createElement('div'); el.className = 'rpg-hudfocus'; el.innerHTML = '<div class="rpg-hudfocus-ring"></div><div class="rpg-hudfocus-arrow">➜</div>'; ov.appendChild(el); }
-  const r = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const hud = hudWeaponRect || { x: CANVAS_W - 14 - HUD_WPN_W, y: HUD_WPN_Y, w: HUD_WPN_W, h: HUD_WPN_H };
+  const r = on === 'durability' ? {x:hud.x+82,y:hud.y+4,w:hud.w-88,h:hud.h-8} : hud;
   el.style.setProperty('--hx', r.x); el.style.setProperty('--hy', r.y); el.style.setProperty('--hw', r.w); el.style.setProperty('--hh', r.h);
   el.style.display = 'block';
   ov.dataset.hudfocus = Math.round(r.x) + ',' + Math.round(r.y) + ',' + Math.round(r.w) + ',' + Math.round(r.h);
@@ -24170,8 +24175,8 @@ function advIntroPlay(done) {
       try { if (!rpgActive && advIntroShouldPlay()) { advIntroRunInLevel(); return; } } catch (e) {}
     }
     try {
-      if (gameState === 'playing' && !rpgActive && !rpgWasShownThisAttempt('rpg011_hammer_crafted') && rpgHammerTutorialDue())
-        rpgRequest('rpg011_hammer_crafted', () => gameState === 'playing' || gameState === 'paused');
+      if (gameState === 'playing' && !rpgActive && !rpgWasShownThisAttempt('rpg011_equipment_controls') && rpgHammerTutorialDue())
+        rpgRequest('rpg011_equipment_controls', () => gameState === 'playing' || gameState === 'paused');
     } catch (e) {}
     return o.apply(this, arguments);
   });

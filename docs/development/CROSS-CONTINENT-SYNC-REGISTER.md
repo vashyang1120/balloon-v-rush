@@ -23,6 +23,12 @@
 - 第二大陸專用的程式（第三章關卡、水域、狗狗游泳 `chapter3-dog-water.js`、QA 測試工具 `qa-test-tool.js`、雨傘購買引導…）只放在 `rpg-dual-continent-test/`；manifest 的禁止項會擋住它們進入第一大陸。
 - 第二大陸仍是開發測試狀態，沒有對一般玩家開放；遊戲宇宙只連到第一大陸正式入口。
 
+## 神殿整合 Test 2 Revision 1（Draft PR #52）
+
+- 兩個冒險測試入口共用 `assets/adventure/keyboard-weapon-switch.js` 的裝備卡片、按住判定、焦點處理與 RPG 操作條件。方向鍵與 Z 仍使用各入口原本的冒險輸入。
+- 新的 1-3 星靈場景記錄在 `rpg011_equipment_controls`。舊 `rpg011_hammer_crafted` 的已讀紀錄用於判斷是否僅補看選單教學。第一大陸不載入神殿氣瓶、古井、事故或交易資料。
+- 3-5 的氣體道具用雙大陸入口的裝備 HUD 繪製器。攤販和小V之家共用雙大陸入口的商店單列元件，交易資料由各自場景提供。
+
 ## 2. 共用功能清冊
 
 | 功能 | 正確規格 | 最新正確實作（來源 PR／Commit） | 使用者驗收 | 第一大陸 | 第二大陸（dualSource，原 rev4／rev5） | 小遊戲版本 | 實際程式／資產位置 | 已知差異及例外 | 最近驗證 |

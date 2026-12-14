@@ -1,0 +1,54 @@
+{
+  "asset": "ART-A44 V1",
+  "format": "RGBA PNG",
+  "platform": {
+    "canvas": [
+      2172,
+      440
+    ],
+    "standing_surface_y": 145,
+    "center_anchor": [
+      1086,
+      145
+    ],
+    "canvas_center": [
+      1086,
+      220
+    ]
+  },
+  "rail": {
+    "width": 724,
+    "top_height": 530,
+    "middle_height": 590,
+    "bottom_height": 272,
+    "join_x": 362,
+    "join_rule": "place adjacent modules at cumulative canvas heights, zero overlap or gap",
+    "edge_RGBA_exact_match": true
+  },
+  "glow": {
+    "canvas": [
+      2172,
+      440
+    ],
+    "anchor": [
+      1086,
+      145
+    ]
+  },
+  "preview": {
+    "canvas": [
+      1280,
+      720
+    ],
+    "asset_scale": 0.23,
+    "hero_display_height": 225,
+    "dog_display_height": 100,
+    "positions": "illustrative only"
+  },
+  "approved_references": [
+    "ART-A17 V2",
+    "ART-A42 V1",
+    "ART-A43 V1",
+    "formal hero and dog Idle"
+  ]
+}

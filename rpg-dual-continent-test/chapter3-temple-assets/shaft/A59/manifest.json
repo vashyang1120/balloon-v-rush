@@ -1,0 +1,334 @@
+{
+  "version": "V1 extraction",
+  "source": "神殿拳套彈簧陷阱資產表.png",
+  "status": "source art preserved; engineering anchors provisional",
+  "canvas": [
+    1250,
+    350
+  ],
+  "base_origin": [
+    0,
+    15
+  ],
+  "spring_start": [
+    310,
+    170
+  ],
+  "glove_grip": [
+    25,
+    127
+  ],
+  "maximum_extension_px": 570,
+  "frames": [
+    {
+      "frame": "stored.png",
+      "spring_rect": [
+        310,
+        80,
+        70,
+        180
+      ],
+      "glove_origin": [
+        355,
+        43
+      ],
+      "hit_visual_anchor": [
+        645,
+        170
+      ]
+    },
+    {
+      "frame": "warning.png",
+      "spring_rect": [
+        310,
+        80,
+        135,
+        180
+      ],
+      "glove_origin": [
+        420,
+        43
+      ],
+      "hit_visual_anchor": [
+        710,
+        170
+      ]
+    },
+    {
+      "frame": "extend-01.png",
+      "spring_rect": [
+        310,
+        70,
+        260,
+        200
+      ],
+      "glove_origin": [
+        545,
+        43
+      ],
+      "hit_visual_anchor": [
+        835,
+        170
+      ]
+    },
+    {
+      "frame": "extend-02.png",
+      "spring_rect": [
+        310,
+        70,
+        420,
+        200
+      ],
+      "glove_origin": [
+        705,
+        43
+      ],
+      "hit_visual_anchor": [
+        995,
+        170
+      ]
+    },
+    {
+      "frame": "extended.png",
+      "spring_rect": [
+        310,
+        70,
+        570,
+        200
+      ],
+      "glove_origin": [
+        855,
+        43
+      ],
+      "hit_visual_anchor": [
+        1145,
+        170
+      ]
+    },
+    {
+      "frame": "return-01.png",
+      "spring_rect": [
+        310,
+        70,
+        420,
+        200
+      ],
+      "glove_origin": [
+        705,
+        43
+      ],
+      "hit_visual_anchor": [
+        995,
+        170
+      ]
+    },
+    {
+      "frame": "return-02.png",
+      "spring_rect": [
+        310,
+        70,
+        260,
+        200
+      ],
+      "glove_origin": [
+        545,
+        43
+      ],
+      "hit_visual_anchor": [
+        835,
+        170
+      ]
+    },
+    {
+      "frame": "return-03.png",
+      "spring_rect": [
+        310,
+        80,
+        135,
+        180
+      ],
+      "glove_origin": [
+        420,
+        43
+      ],
+      "hit_visual_anchor": [
+        710,
+        170
+      ]
+    }
+  ],
+  "mirror": "mirror all layers and transform x -> width-x",
+  "damage": 0,
+  "note": "preview timing, hit anchor and range are visual suggestions only; spring is horizontally scaled, glove/base not scaled",
+  "files": {
+    "return-01.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        996,
+        309
+      ]
+    },
+    "extended.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        1146,
+        309
+      ]
+    },
+    "extend-01.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        836,
+        309
+      ]
+    },
+    "base.png": {
+      "size": [
+        365,
+        315
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        20,
+        339,
+        294
+      ]
+    },
+    "warning.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        711,
+        309
+      ]
+    },
+    "return-02.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        836,
+        309
+      ]
+    },
+    "spring-long.png": {
+      "size": [
+        610,
+        200
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        20,
+        18,
+        591,
+        180
+      ]
+    },
+    "source.png": {
+      "size": [
+        1672,
+        941
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        28,
+        35,
+        1636,
+        873
+      ]
+    },
+    "return-03.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        711,
+        309
+      ]
+    },
+    "glove.png": {
+      "size": [
+        315,
+        255
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        18,
+        21,
+        291,
+        234
+      ]
+    },
+    "stored.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        646,
+        309
+      ]
+    },
+    "extend-02.png": {
+      "size": [
+        1250,
+        350
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        21,
+        35,
+        996,
+        309
+      ]
+    },
+    "spring-short.png": {
+      "size": [
+        260,
+        180
+      ],
+      "alpha": true,
+      "bbox_alpha_gt_40": [
+        18,
+        20,
+        233,
+        155
+      ]
+    }
+  }
+}

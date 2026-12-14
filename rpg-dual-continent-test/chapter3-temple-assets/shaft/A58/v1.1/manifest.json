@@ -1,0 +1,306 @@
+{
+  "version": "ART-A58 V1.1",
+  "source": "ART-A58-V1-parts.zip / flame.png",
+  "method": "periodic outward phase advection of existing flame texture; fixed alpha envelope; anchored start/end compression",
+  "canvas": [
+    685,
+    310
+  ],
+  "origin_local": [
+    0,
+    155
+  ],
+  "direction": [
+    1,
+    0
+  ],
+  "nozzle_canvas": [
+    550,
+    570
+  ],
+  "nozzle_origin": [
+    420,
+    285
+  ],
+  "fx_top_left": [
+    420,
+    130
+  ],
+  "max_visual_extent_local": [
+    0,
+    0,
+    685,
+    310
+  ],
+  "max_visual_extent_nozzle": [
+    420,
+    130,
+    1105,
+    440
+  ],
+  "effective_range_note": "V1 visual range retained; collision range not defined here",
+  "mirror": "flip FX and use opposite direction relative to nozzle anchor",
+  "phases": {
+    "start": 4,
+    "loop": 12,
+    "end": 5
+  },
+  "loop_repeat": "loop-01 through loop-12 until stop; then end-01 through end-05",
+  "frames": [
+    {
+      "file": "start-01.png",
+      "phase": "start",
+      "duration_ms": 65,
+      "alpha_bbox": [
+        0,
+        65,
+        137,
+        246
+      ],
+      "length_fraction": 0.2
+    },
+    {
+      "file": "start-02.png",
+      "phase": "start",
+      "duration_ms": 65,
+      "alpha_bbox": [
+        0,
+        42,
+        329,
+        268
+      ],
+      "length_fraction": 0.48
+    },
+    {
+      "file": "start-03.png",
+      "phase": "start",
+      "duration_ms": 65,
+      "alpha_bbox": [
+        0,
+        18,
+        534,
+        293
+      ],
+      "length_fraction": 0.78
+    },
+    {
+      "file": "start-04.png",
+      "phase": "start",
+      "duration_ms": 65,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-01.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-02.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-03.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-04.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-05.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-06.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-07.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-08.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-09.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-10.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-11.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "loop-12.png",
+      "phase": "loop",
+      "duration_ms": 70,
+      "alpha_bbox": [
+        0,
+        0,
+        685,
+        310
+      ],
+      "length_fraction": 1
+    },
+    {
+      "file": "end-01.png",
+      "phase": "end",
+      "duration_ms": 80,
+      "alpha_bbox": [
+        0,
+        12,
+        589,
+        299
+      ],
+      "length_fraction": 0.86
+    },
+    {
+      "file": "end-02.png",
+      "phase": "end",
+      "duration_ms": 80,
+      "alpha_bbox": [
+        0,
+        32,
+        418,
+        279
+      ],
+      "length_fraction": 0.61
+    },
+    {
+      "file": "end-03.png",
+      "phase": "end",
+      "duration_ms": 80,
+      "alpha_bbox": [
+        0,
+        51,
+        253,
+        259
+      ],
+      "length_fraction": 0.37
+    },
+    {
+      "file": "end-04.png",
+      "phase": "end",
+      "duration_ms": 80,
+      "alpha_bbox": [
+        0,
+        69,
+        103,
+        242
+      ],
+      "length_fraction": 0.15
+    },
+    {
+      "file": "end-05.png",
+      "phase": "end",
+      "duration_ms": 80,
+      "alpha_bbox": null,
+      "length_fraction": 0
+    }
+  ],
+  "sheet": {
+    "file": "flame-sheet.png",
+    "columns": 7,
+    "rows": 3,
+    "order": "start,loop,end row-major"
+  },
+  "locked_nozzle_sha256": "aaf78d51c36a6b7316241d2403d4956f1f8a8521c68c1519e39dc7720b1bf8cd",
+  "note": "No nozzle file modified or included; preview background only. Timing is suggested."
+}

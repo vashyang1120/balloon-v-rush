@@ -1,0 +1,81 @@
+{
+  "asset_id": "ART-MAP-C2",
+  "version": "V1",
+  "approval": "PASS_LOCK",
+  "date": "2026-12-13",
+  "project": "氣球小V：派對島大作戰",
+  "base": {
+    "file": "map_continent_02.png",
+    "target_path": "assets/adventure/ui/map/map_continent_02.png",
+    "format": "PNG",
+    "width": 1672,
+    "height": 941,
+    "sha256": "12c0807067367ffc0376540197c483562c864b2a05e274c5e606e68da4d450d7",
+    "identical_to": "ART-MAP-C2-V1-base-preview.png",
+    "baked_gameplay_layers": []
+  },
+  "coordinate_file": "nodes.json",
+  "coordinate_status": "approved_initial_engine_coordinates",
+  "references": {
+    "first_continent": {
+      "path": "assets/adventure/ui/map/map_continent_01.png",
+      "blob_sha": "11b57103b78e6f93daedcbad87e1601285832431"
+    },
+    "flying_home": {
+      "path": "assets/adventure/ui/map/map_flying_home.png",
+      "blob_sha": "f42fffa56d3544d4970a6c5c85db69c2816a3af7",
+      "width_percent_of_map": 10,
+      "anchor_transform": "translate(-50%, -92%)",
+      "move": "existing rules only; after clear stays at current stage until departure"
+    },
+    "engineering_branch": "test/ch3-5-integration",
+    "render_rules": [
+      "h2MapRender",
+      "WORLD_MAP",
+      "h2-map-node",
+      "h2-map-home"
+    ]
+  },
+  "files": [
+    {
+      "file": "map_continent_02.png",
+      "role": "runtime_base",
+      "sha256": "12c0807067367ffc0376540197c483562c864b2a05e274c5e606e68da4d450d7"
+    },
+    {
+      "file": "nodes.json",
+      "role": "initial_coordinates",
+      "sha256": "713d474be81db47bf158d2909e0ffd410af88c68e0fa89f986220b01119288c5"
+    },
+    {
+      "file": "continent-comparison.png",
+      "role": "review_only",
+      "sha256": "6c7844ce7cde892ec951b79162e4bc9c196f50e272aa1cc27f09ff2fcb56bfff"
+    },
+    {
+      "file": "flight-home-preview.png",
+      "role": "review_only",
+      "sha256": "a962fdacb78a14cfbd14ebab4a3c5897f104a4d3f1fa51f35f7ea49f3249a3a8"
+    },
+    {
+      "file": "README.md",
+      "role": "usage",
+      "sha256": "2cee6b95378f4ed54eda852b4006d3322e7d9bf775d75519bd8a87850eb77f06"
+    }
+  ],
+  "runtime_layers": [
+    "stage_nodes",
+    "progress_routes",
+    "unlock_fog",
+    "flying_home",
+    "UI"
+  ],
+  "lock": {
+    "base_art": true,
+    "landforms": true,
+    "six_stage_placement": true,
+    "temple_3_5_3_6_relationship": true,
+    "shared_world_map_visual_rules": true
+  },
+  "handoff": "Art complete. Engineering integration only."
+}
