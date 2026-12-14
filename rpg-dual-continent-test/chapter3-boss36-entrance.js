@@ -17,7 +17,7 @@
 //  → bgGrow       the background Boss rig itself grows out of the magic (behind the floor) — the foreground Stage 3
 //                 is never enlarged and moved to the background
 //  → stage3Talk   Stage-3 RPG (Patch 5 E: approved V1.1 lines) — BOSS-D-RPG-stage3-V1.0 portraits
-//  → spirit → ready (name + HP bar) → idle: controls back, umbrella out, 2-4 橘子王 Boss BGM starts
+//  → spirit (星靈 F01) → ready: umbrella out, then name + HP bar → idle: controls back + 2-4 橘子王 Boss BGM
 // No RPG at stage 2. No BGM before the fight (event SFX only). Hit logic never waits on any of this.
 (() => {
 'use strict';
@@ -159,7 +159,8 @@ B.poseOverride = (state, t) => {
   return null;
 };
 // Name + HP bar appear at 'ready'
-B.hudHidden = () => B.active() && LOCKED.has(B.boss.state) && B.boss.state !== 'ready';
+// Patch 5 A02: name + HP bar appear a moment into 'ready', after 小V has taken the umbrella out
+B.hudHidden = () => B.active() && LOCKED.has(B.boss.state) && !(B.boss.state === 'ready' && B.boss.t >= fr(P.intro.readyHudMs));
 
 // ── Sounds ────────────────────────────────────────────────────────────────────────────────────────
 function sfx(name, opts) {

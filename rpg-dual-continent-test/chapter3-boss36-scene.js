@@ -180,7 +180,8 @@ B.hooks.reset.push(() => { G.on = false; G.armedAt = null; G.log.length = 0; });
 // umbrella out. The awakened 蒼穹守護傘 is put away / taken out the same way. Input: chapter3-boss36-input.js.
 const STOW = { on: false, log: [] };
 // producer 2026-12-14: no umbrella during the entrance — 小V is empty-handed until the controls come back
-const entrance = () => !!(B.inputLocked && B.inputLocked());
+// Patch 5 A02: 小V takes the umbrella out as 'ready' begins (before the name + HP bar; controls come back after)
+const entrance = () => !!(B.inputLocked && B.inputLocked()) && B.boss.state !== 'ready';
 const stowedNow = () => STOW.on || entrance();
 function canToggle() {
   return B.active() && gameState === 'playing' && !(typeof rpgActive !== 'undefined' && rpgActive) && !(B.inputLocked && B.inputLocked())

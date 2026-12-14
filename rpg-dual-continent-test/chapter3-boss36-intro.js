@@ -12,7 +12,8 @@ const fr = ms => Math.max(1, Math.round(ms / 16.667));
 Object.assign(P, {
   intro: {
     entryMs: 600,              // arena fade-in, controls locked
-    readyMs: 900,              // "詐術師 登場！" banner after growing; controls come back when it ends
+    readyMs: 900,              // 'ready': umbrella out at 0 → name + HP bar at readyHudMs → controls + Boss BGM at readyMs
+    readyHudMs: 350,
     retry: 'full',             // retry after a defeat: 'full' = the 2-4 橘子王 formal rule (B05: the only player rule);
                                // 'short' exists for QA only (QA panel), never offered to players
     dialogueAfter: 'intro',    // where the conversation slot sits: after the normal-size entrance, before growing
@@ -116,8 +117,7 @@ B.hooks.state.push(next => {
       if (!R.spirit.requested) { anim.emit('spiritSkipped'); B.setState('ready'); }
       break;
     case 'ready':
-      anim.emit('battleReady'); cue('battleReady');
-      try { showHint('🎩 詐術師 登場！', fr(I.readyMs)); } catch (e) {}
+      anim.emit('battleReady'); cue('battleReady');      // umbrella comes out now (chapter3-boss36-scene.js)
       break;
     case 'idle':
       if (R.unlockPending) { R.unlockPending = false; anim.emit('battleStart'); cue('battleStart'); }
@@ -145,6 +145,10 @@ B.hooks.boss.push((state, t) => {
     const queued = typeof rpgAttempt === 'object' && rpgAttempt.queued.has(id);
     if (shown && !rpgActive) { R.spirit.shown = true; anim.emit('spiritEnd'); B.setState('ready'); }
     else if (!queued && !rpgActive && t > 2) { anim.emit('spiritSkipped'); B.setState('ready'); }
+  }
+  if (state === 'ready' && t === fr(I.readyHudMs)) {
+    anim.emit('bossNameShown');
+    try { showHint('🎩 詐術師 登場！', fr(I.readyMs - I.readyHudMs)); } catch (e) {}
   }
   if (state === 'grow' && !R.growMid && B.bossPose().growth >= 0.5) { R.growMid = true; anim.emit('growMid', { swap: 'A23→A24' }); cue('growMid'); }
 });
