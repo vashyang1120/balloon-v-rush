@@ -7,9 +7,13 @@
 //  → merchantWalk Stage-1 merchant walks in from the right (BOSS-D-WALK-V1.3-LOCK 1-2-3-4-5-4-3-2, 180 ms, footfall SFX)
 //  → merchantStop stops on a footfall (footsteps stop with him), Stage-1 Idle
 //  → stage1Talk   Stage-1 RPG (merchant still friendly) — lines pending (PM), formal portrait
-//  → trans01..05  BOSS-D-TRANS-V1.0 key poses with layered purple FX, camera shake, ceiling dust; 小V startled (3-5 A51)
-//  → growth       TRANS-05 grows into the background giant (behind the floor)
-//  → trans06      burst complete at giant size, cross-fades into the background Boss rig
+//  → trans01..06  BOSS-D-TRANS-V1.0 key poses (facing 小V) with layered purple FX, camera shake, ceiling dust; 小V startled (3-5 A51)
+//  → s3Hold       Stage-3 Idle, facing 小V, a short pause                                   (Patch 5 A02 / D)
+//  → s3Turn       turns right (the same Idle, unmirrored)
+//  → s3Exit       BOSS-D-WALK-STAGE3-V1.0 walk out of the right edge (1-2-3-4-5-4-3-2, footfall SFX) — fully off-screen
+//  → bgGather     magic gathers in the background, rumble, shake, ceiling dust
+//  → bgGrow       the background Boss rig itself grows out of the magic (behind the floor) — the foreground Stage 3
+//                 is never enlarged and moved to the background
 //  → stage3Talk   Stage-3 RPG (taunting) — BOSS-D-RPG-stage3-V1.0 portrait, lines pending (PM)
 //  → spirit → ready (name + HP bar) → idle: controls back, umbrella out, 2-4 橘子王 Boss BGM starts
 // No RPG at stage 2. No BGM before the fight (event SFX only). Hit logic never waits on any of this.
@@ -34,11 +38,13 @@ const E = P.entrance = {
   stepSrcPx: 103,
   stepSounds: ['b36Step1', 'b36Step2', 'b36Step3', 'b36Step4'], stepVolOff: 0.6,
   merchStopMs: 500,
-  ms: { trans01: 1100, trans02: 900, trans03: 1100, trans04: 1000, trans05: 900, growth: 1300, trans06: 1400 },
-  trans06HoldMs: 600,
+  ms: { trans01: 1100, trans02: 900, trans03: 1100, trans04: 1000, trans05: 900, trans06: 1000,
+        s3Hold: 700, s3Turn: 350, bgGather: 1100, bgGrow: 1900 },
+  // Patch 5 D: Stage-3 exit walk (BOSS-D-WALK-STAGE3-V1.0): 1.80H / 422, sole (220, 494), frames 1 and 5 are footfalls.
+  // Planted shoe travels ≈ 40 src px per exposure (frame 2 → 4: 250 → 172 px centre) → 160 src px per half cycle.
+  exit: { walkMs: 150, stepSrcPx: 160, contactIdx: [0, 4], leftSrc: 31, offMargin: 12 },
+  bg: { scale0: 0.3, settleMs: 400 },              // background giant grows from 30 % (behind the floor) to its locked size
   stage1SceneId: 'rpg036_stage1', stage3SceneId: 'rpg036_stage3',
-  // giant target = the locked background rig (hat top y 100, hat brim 231 rig px × 0.9 = 208 px, brim centre x ≈ 469.6)
-  giant: { hatTopY: 100, hatCx: 469.6, brimPx: 208 },
 };
 // SFX: footsteps cut from the producer's soundreality-footsteps-walking-boots-parquet-1 (1st footstep never used)
 if (typeof SFX_DEFS === 'object') {
@@ -62,6 +68,9 @@ const FORMS = {
 // (left) → mirrored about the sole anchor (existing art, nothing regenerated). The walk-in (V1.3) already faces left.
 ['t1', 't2', 't3', 't4', 't5', 't6'].forEach(k => { FORMS[k].mirror = true; });
 for (let i = 1; i <= 5; i++) FORMS['w' + i] = { file: 'D-WALK-V1.3/walk-0' + i + '.webp', a: [128, 398], k: H / 327 };
+// Patch 5 D: Stage-3 Idle (BOSS-D-S3-S4-V1.0, faces right natively) and the Stage-3 exit walk (faces right)
+FORMS.s3 = { file: 'D-S3-S4-V1.0/stage3_giant_trickster_idle.webp', a: [265, 857], k: 1.8 * H / 767 };
+for (let i = 1; i <= 5; i++) FORMS['x' + i] = { file: 'D-WALK-STAGE3-V1.0/stage3-walk-0' + i + '.webp', a: [220, 494], k: 1.8 * H / 422 };
 for (const [k, f] of Object.entries(FORMS)) B.loadArt('ent_' + k, 'boss36/' + f.file);
 const FX = ['foot_mist', 'gather', 'vortex', 'shockwave', 'ceiling_dust', 'sheet2_burst_small', 'sheet2_burst_mid', 'sheet2_burst_big',
   'sheet2_flame_small', 'sheet2_flame_tall', 'sheet2_swirl', 'sheet2_swirl_big', 'sheet2_arc_a', 'sheet2_arc_b', 'sheet2_ring', 'sheet2_ring_big', 'sheet2_dust_rocks'];
@@ -90,7 +99,7 @@ if (typeof RPG_SPEAKERS === 'object') {
 
 // ── States ────────────────────────────────────────────────────────────────────────────────────────
 const SEQ = ['heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04',
-  'trans05', 'growth', 'trans06', 'stage3Talk'];
+  'trans05', 'trans06', 's3Hold', 's3Turn', 's3Exit', 'bgGather', 'bgGrow', 'stage3Talk'];
 Object.assign(B.STATES, {
   heroRun: { label: '小V跑進場（鎖操作）' },
   heroStop: { label: '小V停下', frames: fr(E.heroStopMs), next: 'merchantWalk' },
@@ -101,24 +110,32 @@ Object.assign(B.STATES, {
   trans02: { label: 'TRANS-02 初次爆氣', frames: fr(E.ms.trans02), next: 'trans03' },
   trans03: { label: 'TRANS-03 真身揭露', frames: fr(E.ms.trans03), next: 'trans04' },
   trans04: { label: 'TRANS-04 二次蓄力', frames: fr(E.ms.trans04), next: 'trans05' },
-  trans05: { label: 'TRANS-05 全力爆發', frames: fr(E.ms.trans05), next: 'growth' },
-  growth: { label: '巨大化', frames: fr(E.ms.growth), next: 'trans06' },
-  trans06: { label: 'TRANS-06 爆氣完成（銜接背景 Boss）', frames: fr(E.ms.trans06), next: 'stage3Talk' },
+  trans05: { label: 'TRANS-05 全力爆發', frames: fr(E.ms.trans05), next: 'trans06' },
+  trans06: { label: 'TRANS-06 爆氣完成', frames: fr(E.ms.trans06), next: 's3Hold' },
+  s3Hold: { label: '第三型態停留（面向小V）', frames: fr(E.ms.s3Hold), next: 's3Turn' },
+  s3Turn: { label: '第三型態轉向右方', frames: fr(E.ms.s3Turn), next: 's3Exit' },
+  s3Exit: { label: '第三型態步行離開畫面' },
+  bgGather: { label: '背景魔力聚集', frames: fr(E.ms.bgGather), next: 'bgGrow' },
+  bgGrow: { label: '背景巨大化（正式背景 Boss 登場）', frames: fr(E.ms.bgGrow), next: 'stage3Talk' },
   stage3Talk: { label: '第三型態 RPG（遊戲暫停）' },
 });
 B.STATES.entry.next = 'heroRun';
 SEQ.forEach(s => LOCKED.add(s));
-const PRE_GROWTH = new Set(['entry', 'dormant', ...SEQ.slice(0, SEQ.indexOf('trans06'))]);
-const STARTLED = new Set(['trans02', 'trans03', 'trans04', 'trans05', 'growth', 'trans06']);
+const PRE_GROWTH = new Set(['entry', 'dormant', ...SEQ.slice(0, SEQ.indexOf('bgGrow'))]);
+const STARTLED = new Set(SEQ.slice(SEQ.indexOf('trans02'), SEQ.indexOf('bgGrow') + 1));
 
-const R = { heroX: E.heroStartX, m: null, stepVoice: null, stepN: 0, chargeOn: false, dust: [], log: [], talks: {}, sessionShown: {}, missing: {} };
+const R = { heroX: E.heroStartX, m: null, x3: null, stepVoice: null, stepN: 0, chargeOn: false, dust: [], log: [], talks: {}, sessionShown: {}, missing: {} };
 const ms = () => B.boss.t * 16.667;
 
 // Background Boss placement during the entrance (chapter3-boss36.js bossPose → B36.poseOverride)
 B.poseOverride = (state, t) => {
   if (!B.active()) return null;
   if (PRE_GROWTH.has(state)) return { visible: false, growth: 0 };
-  if (state === 'trans06') return { visible: true, growth: 1, alpha: ease((t * 16.667 - E.trans06HoldMs) / (E.ms.trans06 - E.trans06HoldMs)) };
+  if (state === 'bgGrow') {
+    // the locked background rig grows out of the gathered magic, scaled about its own sole (below the floor line)
+    const e = clamp(t * 16.667 / (E.ms.bgGrow - E.bg.settleMs)), g = ease(e);
+    return { visible: true, growth: 1, alpha: clamp(e * 2.5), scale: E.bg.scale0 + (1 - E.bg.scale0) * g, veil: g };
+  }
   return null;
 };
 // Name + HP bar appear at 'ready'
@@ -137,12 +154,12 @@ function charge(on) {
   try { sfxLoop(E.sfx.charge, on); } catch (e) {}
 }
 function stopStep() { if (R.stepVoice) { try { sfxStopVoice(R.stepVoice, 60); } catch (e) {} R.stepVoice = null; } }
-function footfall() {
-  const k = E.stepSounds[R.stepN++ % E.stepSounds.length], off = R.m.x > CANVAS_W + 30;
+function footfall(m = R.m, who = 'stage1') {
+  const k = E.stepSounds[R.stepN++ % E.stepSounds.length], off = m.x > CANVAS_W + 30;
   R.stepVoice = (() => { try { return sfxPlay(k, { vol: off ? E.stepVolOff : 1 }); } catch (e) { return null; } })();
-  R.m.footfalls = (R.m.footfalls || 0) + 1;
-  R.log.push({ ev: 'footfall', frame: frameCount, x: Math.round(R.m.x), idx: R.m.idx, key: k }); if (R.log.length > 60) R.log.shift();
-  IN.anim.emit('footfall', { x: R.m.x });
+  m.footfalls = (m.footfalls || 0) + 1;
+  R.log.push({ ev: 'footfall', who, frame: frameCount, x: Math.round(m.x), idx: m.idx, key: k }); if (R.log.length > 60) R.log.shift();
+  IN.anim.emit('footfall', { x: m.x, who });
 }
 function preloadSounds() { try { [...E.stepSounds, E.sfx.burst, E.sfx.impact, E.sfx.charge].forEach(k => k && sfxLoad(k)); } catch (e) {} }
 
@@ -188,8 +205,8 @@ function talkStep(id, state, next, t) {
 // ── Flow ──────────────────────────────────────────────────────────────────────────────────────────
 B.hooks.state.push(next => {
   if (!B.active()) return;
-  if (next === 'entry') { B.core.S.balloons.length = 0; B.core.S.drops.length = 0; R.heroX = E.heroStartX; R.m = null; R.dust.length = 0; R.stepN = 0; stopStep(); charge(false); preloadSounds(); bindPortraits(); }
-  if (next !== 'merchantWalk') stopStep();
+  if (next === 'entry') { B.core.S.balloons.length = 0; B.core.S.drops.length = 0; R.heroX = E.heroStartX; R.m = null; R.x3 = null; R.dust.length = 0; R.stepN = 0; stopStep(); charge(false); preloadSounds(); bindPortraits(); }
+  if (next !== 'merchantWalk' && next !== 's3Exit') stopStep();
   if (!['trans01', 'trans04'].includes(next)) charge(false);
   IN.anim.emit('enter:' + next);
   switch (next) {
@@ -201,8 +218,10 @@ B.hooks.state.push(next => {
     case 'trans03': sfx('reveal'); flash(0.25, 160); break;
     case 'trans04': charge(true); shake(2, 900); break;
     case 'trans05': sfx('burst'); sfx('impact'); shake(9, 850); flash(0.65, 260); sfx('dust'); break;
-    case 'growth': sfx('growth'); break;
     case 'trans06': sfx('complete'); shake(5, 320); break;
+    case 's3Exit': R.x3 = { x: E.merchStopX, idx: 0, acc: 0, footfalls: 0 }; footfall(R.x3, 'stage3'); break;
+    case 'bgGather': R.x3 && (R.x3.offAt = frameCount); sfx('growth'); shake(2, E.ms.bgGather); break;
+    case 'bgGrow': sfx('dust'); shake(7, E.ms.bgGrow - E.bg.settleMs); flash(0.35, 240); break;
     case 'stage3Talk': if (!startTalk(E.stage3SceneId, 'stage3Talk')) { IN.anim.emit('talkSkipped', { id: E.stage3SceneId, reason: R.talks[E.stage3SceneId].skipped }); B.setState('spirit'); } break;
   }
 });
@@ -211,6 +230,8 @@ let flashFx = null;
 function flash(a, msDur) { flashFx = { a, ms: msDur, t0: performance.now() }; }
 
 const walkK = () => FORMS.w1.k, walkPxPerFrame = () => E.stepSrcPx / 4 * walkK() / (E.walkMs / 16.667);
+const exitPxPerFrame = () => E.exit.stepSrcPx / 4 * FORMS.x1.k / (E.exit.walkMs / 16.667);
+const exitLeftPx = () => (FORMS.x1.a[0] - E.exit.leftSrc) * FORMS.x1.k;     // cape / back edge of the widest frame
 B.hooks.boss.push((state, t) => {
   if (!B.active()) return;
   if (state === 'merchantWalk' && R.m) {
@@ -226,10 +247,21 @@ B.hooks.boss.push((state, t) => {
       }
     }
   }
+  if (state === 's3Exit' && R.x3) {
+    // walks right with the planted foot fixed on the floor; leaves only when the whole body and cape are off-screen
+    const m = R.x3;
+    m.x += exitPxPerFrame();
+    m.acc += 16.667;
+    if (m.acc >= E.exit.walkMs) {
+      m.acc -= E.exit.walkMs; m.idx = (m.idx + 1) % E.walkSeq.length;
+      if (E.exit.contactIdx.includes(m.idx) && m.x - exitLeftPx() - cameraX < CANVAS_W) footfall(m, 'stage3');
+    }
+    if (m.x - exitLeftPx() - cameraX > CANVAS_W + E.exit.offMargin) { m.done = true; B.setState('bgGather'); return; }
+  }
   if (state === 'stage1Talk') talkStep(E.stage1SceneId, 'stage1Talk', 'trans01', t);
   if (state === 'stage3Talk') talkStep(E.stage3SceneId, 'stage3Talk', 'spirit', t);
-  if (state === 'growth') { if (C.shakeMs < 100) shake(3, 200); }
-  if (['trans05', 'growth', 'trans06'].includes(state) && t % 9 === 0) R.dust.push({ x: 40 + Math.random() * (CANVAS_W - 80), y: -20, age: 0, s: 0.45 + Math.random() * 0.35, rock: Math.random() < 0.35 });
+  if (state === 'bgGrow' && t * 16.667 < E.ms.bgGrow - E.bg.settleMs && C.shakeMs < 100) shake(5, 200);
+  if (['trans05', 'trans06', 'bgGather', 'bgGrow'].includes(state) && t % (state === 'bgGrow' ? 5 : 9) === 0) R.dust.push({ x: 40 + Math.random() * (CANVAS_W - 80), y: -20, age: 0, s: 0.45 + Math.random() * 0.35, rock: Math.random() < 0.35 });
 });
 // 小V: scripted run-in (the normal run art), facing right the whole time; no extra turn
 B.hooks.step.push(() => {
@@ -248,7 +280,7 @@ B.hooks.step.push(() => {
 B.hooks.overlay.push(() => {
   if (gameState !== 'playing' || (typeof rpgActive !== 'undefined' && rpgActive) || document.hidden) { stopStep(); charge(false); }
 });
-B.hooks.reset.push(() => { stopStep(); charge(false); R.dust.length = 0; R.m = null; preloadSounds(); bindPortraits(); });
+B.hooks.reset.push(() => { stopStep(); charge(false); R.dust.length = 0; R.m = null; R.x3 = null; preloadSounds(); bindPortraits(); });
 
 // ── Drawing ───────────────────────────────────────────────────────────────────────────────────────
 function drawForm(key, x, sole, k, alpha) {
@@ -270,65 +302,64 @@ function fx(name, x, y, w, opts = {}) {
   ctx.drawImage(im, -w * ax, -h * ay, w, h);
   ctx.restore();
 }
-const formOf = s => ({ merchantStop: 's1', stage1Talk: 's1', trans01: 't1', trans02: 't2', trans03: 't3', trans04: 't4', trans05: 't5' })[s];
-const worldH = s => ({ s1: 1, t1: 1, t2: 1, s2: 1.35, t3: 1.35, t4: 1.35, t5: 1.8 })[formOf(s)] * H;
+const formOf = s => ({ merchantStop: 's1', stage1Talk: 's1', trans01: 't1', trans02: 't2', trans03: 't3', trans04: 't4', trans05: 't5',
+  trans06: 't6', s3Hold: 's3', s3Turn: 's3' })[s];
+const worldH = s => ({ s1: 1, t1: 1, t2: 1, s2: 1.35, t3: 1.35, t4: 1.35, t5: 1.8, t6: 1.8, s3: 1.8 })[formOf(s)] * H;
 // foreground plane (same plane as 小V): walk, stage-1, TRANS-01..05 with their FX
 B.hooks.front.push(cx => {
   if (!B.active()) return;
   const s = B.boss.state, t = ms(), x = E.merchStopX - cx, y = GROUND_Y;
   if (s === 'merchantWalk' && R.m) { drawForm('w' + E.walkSeq[R.m.idx], R.m.x - cx, y, FORMS.w1.k); return; }
+  if (s === 's3Exit' && R.x3) { drawForm('x' + E.walkSeq[R.x3.idx], R.x3.x - cx, y, FORMS.x1.k); return; }
   const form = formOf(s); if (!form) return;
   const hC = worldH(s), cy = y - hC * 0.55, d = B.STATES[s].frames ? t / (B.STATES[s].frames * 16.667) : 0;
-  const trans = /^trans/.test(s), n = trans ? +s.slice(5) : 0;
+  const trans = /^trans/.test(s), n = trans ? +s.slice(5) : 0, fo = n === 6 ? 1 - ease(d) : 1;   // TRANS-06: the aura dies down
   // behind the character: foot mist, purple flames, magic airflow, gathering energy
   if (trans) {
     fx('foot_mist', x, y + 4, hC * (n >= 5 ? 2.6 : 2.0), { ay: 1, alpha: (n === 1 ? ease(d * 2) : 1) * (0.7 + 0.25 * Math.sin(t / 140)) });
     if (n === 1) fx('sheet2_flame_small', x, y + 6, hC * (0.8 + 0.4 * ease(d)), { ay: 1, alpha: 0.55 * ease(d * 1.5), add: true });
-    if (n >= 3) fx('sheet2_flame_tall', x, y + 8, hC * (n === 5 ? 1.5 : 1.15), { ay: 1, alpha: 0.6 + 0.2 * Math.sin(t / 90), add: true });
-    if (n >= 3) fx(n >= 4 ? 'sheet2_swirl_big' : 'sheet2_swirl', x, cy, hC * (n >= 4 ? 1.8 : 1.5), { alpha: 0.55, add: true, rot: Math.sin(t / 400) * 0.15 });
+    if (n >= 3) fx('sheet2_flame_tall', x, y + 8, hC * (n >= 5 ? 1.5 : 1.15), { ay: 1, alpha: (0.6 + 0.2 * Math.sin(t / 90)) * fo, add: true });
+    if (n >= 3) fx(n >= 4 ? 'sheet2_swirl_big' : 'sheet2_swirl', x, cy, hC * (n >= 4 ? 1.8 : 1.5), { alpha: 0.55 * fo, add: true, rot: Math.sin(t / 400) * 0.15 });
     if (n === 1 || n === 4) fx('gather', x, cy, hC * (3.2 - 2.0 * ease(d)), { alpha: 0.85 * ease(d * 2), add: true, rot: t / 600 });
     if (n === 2 && t < 600) fx('sheet2_burst_mid', x, cy, hC * (0.9 + 1.1 * ease(t / 450)), { alpha: 1 - clamp((t - 250) / 350), add: true });
     if (n === 5 && t < 800) fx('sheet2_burst_big', x, cy, hC * (1.4 + 1.2 * ease(t / 500)), { alpha: 1 - clamp((t - 350) / 450), add: true });
   }
-  // the character (stage-1 Idle / key pose) — charge poses keep their own lowered height
+  if (s === 's3Hold') fx('foot_mist', x, y + 4, hC * 2.2, { ay: 1, alpha: 0.5 * (1 - ease(d)) });
+  // the character (stage-1 Idle / key pose) — charge poses keep their own lowered height. Stage-3 Idle faces 小V
+  // (mirrored) while it pauses, then turns right (native) before walking out.
+  if (form === 's3') { FORMS.s3.mirror = s === 's3Hold'; }
   drawForm(form, x, y, FORMS[form].k);
   // in front: rings / shockwave, arcs, the vortex veil that covers each form swap
   if (trans) {
     if ((n === 2 || n === 5) && t < 650) fx('shockwave', x, cy, hC * (0.6 + (n === 5 ? 3.2 : 2.2) * ease(t / 650)), { alpha: 0.9 * (1 - clamp(t / 650)), add: true });
     if (n === 5 && t < 700) fx('sheet2_ring_big', x, y, hC * (1.2 + 1.6 * ease(t / 700)), { ay: 0.6, alpha: 1 - clamp(t / 700), add: true });
     if (n === 2 && t < 500) fx('sheet2_ring', x, y, hC * (0.9 + 1.2 * ease(t / 500)), { ay: 0.6, alpha: 1 - clamp(t / 500), add: true });
-    if (n >= 4 && Math.floor(t / 90) % 2 === 0) {
+    if (n === 6 && t < 500) fx('sheet2_ring_big', x, y, hC * (1.0 + 1.2 * ease(t / 500)), { ay: 0.6, alpha: 0.8 * (1 - clamp(t / 500)), add: true });
+    if (n >= 4 && n < 6 && Math.floor(t / 90) % 2 === 0) {
       const a = (Math.floor(t / 90) * 2.399) % (Math.PI * 2), r = hC * 0.42;
       fx(Math.floor(t / 90) % 4 < 2 ? 'sheet2_arc_a' : 'sheet2_arc_b', x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8, hC * 0.45, { alpha: 0.9, add: true, rot: a });
     }
     if ((n === 3 || n === 5) && t < 450) fx('vortex', x, cy, hC * 2.3, { alpha: 1 - clamp(t / 450), add: true, rot: t / 120 });
   }
 });
-// background giant: TRANS-05 growing behind the floor, then TRANS-06 at giant size over the fading-in rig
-function giantDraw(key, e, alpha) {
-  const f = FORMS[key], im = img('ent_' + key); if (!im) return;
-  const G = E.giant, k0 = f.k, kG = G.brimPx / f.brim;
-  const hx0 = E.merchStopX + (f.mirror ? -1 : 1) * (f.hat[0] - f.a[0]) * k0, hy0 = GROUND_Y - (f.a[1] - f.hat[1]) * k0;
-  const k = k0 + (kG - k0) * e, hx = hx0 + (G.hatCx - hx0) * e, hy = hy0 + (G.hatTopY - hy0) * e;
-  ctx.save(); ctx.globalAlpha *= alpha; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.translate(hx, hy); if (f.mirror) ctx.scale(-1, 1);
-  ctx.drawImage(im, -f.hat[0] * k, -f.hat[1] * k, im.naturalWidth * k, im.naturalHeight * k);
-  ctx.restore();
-}
-B.hooks.back.push(() => {
+// background: magic gathers where the giant will stand, then the locked background rig grows out of it
+// (scale handled by chapter3-boss36.js drawBoss → pose.scale; this draws the FX behind / around it, behind the floor)
+B.hooks.back.push(pose => {
   if (!B.active()) return;
-  const s = B.boss.state, t = ms();
-  if (s === 'growth') {
-    const e = ease(t / E.ms.growth);
-    fx('foot_mist', E.merchStopX + (E.giant.hatCx - E.merchStopX) * e, GROUND_Y + 4, H * 1.8 * (2.6 + 2 * e), { ay: 1, alpha: 0.8 * (1 - e * 0.5) });
-    giantDraw('t5', e, 1);
-    fx('sheet2_swirl_big', E.giant.hatCx, 260, 300 + 260 * e, { alpha: 0.45 * (1 - e * 0.6), add: true, rot: t / 500 });
-    ctx.fillStyle = 'rgba(20,14,48,' + (0.16 * e).toFixed(3) + ')'; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);   // same veil as the giant
+  const s = B.boss.state, t = ms(), gx = B.ARENA.boss.giant.x, gy = 300;
+  if (s === 'bgGather') {
+    const e = ease(t / E.ms.bgGather);
+    fx('gather', gx, gy, 760 - 380 * e, { alpha: 0.75 * clamp(t / 300), add: true, rot: t / 500 });
+    fx('sheet2_swirl_big', gx, gy + 40, 260 + 200 * e, { alpha: 0.5 * e, add: true, rot: -t / 420 });
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 300);
+    g.addColorStop(0, 'rgba(170,80,255,' + (0.32 * e).toFixed(3) + ')'); g.addColorStop(1, 'rgba(120,40,220,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(gx - 300, gy - 300, 600, 600); ctx.restore();
   }
-  if (s === 'trans06') {
-    const fade = 1 - ease((t - E.trans06HoldMs) / (E.ms.trans06 - E.trans06HoldMs));
-    if (t < 500) fx('sheet2_burst_big', E.giant.hatCx, 300, 700 * (0.7 + 0.5 * ease(t / 400)), { alpha: 0.7 * (1 - clamp(t / 500)), add: true });
-    giantDraw('t6', 1, fade);
+  if (s === 'bgGrow') {
+    const grow = E.ms.bgGrow - E.bg.settleMs, e = ease(t / grow);
+    if (t < 600) fx('sheet2_burst_big', gx, gy, 520 * (0.7 + 0.6 * ease(t / 450)), { alpha: 0.75 * (1 - clamp(t / 600)), add: true });
+    fx('sheet2_swirl_big', gx, gy + 40, 460 + 260 * e, { alpha: 0.45 * (1 - e * 0.7), add: true, rot: t / 500 });
+    fx('foot_mist', gx, GROUND_Y + 6, 900, { ay: 1, alpha: 0.55 * (1 - clamp((t - grow) / E.bg.settleMs)) });
   }
 });
 // 小V's surprise: the 3-5 first-scarab-encounter pose (ART-A51 A startled, same anchor / scale rule as 3-5)
@@ -362,9 +393,10 @@ B.hooks.overlay.push(() => {
 // ── Debug ─────────────────────────────────────────────────────────────────────────────────────────
 B.hooks.debug.push(() => ({ entrance: {
   heroX: Math.round(R.heroX), merchant: R.m ? { x: Math.round(R.m.x), frame: E.walkSeq[R.m.idx], footfalls: R.m.footfalls, stopped: !!R.m.stopped } : null,
+  exit: R.x3 ? { x: Math.round(R.x3.x), frame: E.walkSeq[R.x3.idx], footfalls: R.x3.footfalls, done: !!R.x3.done, leftEdge: Math.round(R.x3.x - exitLeftPx() - cameraX) } : null,
   talks: JSON.parse(JSON.stringify(R.talks)), sessionShown: Object.assign({}, R.sessionShown), sfxMissing: Object.assign({}, R.missing),
   charge: R.chargeOn, stepVoice: !!(R.stepVoice && !R.stepVoice.ended), footfallLog: R.log.slice(-20),
   art: Object.keys(FORMS).filter(k => !img('ent_' + k)).concat(FX.filter(n => !img('fx_' + n)).map(n => 'fx_' + n)),
 } }));
-B.entrance = { E, R, FORMS, SEQ, STARTLED, walkPxPerFrame, giantDraw };
+B.entrance = { E, R, FORMS, SEQ, STARTLED, walkPxPerFrame, exitPxPerFrame, exitLeftPx };
 })();

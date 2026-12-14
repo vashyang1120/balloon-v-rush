@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "file": "stage3-walk-01.png",
+    "duration_ms": 120,
+    "anchor": [
+      220,
+      494
+    ],
+    "alpha_bbox_inclusive": [
+      37,
+      24,
+      362,
+      493
+    ],
+    "sha256": "E821078CD2B05EE3BB7710A07C2613079F9AD304A3CFFA4F79C9530BEBFCF230"
+  },
+  {
+    "id": 2,
+    "file": "stage3-walk-02.png",
+    "duration_ms": 120,
+    "anchor": [
+      220,
+      494
+    ],
+    "alpha_bbox_inclusive": [
+      44,
+      23,
+      340,
+      493
+    ],
+    "sha256": "94799ED2F4C1A0F5A09E7E55D6F11730FDCBB303155BCB2ECA9D2ECADF36343B"
+  },
+  {
+    "id": 3,
+    "file": "stage3-walk-03.png",
+    "duration_ms": 120,
+    "anchor": [
+      220,
+      494
+    ],
+    "alpha_bbox_inclusive": [
+      50,
+      23,
+      322,
+      493
+    ],
+    "sha256": "5C1944B6383205BE8F19BE1C04681A54870A78E5B1926F8A17D3908621CB4018"
+  },
+  {
+    "id": 4,
+    "file": "stage3-walk-04.png",
+    "duration_ms": 120,
+    "anchor": [
+      220,
+      494
+    ],
+    "alpha_bbox_inclusive": [
+      34,
+      22,
+      353,
+      493
+    ],
+    "sha256": "9EA80A46F675FAC193C01E498FCB934AE6073AF01314C7C55951605C9B8247F2"
+  },
+  {
+    "id": 5,
+    "file": "stage3-walk-05.png",
+    "duration_ms": 120,
+    "anchor": [
+      220,
+      494
+    ],
+    "alpha_bbox_inclusive": [
+      31,
+      23,
+      364,
+      494
+    ],
+    "sha256": "AED222682E6EC8A4A3DC45F3516D23ACED764122B1CC7BB11070A81B1C92DCA0"
+  }
+]

@@ -12,7 +12,7 @@ const { serveCheckout } = require('./chapter3-static-fixture.cjs');
 const origin = 'http://127.0.0.1:8412';
 const evidence = process.env.B36_EVIDENCE;
 const FLOW = ['entry', 'heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04',
-  'trans05', 'growth', 'trans06', 'stage3Talk', 'spirit', 'ready', 'idle'];
+  'trans05', 'trans06', 's3Hold', 's3Turn', 's3Exit', 'bgGather', 'bgGrow', 'stage3Talk', 'spirit', 'ready', 'idle'];
 
 async function arena(browser, touch) {
   const context = await browser.newContext(touch ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } });
@@ -92,29 +92,36 @@ test('3-6 formal Boss entrance (Patch 4 D–G)', { timeout: 600000 }, async t =>
     await closeRpg(page, false);
   });
 
-  await t.test('F: TRANS-01..06 in order with charge / burst sounds, shake, startled 小V; growth into the rig; no stage-2 RPG', async () => {
+  await t.test('F / Patch 5 D: TRANS-01..06 facing 小V, Stage-3 turns and walks fully off-screen right, then the background rig grows', async () => {
     const seen = [];
-    let startled = false, shook = false, charge = false, dust = false, alpha = [];
+    let startled = false, shook = false, charge = false, dust = false;
+    const grow = [], exit = [], hiddenBefore = [];
     while (true) {
       const s = await page.evaluate(() => ({ s: boss36.debug().state, art: _heroLastArtKey, shake: B36.combat.C.shakeMs > 0, charge: boss36.debug().entrance.charge, pose: boss36.debug().pose, rpg: !!rpgActive,
-        dust: B36.entrance.R.dust.length }));
+        dust: B36.entrance.R.dust.length, exit: boss36.debug().entrance.exit }));
       if (!seen.includes(s.s)) seen.push(s.s);
       if (s.rpg) assert.ok(['stage3Talk'].includes(s.s), 'only the stage-3 RPG here, not ' + s.s);
-      if (/^trans0[2-6]$|growth/.test(s.s)) startled = true;
+      if (/^trans0[2-6]$|^s3|^bg/.test(s.s)) startled = true;
       shook = shook || s.shake; charge = charge || s.charge; dust = dust || s.dust > 0;
-      if (s.s === 'trans06') alpha.push(s.pose.alpha);
-      if (s.s === 'growth') assert.equal(s.pose.visible, false, 'rig hidden while TRANS-05 grows');
+      if (/^trans|^s3|bgGather/.test(s.s)) hiddenBefore.push(s.pose.visible);
+      if (s.s === 's3Exit' && s.exit) exit.push(s.exit);
+      if (s.s === 'bgGrow') grow.push([s.pose.alpha, s.pose.scale]);
       if (s.s === 'stage3Talk') break;
       if (s.s === 'trans03') await shot(page, 'trans03');
-      if (s.s === 'growth') await shot(page, 'growth');
+      if (s.s === 's3Exit') await shot(page, 's3exit');
+      if (s.s === 'bgGrow') await shot(page, 'bggrow');
       await page.waitForTimeout(70);
     }
-    assert.deepEqual(seen.filter(s => /trans|growth/.test(s)), ['trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'growth', 'trans06']);
+    assert.deepEqual(seen.filter(s => /trans|^s3|^bg/.test(s)), ['trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'trans06', 's3Hold', 's3Turn', 's3Exit', 'bgGather', 'bgGrow']);
     assert.ok(startled && shook && charge && dust);
-    assert.ok(alpha.length && alpha[0] < 0.2 && Math.max(...alpha) > 0.6, 'rig fades in over TRANS-06: ' + alpha);
+    assert.ok(hiddenBefore.every(v => v === false), 'background Boss hidden until the Stage-3 walk is off-screen');
+    assert.ok(exit.length > 3 && exit.every((e, i) => i === 0 || e.x >= exit[i - 1].x), 'walks right');
+    assert.ok(grow.length && grow[0][1] < 0.6 && Math.max(...grow.map(g => g[0])) > 0.9, 'the rig grows / fades in: ' + JSON.stringify(grow));
     const d = await dbg(page);
-    for (const ev of ['enter:trans01', 'enter:trans02', 'sfx:burst', 'enter:trans06']) assert.ok(d.intro.events.includes(ev), ev);
-    assert.deepEqual(Object.keys(d.ent.sfxMissing).sort(), ['complete', 'dust', 'growth', 'reveal'], 'events without a delivered sound keep their hook');
+    assert.equal(d.ent.exit.done, true); assert.ok(d.ent.exit.leftEdge > 960, 'whole body and cape left the screen: ' + d.ent.exit.leftEdge);
+    assert.equal(d.pose.scale == null || d.pose.scale === 1, true, 'locked size after the growth');
+    assert.ok(d.ent.footfallLog.some(f => f.who === 'stage3'), 'Stage-3 footsteps');
+    for (const ev of ['enter:trans01', 'enter:trans02', 'sfx:burst', 'enter:trans06', 'enter:s3Exit', 'enter:bgGrow']) assert.ok(d.intro.events.includes(ev), ev);
     assert.deepEqual(d.ent.art, [], 'all formal art loaded');
   });
 

@@ -347,7 +347,10 @@ function drawBoss() {
   ctx.save();
   if (boss.state === 'stagger') ctx.translate(Math.sin(boss.t * 0.45) * 9, 0);
   if (boss.state === 'defeated') ctx.globalAlpha = 0.5;
-  if (pose.alpha != null) ctx.globalAlpha *= pose.alpha;   // entrance: the background Boss fades in over TRANS-06
+  if (pose.alpha != null) ctx.globalAlpha *= pose.alpha;   // entrance: the background Boss fades in
+  // Patch 5 A02: the background giant grows out of the gathered magic — the locked rig itself, scaled about its sole
+  // (below the floor line, so it rises from behind the floor). Locked size / position at scale 1.
+  if (pose.scale != null && pose.scale !== 1) { ctx.translate(pose.x, pose.sole); ctx.scale(pose.scale, pose.scale); ctx.translate(-pose.x, -pose.sole); }
   drawAura(pose);
   // Normal size before growing (A23), layered giant from the growth midpoint on (A24).
   const giantArt = pose.growth >= 0.5;

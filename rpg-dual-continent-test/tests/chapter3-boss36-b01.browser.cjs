@@ -52,7 +52,7 @@ test('3-6 B01 arena', { timeout: 300000 }, async t => {
     }
     await page.waitForFunction(() => boss36.debug().state === 'idle', undefined, { timeout: 15000 });
     const d1 = await page.evaluate(() => boss36.debug());
-    assert.deepEqual(d1.history.map(h => h.state), ['entry', 'heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'growth', 'trans06', 'stage3Talk', 'spirit', 'ready', 'idle']);
+    assert.deepEqual(d1.history.map(h => h.state), ['entry', 'heroRun', 'heroStop', 'merchantWalk', 'merchantStop', 'stage1Talk', 'trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'trans06', 's3Hold', 's3Turn', 's3Exit', 'bgGather', 'bgGrow', 'stage3Talk', 'spirit', 'ready', 'idle']);
     assert.equal(d1.pose.growth, 1); assert.equal(d1.pose.layer, 'background');
     assert.equal(d1.camera, 0, 'fixed single-screen camera');
     for (const [k, v] of Object.entries(d1.assets)) assert.equal(v.status, 'ok', k);
