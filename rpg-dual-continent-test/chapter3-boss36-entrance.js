@@ -41,10 +41,11 @@ const E = P.entrance = {
   stepSounds: ['b36Step1', 'b36Step2', 'b36Step3', 'b36Step4'], stepVolOff: 0.6,
   merchStopMs: 500,
   ms: { steal: 2600, trans01: 1100, trans02: 900, trans03: 1100, trans04: 1000, trans05: 900, trans06: 1000,
-        s3Hold: 700, s3Turn: 350, bgGather: 1100, bgGrow: 1900 },
+        s3Hold: 1600, s3Turn: 350, bgGather: 1100, bgGrow: 1900 },
   // Patch 5 D: Stage-3 exit walk (BOSS-D-WALK-STAGE3-V1.0): 1.80H / 422, sole (220, 494), frames 1 and 5 are footfalls.
   // Planted shoe travels ≈ 40 src px per exposure (frame 2 → 4: 250 → 172 px centre) → 160 src px per half cycle.
-  exit: { walkMs: 150, stepSrcPx: 160, contactIdx: [0, 4], leftSrc: 31, offMargin: 12 },
+  exit: { walkMs: 130, stepSrcPx: 160,          // Patch 5-R1 R04: 130 ms / frame (was 150); speed follows → no sliding
+          contactIdx: [0, 4], leftSrc: 31, offMargin: 12 },
   bg: { scale0: 0.3, settleMs: 400 },              // background giant grows from 30 % (behind the floor) to its locked size
   stage1SceneId: 'rpg036_stage1', stage1bSceneId: 'rpg036_stage1b', stage3SceneId: 'rpg036_stage3',
 };
@@ -81,9 +82,13 @@ const FORMS = {
   t5: { file: 'D-TRANS-V1.0/TRANS-05_stage3_burst.webp', a: [343.5, 867], k: 1.8 * H / 767 * 1.023, hat: [224, 12], brim: 390 },
   t6: { file: 'D-TRANS-V1.0/TRANS-06_stage3_complete.webp', a: [277, 867], k: 1.8 * H / 767 * 1.017, hat: [220.5, 12], brim: 377 },
 };
-// Patch 5 A01: the TRANS key poses were drawn facing right; on stage the trickster stands right of 小V and must face him
-// (left) → mirrored about the sole anchor (existing art, nothing regenerated). The walk-in (V1.3) already faces left.
-['t1', 't2', 't3', 't4', 't5', 't6'].forEach(k => { FORMS[k].mirror = true; });
+// Native facing of every asset, checked on the art itself (ear / eyes / nose), Patch 5-R1 R02:
+//   faces RIGHT: Stage-1 Idle, TRANS-01..06, Stage-2 Idle, Stage-3 Idle, Stage-3 Walk
+//   faces LEFT : Walk V1.3 (Stage-1 walk-in)
+// On stage the trickster stands right of 小V and faces him (left) from the walk-in until the end of s3Hold → every
+// right-facing asset shown in that span is mirrored about its sole anchor (art unchanged). Only s3Turn / s3Exit face right.
+const NATIVE = { s1: 'right', t1: 'right', t2: 'right', t3: 'right', t4: 'right', t5: 'right', t6: 'right', s2: 'right', s3: 'right', w: 'left', x: 'right' };
+['s1', 't1', 't2', 't3', 't4', 't5', 't6'].forEach(k => { FORMS[k].mirror = NATIVE[k] === 'right'; });
 for (let i = 1; i <= 5; i++) FORMS['w' + i] = { file: 'D-WALK-V1.3/walk-0' + i + '.webp', a: [128, 398], k: H / 327 };
 // Patch 5 D: Stage-3 Idle (BOSS-D-S3-S4-V1.0, faces right natively) and the Stage-3 exit walk (faces right)
 FORMS.s3 = { file: 'D-S3-S4-V1.0/stage3_giant_trickster_idle.webp', a: [265, 857], k: 1.8 * H / 767 };
@@ -97,6 +102,10 @@ B.loadArt('rpg_merchant', 'temple_merchant_rpg_normal_v2.webp', true);          
 const S3 = { A: 'stage3_rpg_A_confident_smirk', B: 'stage3_rpg_B_arrogant_laugh', C: 'stage3_rpg_C_angry_resentful', D: 'stage3_rpg_D_weak_disbelief' };
 for (const [k, f] of Object.entries(S3)) B.loadArt('rpg_s3' + k, 'boss36/D-RPG-stage3-V1.0/' + f + '.webp', true);
 const img = k => B.ready(k) ? B.images[k] : null;
+// Patch 5-R1 R03: the line 小V's shoe soles are actually drawn on. The hero art's foot anchor (88.3 % of the image) puts
+// his soles (97.6 %) ≈ 11 px below GROUND_Y (the collision floor); every Boss form is drawn from its own sole anchor,
+// so it stands on this same line. Collision / GROUND_Y unchanged; the 3-5 A51 startled pose uses the same formula.
+const soleY = () => GROUND_Y + (400 / 410 - HERO_FOOT_ANCHOR_Y) * player.w * HERO_DRAW_SCALE + HERO_DRAW_OFFSET_Y;
 // RPG portraits: the RPG waits until every face of a scene is loaded (or failed), so keep binding them as they arrive
 // (slow CDN) and report a failed download as failed — the scene then opens with its fallback instead of waiting.
 function bindOne(face, artKey) {
@@ -108,6 +117,19 @@ function bindPortraits() {
   if (typeof rpgImgs !== 'object') return;
   bindOne('b36_merchant', 'rpg_merchant');
   for (const k of Object.keys(S3)) bindOne('b36_s3' + k, 'rpg_s3' + k);
+}
+// Patch 5-R1 R01: portrait framing (960×540 layout units, the RPG box scales with --rk).
+// · Stage-1 merchant = the same image as 3-5 → the same box 3-5 gives it (chapter3-temple.css: 408 × 510, bottom 14,
+//   matched there to 小V's 300 × 375 portrait); that 3-5 rule only applies inside 3-5, so 3-6 repeats it for its key.
+// · Stage-3 trickster = a Boss portrait, framed like the 2-4 橘子王 (RPG_BOSS_PORTRAIT: square box, top-aligned, lower
+//   body cut by the screen edge behind the dialogue box), sized from his figure / head, not from the canvas.
+const PORTRAIT = { merchant: { w: 408, h: 510, bottom: 14 }, stage3: { size: 660, right: -30, bottom: -120 } };
+{
+  const st = document.createElement('style');
+  st.textContent = '#rpg-overlay .rpg-side--right[data-key="b36_merchant"]{width:calc(' + PORTRAIT.merchant.w + 'px * var(--rk));height:calc('
+    + PORTRAIT.merchant.h + 'px * var(--rk));bottom:calc(' + PORTRAIT.merchant.bottom + 'px * var(--rk));}';
+  document.head.appendChild(st);
+  if (typeof RPG_BOSS_PORTRAIT === 'object') for (const k of ['A', 'B', 'C', 'D']) RPG_BOSS_PORTRAIT['b36_s3' + k] = Object.assign({}, PORTRAIT.stage3);
 }
 if (typeof RPG_SPEAKERS === 'object') {
   RPG_SPEAKERS.b36merchant = { name: '神秘攤販', side: 'right' };                 // RPG V1.1 speaker name
@@ -375,7 +397,7 @@ const stolenNow = () => R.stolen || !PRE_STEAL.has(B.boss.state);
 }
 function stealIcons(cx) {
   if (B.boss.state !== 'steal' || !R.loot.length) return;
-  const t = ms(), from = { x: player.x - cx + player.w / 2, y: player.y + player.h * 0.35 }, to = { x: E.merchStopX - cx - 26, y: GROUND_Y - H * 0.62 };
+  const t = ms(), from = { x: player.x - cx + player.w / 2, y: player.y + player.h * 0.35 }, to = { x: E.merchStopX - cx - 26, y: soleY() - H * 0.62 };
   for (const l of R.loot) {
     const k = (t - STEAL.flyStartMs - l.i * STEAL.staggerMs) / STEAL.flyMs;
     if (k < 0 || k > 1) continue;
@@ -399,12 +421,12 @@ function stealIcons(cx) {
 }
 function stealMagic(cx) {
   if (B.boss.state !== 'steal') return;
-  const t = ms(), d = t / E.ms.steal, x = E.merchStopX - cx, cy = GROUND_Y - H * 0.55;
+  const t = ms(), d = t / E.ms.steal, x = E.merchStopX - cx, cy = soleY() - H * 0.55;
   // the trickster casts: purple swirl / vortex at his hand, then it closes once the loot is in
   const on = clamp(t / 250) * (1 - clamp((t - 2100) / 500));
   fx('sheet2_swirl', x - 18, cy, H * 1.5, { alpha: 0.65 * on, add: true, rot: t / 260 });
-  fx('vortex', x - 26, GROUND_Y - H * 0.62, H * 0.9 * (0.6 + 0.4 * on), { alpha: 0.8 * on, add: true, rot: -t / 140 });
-  fx('foot_mist', x, GROUND_Y + 4, H * 2, { ay: 1, alpha: 0.5 * on });
+  fx('vortex', x - 26, soleY() - H * 0.62, H * 0.9 * (0.6 + 0.4 * on), { alpha: 0.8 * on, add: true, rot: -t / 140 });
+  fx('foot_mist', x, soleY() + 4, H * 2, { ay: 1, alpha: 0.5 * on });
   // the magic wraps around 小V before the equipment is pulled away
   const g0 = STEAL.gatherMs[0], g1 = STEAL.gatherMs[1];
   if (t > g0 && t < g1 + 250) {
@@ -439,7 +461,7 @@ const worldH = s => ({ s1: 1, t1: 1, t2: 1, s2: 1.35, t3: 1.35, t4: 1.35, t5: 1.
 // foreground plane (same plane as 小V): walk, stage-1, TRANS-01..05 with their FX
 B.hooks.front.push(cx => {
   if (!B.active()) return;
-  const s = B.boss.state, t = ms(), x = E.merchStopX - cx, y = GROUND_Y;
+  const s = B.boss.state, t = ms(), x = E.merchStopX - cx, y = soleY();
   if (s === 'merchantWalk' && R.m) { drawForm('w' + E.walkSeq[R.m.idx], R.m.x - cx, y, FORMS.w1.k); return; }
   if (s === 's3Exit' && R.x3) { drawForm('x' + E.walkSeq[R.x3.idx], R.x3.x - cx, y, FORMS.x1.k); return; }
   const form = formOf(s); if (!form) return;
@@ -532,5 +554,5 @@ B.hooks.debug.push(() => ({ entrance: {
   charge: R.chargeOn, longVoices: Object.keys(R.voices).filter(n => R.voices[n]), sfxKeys: Object.assign({}, E.sfx), stepVoice: !!(R.stepVoice && !R.stepVoice.ended), footfallLog: R.log.slice(-20),
   art: Object.keys(FORMS).filter(k => !img('ent_' + k)).concat(FX.filter(n => !img('fx_' + n)).map(n => 'fx_' + n)),
 } }));
-B.entrance = { E, R, FORMS, SEQ, STARTLED, walkPxPerFrame, exitPxPerFrame, exitLeftPx };
+B.entrance = { E, R, FORMS, SEQ, STARTLED, NATIVE, walkPxPerFrame, exitPxPerFrame, exitLeftPx, drawForm, soleY, PORTRAIT };
 })();

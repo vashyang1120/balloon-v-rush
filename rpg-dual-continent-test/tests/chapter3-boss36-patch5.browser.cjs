@@ -269,7 +269,46 @@ test('3-6 Patch 5 rules: TRANS facing, fire ball art / hitbox, F05 threshold, ti
       for (const s of ['s3Hold', 's3Turn']) { B36.setState(s); sign = null; draw(); out[s] = sign === -1; }
       ctx.drawImage = di; B36.setState('idle'); return out;
     });
-    assert.deepEqual(r, { t1: true, t2: true, t3: true, t4: true, t5: true, t6: true, w1: false, x1: false, s1: false, s3Hold: true, s3Turn: false });
+    assert.deepEqual(r, { t1: true, t2: true, t3: true, t4: true, t5: true, t6: true, w1: false, x1: false, s1: true, s3Hold: true, s3Turn: false });
+  });
+
+  await t.test('R02: the trickster faces 小V (left) from the stop to the end of s3Hold; right only after the turn', async () => {
+    const r = await page.evaluate(() => {
+      const F = B36.entrance.FORMS, out = {};
+      const keyOf = im => Object.keys(F).find(k => B36.images['ent_' + k] === im);
+      const di = ctx.drawImage; let seen = null;
+      ctx.drawImage = function (im) { const k = keyOf(im); if (k) { const native = B36.entrance.NATIVE[k[0] === 'w' ? 'w' : k[0] === 'x' ? 'x' : k] ; const flip = Math.sign(ctx.getTransform().a) < 0; seen = (native === 'right') !== flip ? 'right' : 'left'; } return di.apply(this, arguments); };
+      for (const s of ['merchantStop', 'stage1Talk', 'steal', 'stage1Talk2', 'trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'trans06', 's3Hold', 's3Turn']) { B36.setState(s); seen = null; draw(); out[s] = seen; }
+      const R = B36.entrance.R;
+      B36.setState('merchantWalk'); R.m = { x: 700, idx: 0, acc: 0 }; seen = null; draw(); out.merchantWalk = seen;
+      B36.setState('s3Exit'); R.x3 = { x: 700, idx: 0, acc: 0 }; seen = null; draw(); out.s3Exit = seen;
+      ctx.drawImage = di; B36.setState('idle'); return out;
+    });
+    for (const s of ['merchantWalk', 'merchantStop', 'stage1Talk', 'steal', 'stage1Talk2', 'trans01', 'trans02', 'trans03', 'trans04', 'trans05', 'trans06', 's3Hold']) assert.equal(r[s], 'left', s);
+    assert.equal(r.s3Turn, 'right'); assert.equal(r.s3Exit, 'right');
+  });
+
+  await t.test('R03: every Boss form and walk frame stands on 小V\'s drawn sole line', async () => {
+    const r = await page.evaluate(() => {
+      const cv = document.getElementById('gameCanvas'), c = cv.getContext('2d'), E = B36.entrance;
+      const lowest = () => { const W = cv.width, Hh = cv.height, d = c.getImageData(0, 0, W, Hh).data, ky = Hh / CANVAS_H; for (let y = Hh - 1; y >= 0; y--) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 60) return y / ky; return null; };
+      const clear = () => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(cv.width / CANVAS_W, 0, 0, cv.height / CANVAS_H, 0, 0); };
+      player.x = 150; player.y = GROUND_Y - player.h; B36.setState('heroStop'); clear(); drawPlayer(cameraX);
+      const xs = []; { const W = cv.width, d = c.getImageData(0, 0, W, cv.height).data, ky = cv.height / CANVAS_H, kx = W / CANVAS_W; for (let y = cv.height - 1; y >= 0 && !xs.length; y--) for (let x = Math.round(140 * kx); x < Math.round(220 * kx); x++) if (d[(y * W + x) * 4 + 3] > 60) { xs.push(y / ky); break; } }
+      const out = { hero: xs[0], sole: E.soleY(), forms: {} };
+      for (const k of Object.keys(E.FORMS)) { clear(); E.drawForm(k, 480, E.soleY(), E.FORMS[k].k); out.forms[k] = lowest(); }
+      B36.setState('idle'); return out;
+    });
+    assert.ok(Math.abs(r.hero - r.sole) < 2, '小V sole ' + r.hero + ' vs ' + r.sole);
+    for (const [k, y] of Object.entries(r.forms)) assert.ok(Math.abs(y - r.sole) < 2.5, k + ' sole ' + y + ' vs ' + r.sole);
+  });
+
+  await t.test('R01 / R04: merchant portrait = the 3-5 box; Stage 3 = Boss portrait; s3Hold 1600 ms, Stage-3 walk 130 ms / frame', async () => {
+    const r = await page.evaluate(() => ({ p: B36.entrance.PORTRAIT, boss: ['A', 'B', 'C', 'D'].map(k => RPG_BOSS_PORTRAIT['b36_s3' + k]), ms: B36_PARAMS.entrance.ms, exit: B36_PARAMS.entrance.exit,
+      css: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(x => x.cssText.includes('b36_merchant') && x.cssText.includes('408px')); } catch (e) { return false; } }) }));
+    assert.deepEqual(r.p.merchant, { w: 408, h: 510, bottom: 14 }); assert.equal(r.css, true);
+    assert.ok(r.boss.every(b => b && b.size === r.p.stage3.size));
+    assert.equal(r.ms.trans06, 1000); assert.equal(r.ms.s3Hold, 1600); assert.equal(r.ms.s3Turn, 350); assert.equal(r.exit.walkMs, 130);
   });
 
   await t.test('G: fire balls use the formal art rotated to their flight; core on the unchanged hitbox; sweep too', async () => {
