@@ -52,8 +52,23 @@ const E = P.entrance = {
 if (typeof SFX_DEFS === 'object') {
   E.stepSounds.forEach((k, i) => { if (!SFX_DEFS[k]) SFX_DEFS[k] = { path: 'chapter3/boss36/sfx_merchant_step_0' + (i + 1) + '.mp3', vol: 0.85, minGapMs: 120, maxVoices: 2 }; });
 }
-// Event sounds: existing formal resources where one fits; null = hook kept, no sound delivered (listed in the report)
-E.sfx = { steal: null, charge: 'chargeUp', burst: 'b36H2Explosion', impact: 'bossWallImpact', reveal: null, growth: null, dust: null, complete: null };
+// Event sounds. Patch 5 H: the producer's boss sound effects — each cut to the part that fits its beat (source file, cut
+// range, fades and level: assets/audio/sfx/chapter3/boss36/README.md), so no beat is stretched to fit a long file.
+//   steal  = magic absorption whoosh   (peak lands as the icons leave 小V)
+//   reveal = dark magic transformation reveal (TRANS-02 first burst → peaks at TRANS-03 真身揭露; faded out at TRANS-05)
+//   impact = magic energy burst impact (TRANS-05 全力爆發; its tail carries TRANS-06 爆氣完成)
+//   growth = cinematic giant deep rumble (background gathering + growth; faded out when the Stage-3 RPG opens)
+//   dust   = stone debris falling (ceiling dust at TRANS-05 and again when the giant rises)
+// charge / burst stay the existing formal 2-4 charge loop and 3-5 hydrogen blast (lowered under the reveal).
+if (typeof SFX_DEFS === 'object') Object.assign(SFX_DEFS, {
+  b36Steal:  { path: 'chapter3/boss36/sfx_b36_steal_whoosh.mp3', vol: 0.8, minGapMs: 500, maxVoices: 1 },
+  b36Reveal: { path: 'chapter3/boss36/sfx_b36_reveal.mp3', vol: 0.75, minGapMs: 500, maxVoices: 1 },
+  b36BurstImpact: { path: 'chapter3/boss36/sfx_b36_burst_impact.mp3', vol: 0.85, minGapMs: 500, maxVoices: 1 },
+  b36Rumble: { path: 'chapter3/boss36/sfx_b36_giant_rumble.mp3', vol: 0.8, minGapMs: 500, maxVoices: 1 },
+  b36Debris: { path: 'chapter3/boss36/sfx_b36_debris.mp3', vol: 0.6, minGapMs: 400, maxVoices: 2 },
+});
+E.sfx = { steal: 'b36Steal', charge: 'chargeUp', burst: 'b36H2Explosion', impact: 'b36BurstImpact', reveal: 'b36Reveal', growth: 'b36Rumble', dust: 'b36Debris' };
+E.sfxVol = { burst: 0.6 };
 
 // ── Art ───────────────────────────────────────────────────────────────────────────────────────────
 const FORMS = {
@@ -129,7 +144,7 @@ const PRE_GROWTH = new Set(['entry', 'dormant', ...SEQ.slice(0, SEQ.indexOf('bgG
 const STARTLED = new Set(['steal', 'stage1Talk2', ...SEQ.slice(SEQ.indexOf('trans02'), SEQ.indexOf('bgGrow') + 1)]);
 const PRE_STEAL = new Set(['entry', 'dormant', ...SEQ.slice(0, SEQ.indexOf('steal') + 1)]);
 
-const R = { heroX: E.heroStartX, m: null, x3: null, stolen: false, loot: [], stepVoice: null, stepN: 0, chargeOn: false, dust: [], log: [], talks: {}, sessionShown: {}, missing: {} };
+const R = { voices: {}, heroX: E.heroStartX, m: null, x3: null, stolen: false, loot: [], stepVoice: null, stepN: 0, chargeOn: false, dust: [], log: [], talks: {}, sessionShown: {}, missing: {} };
 const ms = () => B.boss.t * 16.667;
 
 // Background Boss placement during the entrance (chapter3-boss36.js bossPose → B36.poseOverride)
@@ -151,8 +166,13 @@ function sfx(name, opts) {
   const key = E.sfx[name];
   IN.anim.emit('sfx:' + name);
   if (!key) { R.missing[name] = (R.missing[name] || 0) + 1; return null; }
+  if (!opts && E.sfxVol[name]) opts = { vol: E.sfxVol[name] };
   try { return sfxPlay(key, opts); } catch (e) { return null; }
 }
+// the long event sounds are faded out where their beat ends (and when the game pauses / an RPG opens / the tab hides)
+function hold(name, v) { stopLong(name, 120); R.voices[name] = v; }
+function stopLong(name, fade) { const v = R.voices[name]; if (v) { try { sfxStopVoice(v, fade); } catch (e) {} R.voices[name] = null; } }
+const stopAllLong = fade => Object.keys(R.voices).forEach(n => stopLong(n, fade));
 function charge(on) {
   if (R.chargeOn === on) return;
   R.chargeOn = on;
@@ -166,7 +186,7 @@ function footfall(m = R.m, who = 'stage1') {
   R.log.push({ ev: 'footfall', who, frame: frameCount, x: Math.round(m.x), idx: m.idx, key: k }); if (R.log.length > 60) R.log.shift();
   IN.anim.emit('footfall', { x: m.x, who });
 }
-function preloadSounds() { try { [...E.stepSounds, E.sfx.burst, E.sfx.impact, E.sfx.charge].forEach(k => k && sfxLoad(k)); } catch (e) {} }
+function preloadSounds() { try { [...E.stepSounds, ...Object.values(E.sfx)].forEach(k => k && sfxLoad(k)); } catch (e) {} }
 
 // ── RPG V1.1 (producer-approved lines, used verbatim; no placeholder pages) ─────────────────────────────
 // Faces: 小V uses the existing formal expressions; the Stage-1 merchant has one approved portrait (the 3-5 friendly
@@ -236,21 +256,23 @@ B.hooks.state.push(next => {
   if (next === 'entry') { B.core.S.balloons.length = 0; B.core.S.drops.length = 0; R.heroX = E.heroStartX; R.m = null; R.x3 = null; R.stolen = false; R.loot = []; lootList().forEach(k => { try { weaponHudImg(k); } catch (e) {} }); R.dust.length = 0; R.stepN = 0; stopStep(); charge(false); preloadSounds(); bindPortraits(); }
   if (next !== 'merchantWalk' && next !== 's3Exit') stopStep();
   if (!['trans01', 'trans04'].includes(next)) charge(false);
+  if (next === 'stage1Talk2') stopLong('steal', 250);
+  if (next === 'stage3Talk' || next === 'idle' || next === 'entry' || next === 'dormant') stopAllLong(400);
   IN.anim.emit('enter:' + next);
   switch (next) {
     case 'heroRun': player.facingRight = true; break;
     case 'merchantWalk': R.m = { x: E.merchStartX, idx: 0, acc: 0, footfalls: 0 }; footfall(); break;
     case 'stage1Talk': if (!startTalk(E.stage1SceneId, 'stage1Talk')) { IN.anim.emit('talkSkipped', { id: E.stage1SceneId, reason: R.talks[E.stage1SceneId].skipped }); B.setState('steal'); } break;
     case 'stage1Talk2': if (!startTalk(E.stage1bSceneId, 'stage1Talk2')) { IN.anim.emit('talkSkipped', { id: E.stage1bSceneId, reason: R.talks[E.stage1bSceneId].skipped }); B.setState('trans01'); } break;
-    case 'steal': R.loot = lootList().map((k, i) => ({ k, i })); sfx('steal'); shake(2, 700); IN.anim.emit('stealStart', { items: R.loot.map(l => l.k) }); break;
+    case 'steal': R.loot = lootList().map((k, i) => ({ k, i })); hold('steal', sfx('steal')); shake(2, 700); IN.anim.emit('stealStart', { items: R.loot.map(l => l.k) }); break;
     case 'trans01': charge(true); shake(2, 900); break;
-    case 'trans02': sfx('burst'); shake(5, 380); flash(0.45, 200); break;
-    case 'trans03': sfx('reveal'); flash(0.25, 160); break;
+    case 'trans02': sfx('burst'); hold('reveal', sfx('reveal')); shake(5, 380); flash(0.45, 200); break;
+    case 'trans03': flash(0.25, 160); break;
     case 'trans04': charge(true); shake(2, 900); break;
-    case 'trans05': sfx('burst'); sfx('impact'); shake(9, 850); flash(0.65, 260); sfx('dust'); break;
-    case 'trans06': sfx('complete'); shake(5, 320); break;
+    case 'trans05': stopLong('reveal', 300); sfx('impact'); shake(9, 850); flash(0.65, 260); sfx('dust'); break;
+    case 'trans06': shake(5, 320); break;
     case 's3Exit': R.x3 = { x: E.merchStopX, idx: 0, acc: 0, footfalls: 0 }; footfall(R.x3, 'stage3'); break;
-    case 'bgGather': R.x3 && (R.x3.offAt = frameCount); sfx('growth'); shake(2, E.ms.bgGather); break;
+    case 'bgGather': R.x3 && (R.x3.offAt = frameCount); hold('growth', sfx('growth')); shake(2, E.ms.bgGather); break;
     case 'bgGrow': sfx('dust'); shake(7, E.ms.bgGrow - E.bg.settleMs); flash(0.35, 240); break;
     case 'stage3Talk': if (!startTalk(E.stage3SceneId, 'stage3Talk')) { IN.anim.emit('talkSkipped', { id: E.stage3SceneId, reason: R.talks[E.stage3SceneId].skipped }); B.setState('spirit'); } break;
   }
@@ -310,9 +332,9 @@ B.hooks.step.push(() => {
 });
 // pause / RPG / tab hidden / leaving: the footsteps and the charge loop stop
 B.hooks.overlay.push(() => {
-  if (gameState !== 'playing' || (typeof rpgActive !== 'undefined' && rpgActive) || document.hidden) { stopStep(); charge(false); }
+  if (gameState !== 'playing' || (typeof rpgActive !== 'undefined' && rpgActive) || document.hidden) { stopStep(); charge(false); stopAllLong(150); }
 });
-B.hooks.reset.push(() => { stopStep(); charge(false); R.dust.length = 0; R.m = null; R.x3 = null; preloadSounds(); bindPortraits(); });
+B.hooks.reset.push(() => { stopStep(); charge(false); stopAllLong(0); R.dust.length = 0; R.m = null; R.x3 = null; preloadSounds(); bindPortraits(); });
 
 // ── Patch 5 C: the equipment steal ────────────────────────────────────────────────────────────────
 // Presentation only. The Boss-fight equipment limits are the existing ones (chapter3-boss36-core.js: sword, hammer,
@@ -506,7 +528,7 @@ B.hooks.debug.push(() => ({ entrance: {
   stolen: stolenNow(), loot: R.loot.map(l => l.k),
   exit: R.x3 ? { x: Math.round(R.x3.x), frame: E.walkSeq[R.x3.idx], footfalls: R.x3.footfalls, done: !!R.x3.done, leftEdge: Math.round(R.x3.x - exitLeftPx() - cameraX) } : null,
   talks: JSON.parse(JSON.stringify(R.talks)), sessionShown: Object.assign({}, R.sessionShown), sfxMissing: Object.assign({}, R.missing),
-  charge: R.chargeOn, stepVoice: !!(R.stepVoice && !R.stepVoice.ended), footfallLog: R.log.slice(-20),
+  charge: R.chargeOn, longVoices: Object.keys(R.voices).filter(n => R.voices[n]), sfxKeys: Object.assign({}, E.sfx), stepVoice: !!(R.stepVoice && !R.stepVoice.ended), footfallLog: R.log.slice(-20),
   art: Object.keys(FORMS).filter(k => !img('ent_' + k)).concat(FX.filter(n => !img('fx_' + n)).map(n => 'fx_' + n)),
 } }));
 B.entrance = { E, R, FORMS, SEQ, STARTLED, walkPxPerFrame, exitPxPerFrame, exitLeftPx };

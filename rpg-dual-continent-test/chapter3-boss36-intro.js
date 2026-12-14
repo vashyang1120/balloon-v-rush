@@ -200,9 +200,7 @@ B.hooks.overlay.push(() => {
   }
 });
 B.hooks.status.push(out => {
-  const miss = Object.keys(I.cues).filter(k => !I.cues[k]).length;
   if (LOCKED.has(B.boss.state)) out.push('演出中（鎖操作）');
-  if (miss) out.push('3-6 音效待補 ' + miss);
 });
 
 // ── Debug / QA ────────────────────────────────────────────────────────────────────────────────────
