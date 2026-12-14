@@ -160,7 +160,95 @@ B.hooks.step.push(() => {
   };
 }
 B.hooks.reset.push(() => { G.on = false; G.armedAt = null; G.log.length = 0; });
+
+// ── Layering (producer 2026-12-14): free balloons > 小V > guns he is not operating ─────────────────────
+// Idle gun barrels are drawn just before 小V; the gun he operates stays in front of him (hands on the grip).
+{
+  const orig = window.drawPlayer;
+  if (typeof orig === 'function') window.drawPlayer = function (cx) {
+    if (B.active()) {
+      try { for (const t of B.core.turrets()) if (!(B.core.S.turret && B.core.S.turret.p === t)) B.core.drawBarrel(t, cx); } catch (e) {}
+    }
+    return orig.apply(this, arguments);
+  };
+}
+
+// ── Phone action button label (producer 2026-12-14): 擋/抓 · next to a gun 火砲 · operating a gun 放手 ──────
+const ACTION = { idle: '擋/抓', gun: '火砲', operating: '放手' };
+function actionLabel() {
+  const S = B.core.S;
+  if (S.turret) return ACTION.operating;
+  if (B.core.turretInReach()) return ACTION.gun;
+  return ACTION.idle;
+}
+{
+  const orig = window.drawWeaponDogHud;        // the shared label refresh runs inside it; 3-6 sets its own label after
+  if (typeof orig === 'function') window.drawWeaponDogHud = function () {
+    const r = orig.apply(this, arguments);
+    if (B.active()) { const b = document.getElementById('btn-attack'), l = actionLabel(); if (b && b.textContent !== l) b.textContent = l; }
+    return r;
+  };
+}
+
+// ── Phone 360° aim stick while operating a gun (producer 2026-12-14) ──────────────────────────────────
+// Only on the gun: ◀▶ are hidden and the left control area becomes a round stick. The stick's direction is the
+// barrel's direction (any of 360°); the aim point keeps its distance from the gun (≥ 220 px). Letting go keeps the
+// aim. Off the gun the ◀▶ buttons are back. Desktop: arrows / mouse as before. Jump stays on 跳.
+const STICK = { r: 58, knob: 26, dead: 8, minDist: 220 };
+const stick = { el: null, knob: null, id: null, vec: null };
+function buildStick() {
+  if (stick.el) return stick.el;
+  const host = document.getElementById('ctrl-left-group'); if (!host) return null;
+  const el = document.createElement('div'); el.id = 'b36-aim-stick';
+  el.style.cssText = 'position:absolute;left:50%;top:50%;width:' + STICK.r * 2 + 'px;height:' + STICK.r * 2 + 'px;margin:-' + (STICK.r + 26) + 'px 0 0 -' + STICK.r + 'px;' +
+    'border-radius:50%;border:3px solid rgba(255,214,120,.85);background:radial-gradient(circle,rgba(255,200,90,.18),rgba(40,20,0,.35));display:none;touch-action:none;z-index:5;pointer-events:auto';
+  const kn = document.createElement('div');
+  kn.style.cssText = 'position:absolute;left:50%;top:50%;width:' + STICK.knob * 2 + 'px;height:' + STICK.knob * 2 + 'px;margin:-' + STICK.knob + 'px 0 0 -' + STICK.knob + 'px;' +
+    'border-radius:50%;background:rgba(255,226,150,.9);box-shadow:0 0 10px rgba(255,200,90,.8);pointer-events:none';
+  const lab = document.createElement('div'); lab.textContent = '瞄準';
+  lab.style.cssText = 'position:absolute;left:0;right:0;top:-20px;text-align:center;font:bold 13px sans-serif;color:#ffe9a8;text-shadow:0 1px 2px #000;pointer-events:none';
+  el.append(kn, lab);
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  host.append(el); stick.el = el; stick.knob = kn;
+  const move = t => {
+    const r = el.getBoundingClientRect(), dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2);
+    const d = Math.hypot(dx, dy), m = Math.min(d, STICK.r - STICK.knob / 2);
+    kn.style.transform = d > 0 ? 'translate(' + (dx / d * m) + 'px,' + (dy / d * m) + 'px)' : '';
+    stick.vec = d > STICK.dead ? { x: dx / d, y: dy / d } : null;
+  };
+  const find = ev => [...ev.changedTouches].find(t => t.identifier === stick.id);
+  el.addEventListener('touchstart', ev => { ev.preventDefault(); ev.stopPropagation(); const t = ev.changedTouches[0]; stick.id = t.identifier; move(t); }, { passive: false });
+  el.addEventListener('touchmove', ev => { ev.preventDefault(); ev.stopPropagation(); const t = find(ev); if (t) move(t); }, { passive: false });
+  const end = ev => { const t = find(ev); if (!t) return; stick.id = null; stick.vec = null; kn.style.transform = ''; };
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+  return el;
+}
+function applyStick() {
+  const S = B.core.S, T = S.turret;
+  if (!T || !stick.vec) return;
+  const p = B.core.turretPivot(T.p);
+  // keep the aim point on screen along that direction (the aim is clamped to the screen, which would bend it)
+  const v = stick.vec, lim = Math.min(v.x > 0 ? (CANVAS_W - p.x) / v.x : v.x < 0 ? -p.x / v.x : Infinity,
+    v.y > 0 ? (CANVAS_H - p.y) / v.y : v.y < 0 ? -p.y / v.y : Infinity) - 1;
+  const dist = Math.min(lim, Math.max(STICK.minDist, Math.hypot(T.aim.x - p.x, T.aim.y - p.y)));
+  T.aim.x = p.x + v.x * dist; T.aim.y = p.y + v.y * dist;
+}
+function syncStick() {
+  const on = B.active() && !!B.core.S.turret;
+  const el = on ? buildStick() : stick.el; if (!el) return;
+  if ((el.style.display !== 'none') !== on) {
+    el.style.display = on ? '' : 'none';
+    ['btn-left', 'btn-right'].forEach(id => { const b = document.getElementById(id); if (b) b.style.visibility = on ? 'hidden' : ''; });
+    if (!on) { stick.id = null; stick.vec = null; if (stick.knob) stick.knob.style.transform = ''; }
+    else { try { mobileBtn.left = mobileBtn.right = false; } catch (e) {} }
+  }
+}
+B.hooks.step.push(() => { syncStick(); applyStick(); });
+B.hooks.overlay.push(() => syncStick());
+B.hooks.reset.push(() => { stick.vec = null; syncStick(); });
+B.scene = { actionLabel, ACTION, stick, STICK, syncStick, applyStick };
+
 B.hooks.debug.push(() => ({ scene: { ventGlide: { on: G.on, cap: P.ventGlide.fallMaxVy, log: G.log.slice() }, vent: windVents.map(v => ({ x: v.x, w: v.w, h: v.h, strength: v.strength, maxUp: v.maxUp })),
   ventArt: { alpha: +ventMul.toFixed(3), formalDraws: VS.formal, fallbackDraws: VS.fallback, vent: !!(typeof c3VentImg === 'function' && c3VentImg('vent')), flow: !!(typeof c3VentImg === 'function' && c3VentImg('flow')) },
-  frontTop: B.hooks.frontTop.map(f => f.z || 0) } }));
+  frontTop: B.hooks.frontTop.map(f => f.z || 0), action: (B.core ? actionLabel() : null), stick: { shown: !!(stick.el && stick.el.style.display !== 'none'), vec: stick.vec } } }));
 })();

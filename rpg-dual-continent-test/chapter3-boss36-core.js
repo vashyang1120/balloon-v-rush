@@ -178,7 +178,7 @@ function stepTurret() {
   player.x = Math.max(t.x - 22, Math.min(t.x + t.w - player.w + 22, g.x - player.w * hand));
   player.y = t.y - player.h; player.vx = player.vy = 0; player.onGround = true;
   // keyboard aim (mouse / touch are event driven below)
-  // keyboard arrows; on phones the left control area is a relative aim pad while on the gun (◀▶ do not move)
+  // keyboard arrows; on phones the 360° aim stick replaces ◀▶ while on the gun (chapter3-boss36-scene.js)
   if (keys['ArrowLeft']) T.aim.x -= cfg.aimKeyPx;
   if (keys['ArrowRight']) T.aim.x += cfg.aimKeyPx;
   if (keys['ArrowUp']) T.aim.y -= cfg.aimKeyPx;
@@ -320,22 +320,13 @@ B.hooks.reset.push(() => {
 });
 B.hooks.state.push(next => { if (next === 'dormant') { releaseAll(); } });
 
-// Mouse aim (desktop) and relative touch aim on the left control area (phone)
+// Mouse aim (desktop)
 canvas.addEventListener('mousemove', ev => {
   if (!S.turret || !B.active()) return;
   const r = canvas.getBoundingClientRect();
   S.turret.aim = { x: (ev.clientX - r.left) * CANVAS_W / r.width + cameraX, y: (ev.clientY - r.top) * CANVAS_H / r.height };
 });
-const left = document.getElementById('ctrl-left-group');
-let touchLast = null;
-left?.addEventListener('touchstart', ev => { if (S.turret) { const t = ev.touches[0]; touchLast = { x: t.clientX, y: t.clientY }; } }, { passive: true });
-left?.addEventListener('touchmove', ev => {
-  if (!S.turret || !touchLast) return;
-  const t = ev.touches[0], r = canvas.getBoundingClientRect(), k = CANVAS_W / r.width * P.turret.aimTouchMul;
-  S.turret.aim.x += (t.clientX - touchLast.x) * k; S.turret.aim.y += (t.clientY - touchLast.y) * k;
-  touchLast = { x: t.clientX, y: t.clientY };
-}, { passive: true });
-left?.addEventListener('touchend', () => { touchLast = null; }, { passive: true });
+// phone: 360° aim stick while operating a gun → chapter3-boss36-scene.js (2026-12-14, replaces the relative drag pad)
 // CB03-02: no separate phone release button — the same action button (砍) grabs and lets go.
 
 // ── Drawing ──────────────────────────────────────────────────────────────────────────────────────
@@ -352,6 +343,23 @@ window.drawPlayer = function (cx) {
   ctx.drawImage(im, -285 * s, -60 * s, 410 * s, 470 * s);
   ctx.restore();
 };
+function drawBarrel(t, cx) {
+  const held = S.turret && S.turret.p === t, p = turretPivot(t);
+  const dir = held ? aimDir(S.turret) : (t.b36Turret === 'left' ? 0 : Math.PI);    // idle: facing the Boss side
+  const im = cannonImg('barrel');
+  ctx.save();
+  if (im) {
+    const k = P.turret.cannonScale, Bl = CANNON.barrel, mirror = Math.cos(dir) < 0;
+    ctx.translate(p.x - cx, p.y);
+    if (mirror) { ctx.scale(-1, 1); ctx.rotate(Math.PI - dir); } else ctx.rotate(dir);
+    ctx.drawImage(im, -Bl.pivot[0] * k, -Bl.pivot[1] * k, Bl.w * k, Bl.h * k);
+  } else {                                                                            // load failure fallback only
+    const tip = turretMuzzle(t, dir);
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(p.x - cx, p.y); ctx.lineTo(tip.x - cx, tip.y); ctx.stroke();
+  }
+  ctx.restore();
+}
 B.hooks.front.push(cx => {
   for (const s of S.shells) {
     const im = cannonImg('projectile');
@@ -359,24 +367,9 @@ B.hooks.front.push(cx => {
     ctx.fillStyle = '#2b2b33'; ctx.beginPath(); ctx.arc(s.x - cx, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 2; ctx.stroke();
   }
   for (const p of S.puffs || []) { ctx.save(); ctx.globalAlpha = 1 - p.age / 24; ctx.fillStyle = '#ddd'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('無效', p.x - cx, p.y - p.age); ctx.restore(); }
-  // P0-01 cannon barrels (both guns; the held one turns with the aim) + reticle
-  for (const t of turrets()) {
-    const held = S.turret && S.turret.p === t, p = turretPivot(t);
-    const dir = held ? aimDir(S.turret) : (t.b36Turret === 'left' ? 0 : Math.PI);    // idle: facing the Boss side
-    const im = cannonImg('barrel');
-    ctx.save();
-    if (im) {
-      const k = P.turret.cannonScale, Bl = CANNON.barrel, mirror = Math.cos(dir) < 0;
-      ctx.translate(p.x - cx, p.y);
-      if (mirror) { ctx.scale(-1, 1); ctx.rotate(Math.PI - dir); } else ctx.rotate(dir);
-      ctx.drawImage(im, -Bl.pivot[0] * k, -Bl.pivot[1] * k, Bl.w * k, Bl.h * k);
-    } else {                                                                            // load failure fallback only
-      const tip = turretMuzzle(t, dir);
-      ctx.lineCap = 'round'; ctx.strokeStyle = '#ffb35c'; ctx.lineWidth = 9;
-      ctx.beginPath(); ctx.moveTo(p.x - cx, p.y); ctx.lineTo(tip.x - cx, tip.y); ctx.stroke();
-    }
-    ctx.restore();
-  }
+  // P0-01 cannon barrel of the gun 小V is operating: in front of him (his hands on the grip). Guns not in use are
+  // drawn before 小V (layering fix 2026-12-14: balloons > 小V > idle guns), see chapter3-boss36-scene.js.
+  for (const t of turrets()) if (S.turret && S.turret.p === t) drawBarrel(t, cx);
   const d = P.drops;
   for (const it of S.drops) {
     if (it.state === 'grounded' && it.life < frames(d.blinkMs) && frameCount % 10 < 5) continue;   // blink before vanishing
@@ -448,6 +441,6 @@ B.drawTurretBase = (p, cx) => {
   ctx.restore();
   return true;
 };
-B.core = { S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
+B.core = { S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, drawBarrel, turretInReach, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
 B.renderPanel();
 })();

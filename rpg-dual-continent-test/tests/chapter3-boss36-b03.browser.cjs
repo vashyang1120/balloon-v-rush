@@ -250,7 +250,7 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     assert.deepEqual(errors, []);
   });
 
-  await t.test('phone: the action button toggles the gun (Patch 3) and the left control area aims', async () => {
+  await t.test('phone: the action button toggles the gun (Patch 3) and the 360° aim stick (2026-12-14) aims', async () => {
     const { context: c2, page: p2, errors: e2 } = await arena(browser, true);
     await quiet(p2);
     await p2.evaluate(() => { const t = B36.core.turrets()[0]; player.x = t.x + 30; player.y = t.y - player.h; player.onGround = true; });
@@ -259,15 +259,16 @@ test('3-6 B03 core gameplay', { timeout: 600000 }, async t => {
     await p2.waitForFunction(() => boss36.debug().core.turret, undefined, { timeout: 3000 });
     await cdp0.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     assert.equal(await p2.evaluate(() => document.getElementById('b36-release')), null, 'no separate release button');
-    const a0 = (await p2.evaluate(() => boss36.debug().core.turret.aim));
-    const box = await p2.locator('#ctrl-left-group').boundingBox();
+    await p2.waitForFunction(() => boss36.debug().scene.stick.shown, undefined, { timeout: 2000 });
+    const box = await p2.locator('#b36-aim-stick').boundingBox();
     const cdp = await c2.newCDPSession(p2);
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x, y }] });
     for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: x + i * 8, y: y - i * 6 }] });
+    await p2.waitForTimeout(200);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    const a1 = (await p2.evaluate(() => boss36.debug().core.turret.aim));
-    assert.ok(a1.x > a0.x + 20 && a1.y < a0.y - 15, JSON.stringify([a0, a1]));
+    const dir = await p2.evaluate(() => B36.core.aimDir(B36.core.S.turret));
+    assert.ok(Math.abs(dir - Math.atan2(-6, 8)) < 0.05, 'barrel follows the stick: ' + dir);
     await cdp0.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 2, x: ab.x + ab.width / 2, y: ab.y + ab.height / 2 }] });
     await p2.waitForTimeout(120);
     await cdp0.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
