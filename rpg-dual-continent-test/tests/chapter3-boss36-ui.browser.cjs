@@ -167,6 +167,25 @@ test('3-6 UI: layering, phone action label, aim stick', { timeout: 600000 }, asy
     assert.equal(r.jet.still, true, 'the jet does not pop balloons');
   });
 
+  await t.test('wet like 3-1～3-4: drop gauge over the head, drips; vent / glide dry ×4 with the wind-dry animation', async () => {
+    await page.evaluate(() => B36.combat.prepareWetArt());
+    const r = await page.evaluate(() => {
+      const C = B36.combat.C; T.ground(300); B36.combat.wetPlayer(); T.step(10);
+      const P = CanvasRenderingContext2D.prototype, o = P.drawImage, seen = new Set();
+      P.drawImage = function (im) { const s = (im && im.src) || ''; seen.add(s); return o.apply(this, arguments); };
+      const files = () => [...seen];
+      try { draw(); } finally { P.drawImage = o; }
+      const groundDrawn = seen.size;
+      const w0 = C.wet; T.step(30); const groundRate = (w0 - C.wet) / 30;
+      player.x = 450; player.y = GROUND_Y - player.h; T.step(40); const w1 = C.wet; T.step(30); const ventRate = (w1 - C.wet) / 30;
+      draw(); return { groundRate, ventRate, dry: c34.dryingWindStart != null, wet: c34.wet === C.wet, drop: !!c34Art.image('10_wetness_drop'), groundDrawn };
+    });
+    assert.equal(r.groundRate, 1); assert.equal(r.ventRate, 4, 'the vent dries ×4 (3-4 windDryRate)'); assert.equal(r.dry, true, 'wind-dry animation running');
+    assert.equal(r.wet, true); assert.equal(r.drop, true, 'drop gauge art loaded');
+    await page.evaluate(() => draw()); await shot('wet-vent');
+    await page.evaluate(() => { B36.combat.C.wet = 0; T.ground(300); T.step(2); });
+  });
+
   await t.test('aim stick only on the gun; ◀▶ hidden there; any direction (360°) by touch; off the gun ◀▶ back', async () => {
     const off = await page.evaluate(() => ({ stick: boss36.debug().scene.stick.shown, left: getComputedStyle(document.getElementById('btn-left')).visibility }));
     assert.equal(off.stick, false); assert.equal(off.left, 'visible');

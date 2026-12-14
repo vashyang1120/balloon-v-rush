@@ -339,10 +339,21 @@ function stepSlide() {
   player.x = Math.max(cameraX + 30, Math.min(LEVEL_LENGTH - 20 - player.w, player.x + C.slide.dir * C.slide.per));
   if (--C.slide.left <= 0) C.slide = null;
 }
+// Producer 2026-12-14: wetness shown and dried exactly like 3-1～3-4 (chapter3-water-runtime.js c34UpdateWetness):
+// drying ×windDryRate in a vent or while gliding with the umbrella; the shared 3-4 drawing (water-drop gauge over the
+// head, dripping water, the wind-dry animation) reads the c34 fields, which 3-6 mirrors while it is played.
 function stepWet() {
-  if (C.wet <= 0) return;
+  if (C.wet <= 0) { C.dryStart = null; return; }
   const inWind = windVents.some(v => windLiftAt(v, player) > 0);
-  C.wet = Math.max(0, C.wet - (inWind ? C34.water.windDryRate : 1));
+  const gliding = umbEquipped() && !player.onGround && player.vy > 0;
+  const accelerated = inWind || gliding;
+  C.wet = Math.max(0, C.wet - (accelerated ? C34.water.windDryRate : 1));
+  if (!accelerated || C.wet === 0) C.dryStart = null; else if (C.dryStart == null) C.dryStart = C.waterTick || 0;
+  if (inWind && C.wet > 0 && !C.dryHint) { C.dryHint = true; try { showHint('💨 風口的風讓身體乾得更快！', 160); } catch (e) {} }   // 3-4 c34_first_dry_wind
+}
+C.waterTick = 0;
+function mirrorC34() {                                       // the 3-4 drawing reads these
+  try { c34.wet = C.wet; c34.waterTick = C.waterTick; c34.dryingWindStart = C.dryStart ?? null; } catch (e) {}
 }
 
 // ── Explosions (B03 balloons call these; QA buttons too) ────────────────────────────────────────
@@ -474,6 +485,8 @@ B.hooks.step.push(() => {
   C.explosions = C.explosions.filter(e => e.age < frames(P.explosion.ms));
 });
 B.hooks.reset.push(() => {
+  try { c34.wet = 0; c34.dryingWindStart = null; } catch (e) {}
+  C.dryHint = false;
   Object.assign(C, { hp: P.maxHp, invulnMs: 0, awakened: false, firstDamage: false, treasure: null, patternIdx: 0, aim: null,
     aimLocked: null, sweep: null, shots: [], jet: null, explosions: [], wet: 0, slide: null, bossDamageLog: [], aura: 0, pendingHint: null,
     floats: [], shakeMs: 0, shakePower: 0, hitLog: [], resistUntil: -1, freezeFrom: null, frozenLog: [], heIgnored: [], blasts: [], attackLog: [], interrupts: [], gunSince: null, lockFrames: 0, sweep: null });
@@ -498,8 +511,36 @@ const wetDraw = window.c34DrawWetStatus;
 window.c34DrawWetStatus = function (cx) {
   if (!B.active()) return wetDraw.apply(this, arguments);
   if (C.wet <= 0) return;
+  mirrorC34();
   try { c34Art.drop(player.x + player.w / 2 - cx, c34Art.landPose().top - 5, C.wet / C34.water.steps); } catch (e) {}
 };
+// dripping water / wind-dry animation on 小V (3-4 c34HeroWater.drips, drawn at his feet like the 3-4 hero layers)
+{
+  const dp = window.drawPlayer;
+  window.drawPlayer = function (cx) {
+    const r = dp.apply(this, arguments);
+    if (B.active() && C.wet > 0) { mirrorC34(); try { c34HeroWater.drips(player.x + player.w / 2 - cx, player.y + player.h + 11); } catch (e) {} }
+    return r;
+  };
+}
+// the 3-4 art the wet display needs (drop gauge, drips, wind-dry frames) — loaded by 3-6 itself on the direct entry
+let wetArt = null;
+function prepareWetArt() {
+  if (wetArt) return wetArt;
+  const loader = window.AdventureAssetLoader;
+  const want = new Set([...chapter3HeroWaterData.drips, ...chapter3HeroWaterData.windDry].flatMap(f => f.files));
+  const list = [...c34Art.entries(false).filter(e => /wetness_drop/.test(e.path)), ...c34HeroWater.entries().filter(e => [...want].some(f => e.path.endsWith('/' + f)))];
+  wetArt = Promise.all(list.map(async entry => {
+    try {
+      const pinned = p => new URL('../' + p, location.href).href;
+      const { value } = await loader.load(loader.candidates(entry.path, [], pinned, GAME_VERSION), { priority: loader.Priority.SCENE }, b => loader.imageFromBlob(b));
+      entry.apply(value);
+    } catch (e) { try { entry.fail && entry.fail(); } catch (er) {} }
+  }));
+  return wetArt;
+}
+B.hooks.reset.push(() => { try { prepareWetArt(); } catch (e) {} });
+B.hooks.step.push(() => { C.waterTick++; });
 // Umbrella durability: 3-6 never consumes it (spec: no damage before awakening; 蒼穹守護傘 is unbreakable).
 const consume = window.c2UmbConsume;
 window.c2UmbConsume = function () { if (B.active()) return; return consume.apply(this, arguments); };
@@ -817,6 +858,6 @@ Object.assign(B.actions, {
 });
 B.hooks.panel.push(btn => '<br><b style="font-size:11px">B02</b> ' + btn('b02fire', '單發') + btn('b02sweep', '掃射3') + btn('b02sweep5', '掃射5')
   + btn('b02water', '水柱') + btn('b02h2', '氫爆') + btn('b02he', '氦爆') + btn('b02hp', 'HP重置'));
-B.combat = { P, C, frozen, JET_FRAMES, explode, damageBoss, hurtRect, hurtShapes, hurtGap, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
+B.combat = { prepareWetArt, P, C, frozen, JET_FRAMES, explode, damageBoss, hurtRect, hurtShapes, hurtGap, muzzle, wetPlayer, bossFighting, telegraph, startAttack, onGun, interrupt };
 B.renderPanel();
 })();
