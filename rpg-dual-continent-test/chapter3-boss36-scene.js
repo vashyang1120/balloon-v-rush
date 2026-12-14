@@ -20,7 +20,11 @@ B.hooks.frontTop.sort((a, b) => (a.z || 0) - (b.z || 0));
 // the same vent box (x, w, y) — the art follows the physics, never the other way round. The 3-6 column is 490 px
 // tall (3-1～3-4: 150–225 px), so the same flow art is stacked: the bottom copy is the original (with its swirl ring
 // on the pool), the upper copies continue the column, each blended into the one below; all of it rises together.
-const VENT = { stackOverlap: 0.30, topFade: 40, upperCropY0: 82, upperCropY1: 1240 };
+const VENT = { stackOverlap: 0.30, topFade: 40, upperCropY0: 82, upperCropY1: 1240,
+  // producer 2026-12-14: the column must not cover the Boss's face — quiet when unused, a bit stronger while 小V
+  // stands in / rides the wind (eased ~0.3 s). Multiplies the flow layers and the pale column only (rock base unchanged).
+  idleAlpha: 0.3, activeAlpha: 0.6, ease: 0.08 };
+let ventMul = VENT.idleAlpha;
 let ventPrepared = null;
 const VS = { formal: 0, fallback: 0 };   // draw counters (QA / tests)
 function prepareVentArt() {
@@ -79,22 +83,24 @@ function drawVent(v, cx, t) {
   if (!base || !st) return false;
   const ox = -cx, top = v.y - v.h;
   ctx.save();
+  ctx.globalAlpha = ventMul;
   // pale blue column inside the real lift width (3-1～3-4 rule), fading upward to the lift top
   if (F.tintAlpha > 0) {
     const tg = ctx.createLinearGradient(0, G.poolY, 0, top);
     tg.addColorStop(0, 'rgba(70,150,220,' + F.tintAlpha + ')'); tg.addColorStop(1, 'rgba(70,150,220,0)');
     ctx.fillStyle = tg; ctx.fillRect(Math.round(v.x + ox), Math.round(top), v.w, Math.round(G.poolY - top));
   }
-  ctx.globalAlpha = F.outlineAlpha; ctx.drawImage(st.tint, Math.round(st.x + ox) + 1, Math.round(st.y) + 1);
-  ctx.globalAlpha = F.baseAlpha; ctx.drawImage(st.art, Math.round(st.x + ox), Math.round(st.y));
+  ctx.globalAlpha = F.outlineAlpha * ventMul; ctx.drawImage(st.tint, Math.round(st.x + ox) + 1, Math.round(st.y) + 1);
+  ctx.globalAlpha = F.baseAlpha * ventMul; ctx.drawImage(st.art, Math.round(st.x + ox), Math.round(st.y));
   // two rising layers, sin² / cos² cross-fade (constant brightness, no seam), clipped above the pool — 3-1～3-4 rule,
   // with the rise distance scaled to the taller column so the upward flow reads clearly
   const rise = F.risePx * 2.2, p = (t % F.periodSteps) / F.periodSteps;
   ctx.beginPath(); ctx.rect(st.x + ox - 4, top - rise - 4, st.w + 8, (G.poolY - 4) - (top - rise - 4)); ctx.clip();
   [[p, Math.sin(Math.PI * p) ** 2], [(p + 0.5) % 1, Math.cos(Math.PI * p) ** 2]].forEach(([q, w]) => {
-    ctx.globalAlpha = F.moveAlpha * w;
+    ctx.globalAlpha = F.moveAlpha * w * ventMul;
     ctx.drawImage(st.art, Math.round(st.x + ox), Math.round(st.y - q * rise));
   });
+  ctx.globalAlpha = 1;
   ctx.restore();
   // rock base + glowing pool over the root of the flow (the flow comes out of the pool)
   ctx.drawImage(base, Math.round(G.base.x + ox), Math.round(G.base.y));
@@ -124,7 +130,12 @@ function drawVent(v, cx, t) {
     }
   };
 }
-B.hooks.reset.push(() => { prepareVentArt(); });
+B.hooks.reset.push(() => { prepareVentArt(); ventMul = VENT.idleAlpha; });
+B.hooks.step.push(() => {
+  const v = windVents[0];
+  const using = !!player.windInfo || (v && player.x + player.w > v.x && player.x < v.x + v.w && player.y + player.h >= v.y - v.h);
+  ventMul += ((using ? VENT.activeAlpha : VENT.idleAlpha) - ventMul) * VENT.ease;
+});
 
 // ── P4-R07: 3-6-only vent glide ─────────────────────────────────────────────────────────────────────
 // After the central vent has lifted 小V with the umbrella open, his fall speed is capped at ventGlide.fallMaxVy until he
@@ -150,6 +161,6 @@ B.hooks.step.push(() => {
 }
 B.hooks.reset.push(() => { G.on = false; G.armedAt = null; G.log.length = 0; });
 B.hooks.debug.push(() => ({ scene: { ventGlide: { on: G.on, cap: P.ventGlide.fallMaxVy, log: G.log.slice() }, vent: windVents.map(v => ({ x: v.x, w: v.w, h: v.h, strength: v.strength, maxUp: v.maxUp })),
-  ventArt: { formalDraws: VS.formal, fallbackDraws: VS.fallback, vent: !!(typeof c3VentImg === 'function' && c3VentImg('vent')), flow: !!(typeof c3VentImg === 'function' && c3VentImg('flow')) },
+  ventArt: { alpha: +ventMul.toFixed(3), formalDraws: VS.formal, fallbackDraws: VS.fallback, vent: !!(typeof c3VentImg === 'function' && c3VentImg('vent')), flow: !!(typeof c3VentImg === 'function' && c3VentImg('flow')) },
   frontTop: B.hooks.frontTop.map(f => f.z || 0) } }));
 })();
