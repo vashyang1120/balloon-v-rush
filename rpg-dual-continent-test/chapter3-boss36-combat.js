@@ -278,6 +278,28 @@ function bossStep(state, t) {
 // A01 (2026-12-13): the per-attack 星靈 QA slots are gone; the formal 星靈 tutorial plays once after the growth
 // (chapter3-boss36-intro.js, existing 星靈 portrait / dialogue box / sounds).
 
+// ── Patch 5 G: the formal Boss fire ball (美術2 華麗火焰彗星拖曳流光, art faces right) ─────────────────────
+// Rotated to the shot's real velocity so the tail always trails behind; the yellow-white core sits on the collision
+// centre and is scaled so its radius = the collision radius (P.fire.radius). Tail, flames and sparks are visual only —
+// the hit test (circleRect with s.r) is unchanged. Single shots and sweeps both use it; 小V's gun shells do not.
+const FIREBALL = { file: 'boss36/G-fireball-V1/boss_fireball_comet.webp', core: [500.6, 164], coreR: 33.8 };
+B.loadArt('fireBall', FIREBALL.file);
+function drawFireBall(sh, cx) {
+  const im = B.ready('fireBall') ? B.images.fireBall : null;
+  ctx.save();
+  if (im) {
+    const k = sh.r / FIREBALL.coreR * (1 + 0.035 * Math.sin(sh.age * 0.9));      // a light flicker, the core keeps its size
+    ctx.translate(sh.x - cx, sh.y); ctx.rotate(Math.atan2(sh.vy, sh.vx));
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im, -FIREBALL.core[0] * k, -FIREBALL.core[1] * k, im.naturalWidth * k, im.naturalHeight * k);
+  } else {                                                    // art still loading: the previous plain ball
+    const g = ctx.createRadialGradient(sh.x - cx, sh.y, 2, sh.x - cx, sh.y, sh.r);
+    g.addColorStop(0, '#fff3b0'); g.addColorStop(0.5, '#ff8a2a'); g.addColorStop(1, 'rgba(200,40,10,.9)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sh.x - cx, sh.y, sh.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 // ── Player hits ──────────────────────────────────────────────────────────────────────────────────
 function hitPlayer(kind) {
   if (player.invincible > 0 || gameState !== 'playing') return false;
@@ -723,13 +745,7 @@ B.hooks.front.push(cx => {
     }
     ctx.restore();
   }
-  for (const sh of C.shots) {
-    ctx.save();
-    const g = ctx.createRadialGradient(sh.x - cx, sh.y, 2, sh.x - cx, sh.y, sh.r);
-    g.addColorStop(0, '#fff3b0'); g.addColorStop(0.5, '#ff8a2a'); g.addColorStop(1, 'rgba(200,40,10,.9)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sh.x - cx, sh.y, sh.r, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-  }
+  for (const sh of C.shots) drawFireBall(sh, cx);
   const r = C.treasure;
   if (r && r.state !== 'collected') {
     // Patch 4 C: the existing formal 金色油管環 art (2-4), drawn with the 2-4 rule: breathing gold glow behind it,
