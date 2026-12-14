@@ -105,6 +105,68 @@ test('3-6 UI: layering, phone action label, aim stick', { timeout: 600000 }, asy
     assert.ok(Math.abs(h.head - h.idleHead) < 1, JSON.stringify(h));
   });
 
+  await t.test('umbrella stow: Tab and the phone switch button put it away / take it out; empty hands still grab', async () => {
+    await page.evaluate(() => { B36.core.releaseAll('qa'); T.ground(300); T.step(3); });
+    assert.equal(await page.evaluate(() => umbEquipped()), true);
+    await page.keyboard.press('Tab');
+    const a = await page.evaluate(() => { T.step(2); draw(); return { umb: umbEquipped(), stowed: boss36.debug().scene.stowed, label: document.getElementById('btn-attack').textContent }; });
+    assert.deepEqual(a, { umb: false, stowed: true, label: '抓' });
+    const hud = await page.evaluate(() => { const P = CanvasRenderingContext2D.prototype, of = P.fillText, txt = []; P.fillText = function (x) { txt.push(String(x)); return of.apply(this, arguments); }; try { draw(); } finally { P.fillText = of; } return txt; });
+    assert.ok(hud.includes('空手'), 'HUD shows 空手');
+    // empty hands: Z grabs a balloon, but blocking / sword swing do nothing
+    const g = await page.evaluate(() => {
+      T.step(30);                                                     // regrab cooldown from the earlier release
+      const b = B36.core.spawnBalloon({ kind: 'blue', x: player.x + player.w / 2, y: player.y - 20 });
+      keys['KeyZ'] = true; T.step(2); keys['KeyZ'] = false; T.step(2);
+      const held = !!B36.core.S.hold; B36.core.releaseAll('qa'); B36.core.S.balloons.length = 0; T.ground(300);
+      keys['KeyZ'] = true; T.step(3); const block = !!player.c2Block, swing = player.swordAnimTimer > 0 || player.attackActive > 0; keys['KeyZ'] = false; T.step(30);
+      return { held, block, swing };
+    });
+    assert.deepEqual(g, { held: true, block: false, swing: false });
+    await shot('stowed');
+    // phone switch button (real touch) takes it out again
+    const sb = await page.locator('#btn-switch-weapon').boundingBox(), cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 5, x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 }] });
+    await page.waitForTimeout(80);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const b = await page.evaluate(() => { T.step(2); draw(); return { umb: umbEquipped(), label: document.getElementById('btn-attack').textContent, cards: !!document.querySelector('#adventure-equipment-cards:not([hidden])') }; });
+    assert.equal(b.umb, true); assert.equal(b.label, '擋/抓'); assert.equal(b.cards, false, 'no equipment cards in 3-6');
+  });
+
+  await t.test('Boss fire balls pop balloons: red explodes (hurts 小V, never the Boss); blue only pops; held balloon drops 小V; jet passes', async () => {
+    const r = await page.evaluate(() => {
+      const C = B36.combat.C, S = B36.core.S, out = {};
+      const fire = (x, y) => { C.shots.push({ x, y, vx: -4, vy: 0, g: 0, r: 14, age: 0 }); };
+      // red next to 小V → explosion hurts 小V; Boss HP unchanged, no awakening
+      T.ground(300); player.hp = 3; player.invincible = 0; C.hp = B36_PARAMS.maxHp; C.firstDamage = false; C.invulnMs = 0;
+      const h = B36.combat.hurtRect();
+      const red = B36.core.spawnBalloon({ kind: 'red', x: player.x + player.w / 2 + 40, y: player.y + 10 }); red.vx = red.vy = 0;
+      fire(red.x + 30, red.y); T.step(12);
+      out.red = { hp: player.hp, boss: C.hp, state: boss36.debug().state, gone: !S.balloons.includes(red), result: C.hitLog.slice(-1)[0].result };
+      player.invincible = 0; player.hp = 3; T.step(150);
+      // red right in front of the Boss's hurt area → still no Boss damage
+      const red2 = B36.core.spawnBalloon({ kind: 'red', x: h.x + h.w / 2, y: h.y + h.h * 0.5 }); fire(red2.x + 30, red2.y); T.step(12);
+      out.red2 = { boss: C.hp, awakened: C.awakened, state: boss36.debug().state };
+      // blue: pop only
+      T.ground(300); player.hp = 3; player.invincible = 0;
+      const blue = B36.core.spawnBalloon({ kind: 'blue', x: player.x + player.w / 2 + 40, y: player.y + 10 }); fire(blue.x + 30, blue.y); T.step(12);
+      out.blue = { hp: player.hp, state: boss36.debug().state, gone: !S.balloons.includes(blue), pops: S.pops.length > 0 };
+      // held balloon popped by fire: 小V lets go
+      T.ground(300); const hb = B36.core.spawnBalloon({ kind: 'blue', x: player.x + player.w / 2, y: player.y - 20 }); B36.core.grabBalloon(hb); T.step(2);
+      fire(hb.x + 30, hb.y); T.step(12); out.held = { holding: !!S.hold, gone: !S.balloons.includes(hb) };
+      // water jet passes through a balloon
+      T.ground(860); const wb = B36.core.spawnBalloon({ kind: 'red', x: 700, y: 300 }); wb.vx = wb.vy = 0;
+      B36.combat.startAttack('water'); T.step(240); out.jet = { still: S.balloons.includes(wb) };
+      B36.setState('idle'); C.shots.length = 0; C.jet = null; S.balloons.length = 0; T.ground(300); player.hp = 3;
+      return out;
+    });
+    assert.equal(r.red.gone, true); assert.equal(r.red.hp < 3, true, 'hydrogen explosion hurts 小V'); assert.equal(r.red.boss, 8); assert.equal(r.red.result, 'boss-fire');
+    assert.equal(r.red2.boss, 8, 'never hurts the Boss'); assert.equal(r.red2.awakened, false);
+    assert.equal(r.blue.gone, true); assert.equal(r.blue.hp, 3, 'helium pop is harmless'); assert.notEqual(r.blue.state, 'stagger'); assert.equal(r.blue.pops, true);
+    assert.deepEqual(r.held, { holding: false, gone: true });
+    assert.equal(r.jet.still, true, 'the jet does not pop balloons');
+  });
+
   await t.test('aim stick only on the gun; ◀▶ hidden there; any direction (360°) by touch; off the gun ◀▶ back', async () => {
     const off = await page.evaluate(() => ({ stick: boss36.debug().scene.stick.shown, left: getComputedStyle(document.getElementById('btn-left')).visibility }));
     assert.equal(off.stick, false); assert.equal(off.left, 'visible');

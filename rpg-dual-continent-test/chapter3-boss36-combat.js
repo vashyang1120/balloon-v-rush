@@ -326,6 +326,10 @@ function stepShots() {
   for (const s of C.shots) {
     s.age++; s.vy += s.g; s.x += s.vx; s.y += s.vy;
     if (!s.dead && circleRect(s.x, s.y, s.r, pb)) { s.dead = true; if (hitPlayer('fire')) C.hits.fire++; }
+    if (!s.dead && B.core) {                                // producer 2026-12-14: fire balls pop the balloons they touch
+      const b = B.core.S.balloons.find(q => B.core.balloonHit(q, s.x, s.y, s.r));
+      if (b) { s.dead = true; C.hits.firePops = (C.hits.firePops || 0) + 1; B.core.popByBossFire(b); }
+    }
     if (s.x < -60 || s.x > CANVAS_W + 60 || s.y > GROUND_Y + 10 || s.y < -80) s.dead = true;
   }
   C.shots = C.shots.filter(s => !s.dead);
@@ -361,6 +365,7 @@ function explodeCore(x, y, kind, source) {
   // No chain explosions: an explosion never pops balloons and never triggers another explosion.
   const pb = playerBox();
   if (kind === 'h2' && circleRect(x, y, r, pb)) { if (hitPlayer('h2')) C.hits.h2Player++; }
+  if (e.source === 'boss') { e.result = 'boss-fire'; return e; }   // balloons the Boss popped: never hurt / stagger it
   if (!bossFighting()) { e.result = 'not-fighting'; return e; }
   if (hurtGap(x, y) <= r) {                            // B01: explosion circle touches head / torso / an arm
     if (kind === 'he') {

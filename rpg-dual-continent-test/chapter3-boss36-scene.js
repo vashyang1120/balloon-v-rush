@@ -173,13 +173,40 @@ B.hooks.reset.push(() => { G.on = false; G.armedAt = null; G.log.length = 0; });
   };
 }
 
+
+// ── Umbrella stow (producer 2026-12-14): Tab / phone switch button puts the umbrella away and takes it out ──────
+// Put away, 小V is empty-handed: he still grabs balloons and operates the guns (action button 「抓」), but cannot block
+// the jet and has no umbrella glide (the vent lifts him with its plain wind). Every fight attempt starts with the
+// umbrella out. The awakened 蒼穹守護傘 is put away / taken out the same way. Input: chapter3-boss36-input.js.
+const STOW = { on: false, log: [] };
+function canToggle() {
+  return B.active() && gameState === 'playing' && !(typeof rpgActive !== 'undefined' && rpgActive) && !(B.inputLocked && B.inputLocked())
+    && !(typeof advIsBlockingGame === 'function' && advIsBlockingGame()) && player.hp > 0 && typeof equippedUmbrella !== 'undefined' && !!equippedUmbrella.id;
+}
+function toggleStow(src) {
+  if (!canToggle()) return false;
+  STOW.on = !STOW.on; player.c2Block = false;
+  STOW.log.push({ on: STOW.on, src, frame: frameCount }); if (STOW.log.length > 20) STOW.log.shift();
+  const name = B.combat.C.awakened ? '蒼穹守護傘' : '氣球雨傘';
+  try { showHint(STOW.on ? '☂ 收起' + name + '（空手：可以抓氣球、操作火砲）' : '☂ 拿出' + name, 120); } catch (e) {}
+  return true;
+}
+if (window.B36_INPUT) window.B36_INPUT.handler = { active: canToggle, toggle: toggleStow };
+{
+  const umb = window.umbEquipped;
+  if (typeof umb === 'function') window.umbEquipped = function () { if (STOW.on && B.active()) return false; return umb.apply(this, arguments); };
+  const inp0 = window.inp;
+  if (typeof inp0 === 'function') window.inp = function (action) { if (STOW.on && action === 'attack' && B.active()) return false; return inp0.apply(this, arguments); };
+}
+B.hooks.reset.push(() => { STOW.on = false; });
+
 // ── Phone action button label (producer 2026-12-14): 擋/抓 · next to a gun 火砲 · operating a gun / holding a balloon 放手 ──
-const ACTION = { idle: '擋/抓', gun: '火砲', operating: '放手' };
+const ACTION = { idle: '擋/抓', stowed: '抓', gun: '火砲', operating: '放手' };
 function actionLabel() {
   const S = B.core.S;
   if (S.turret || S.hold) return ACTION.operating;                 // operating a gun / holding a balloon → 放手
   if (B.core.turretInReach()) return ACTION.gun;
-  return ACTION.idle;
+  return STOW.on ? ACTION.stowed : ACTION.idle;
 }
 {
   const orig = window.drawWeaponDogHud;        // the shared label refresh runs inside it; 3-6 sets its own label after
@@ -246,9 +273,9 @@ function syncStick() {
 B.hooks.step.push(() => { syncStick(); applyStick(); });
 B.hooks.overlay.push(() => syncStick());
 B.hooks.reset.push(() => { stick.vec = null; syncStick(); });
-B.scene = { actionLabel, ACTION, stick, STICK, syncStick, applyStick };
+B.scene = { actionLabel, ACTION, stick, STICK, syncStick, applyStick, STOW, toggleStow, stowed: () => STOW.on };
 
 B.hooks.debug.push(() => ({ scene: { ventGlide: { on: G.on, cap: P.ventGlide.fallMaxVy, log: G.log.slice() }, vent: windVents.map(v => ({ x: v.x, w: v.w, h: v.h, strength: v.strength, maxUp: v.maxUp })),
   ventArt: { alpha: +ventMul.toFixed(3), formalDraws: VS.formal, fallbackDraws: VS.fallback, vent: !!(typeof c3VentImg === 'function' && c3VentImg('vent')), flow: !!(typeof c3VentImg === 'function' && c3VentImg('flow')) },
-  frontTop: B.hooks.frontTop.map(f => f.z || 0), action: (B.core ? actionLabel() : null), stick: { shown: !!(stick.el && stick.el.style.display !== 'none'), vec: stick.vec } } }));
+  frontTop: B.hooks.frontTop.map(f => f.z || 0), action: (B.core ? actionLabel() : null), stowed: STOW.on, stowLog: STOW.log.slice(), stick: { shown: !!(stick.el && stick.el.style.display !== 'none'), vec: stick.vec } } }));
 })();

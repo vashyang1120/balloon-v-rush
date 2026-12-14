@@ -196,6 +196,15 @@ function stepTurret() {
     try { sfxPlay('cannonFire'); } catch (e) {}
   }
 }
+// Producer 2026-12-14: the Boss's fire balls also pop free balloons — even the one 小V is holding (he drops).
+// Red (hydrogen) → explosion that hurts 小V if he is in it, never the Boss; blue (helium) → pop only (no stagger,
+// no damage). Same pop log / explosion art and sounds as 小V's shells. The water jet passes through balloons.
+function popByBossFire(b) {
+  if (S.hold === b) releaseBalloon('boss-fire-pop');
+  const i = S.balloons.indexOf(b); if (i >= 0) S.balloons.splice(i, 1);
+  S.log.pops.push({ kind: b.kind, x: Math.round(b.x), y: Math.round(b.y), frame: frameCount, by: 'boss-fire' });
+  B.combat.explode(b.x, b.y, b.kind === 'red' ? 'h2' : 'he', 'boss');
+}
 function stepShells() {
   const h = B.combat.hurtRect();
   for (const s of S.shells) {
@@ -448,6 +457,6 @@ B.drawTurretBase = (p, cx) => {
   ctx.restore();
   return true;
 };
-B.core = { S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, drawBarrel, turretInReach, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
+B.core = { popByBossFire, balloonHit, S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, drawBarrel, turretInReach, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
 B.renderPanel();
 })();

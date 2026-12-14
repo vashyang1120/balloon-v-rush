@@ -49,6 +49,11 @@ function load() {
 }
 const ready = k => !!(img[k] && img[k].naturalWidth > 0);
 const on = () => B.active() && !!C.awakened;
+let stowImg = null;
+function stowIcon() {          // the ordinary 氣球雨傘 item icon (same file the HUD uses), as an <img> for the card
+  if (!stowImg) { stowImg = new Image(); try { stowImg.src = h2Url(H2_ICON.balloonUmbrella.path); } catch (e) {} }
+  return stowImg.naturalWidth > 0 ? stowImg : undefined;
+}
 
 // ── Batch A / D: umbrella frames ─────────────────────────────────────────────────────────────────
 // Same placement as main.js c2DrawUmbFrame (collision-box bottom centre + feet, pose scale / dx / dy, facing flip);
@@ -119,6 +124,11 @@ B.skyguard = { startCutin, cutinActive: () => S.cutinActive || !!S.pending, read
 {
   const orig = window.drawWeaponDogHud;
   if (typeof orig === 'function') window.drawWeaponDogHud = function (pad, equipment) {
+    // umbrella put away (Tab / switch button): the same card, 空手, umbrella icon of the current umbrella
+    if (B.active() && !equipment && B.scene && B.scene.stowed() && equippedUmbrella.id) {
+      const icon = on() ? (ready('icon') ? img.icon : undefined) : stowIcon();
+      return orig.call(this, pad, { id: 'umbrellaStowed', name: '空手', image: icon, quantity: '收傘', currentDur: 0, maxDur: 1 });
+    }
     if (!on() || equipment || activeSlot !== 'umbrella' || !equippedUmbrella.id) return orig.apply(this, arguments);
     const royal = window.isRoyalSwordActive;
     window.isRoyalSwordActive = () => true;                     // card style of the awakened weapon (gold frame, ∞)
