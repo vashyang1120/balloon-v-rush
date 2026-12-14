@@ -1,0 +1,67 @@
+{
+  "asset_id": "BOSS-D-S2-stage1-idle",
+  "version": "V1",
+  "status": "formal_static_asset_pending_PM_review",
+  "requirements": {
+    "repo": "vashyang1120/balloon-v-rush",
+    "ref": "8bf475c773ac5b208152c15a1c45d73cc5eae9c3",
+    "path": "docs/development/chapter3-boss36/ANIMATION-REQUIREMENTS.md",
+    "PM_override": "Static Idle only; no breathing, blinking, or other cyclic motion."
+  },
+  "character": {
+    "stage": 1,
+    "name": "神秘攤販",
+    "proportion_lock": "BOSS-D V2.2",
+    "world_height_H": 1,
+    "facing": "right-three-quarter",
+    "head_height_excludes_hat": true
+  },
+  "clip": "S2_stage1_idle",
+  "static": true,
+  "loop": false,
+  "hold_last": true,
+  "canvas": {
+    "w": 366,
+    "h": 724,
+    "soleY": 711,
+    "centerX": 221,
+    "topLeftOrigin": true
+  },
+  "anchors": {
+    "sole": [
+      221,
+      711
+    ],
+    "anatomical_crown_y_estimate": 83,
+    "chin_y_estimate": 332,
+    "anatomical_visible_height_px": 628,
+    "head_height_px_estimate": 249,
+    "approx_head_body_ratio": 2.52,
+    "alpha_bbox_xyxy_exclusive": [
+      14,
+      12,
+      353,
+      711
+    ]
+  },
+  "frames": [
+    {
+      "id": "idle",
+      "file": "stage1_merchant_idle.webp",
+      "source_png": "stage1_merchant_idle.png",
+      "hold": true
+    }
+  ],
+  "display": {
+    "scale": "current official Xiaov Idle visible body height / 628",
+    "draw_origin": "sole",
+    "mirror_policy": "if needed use same game-world facing/mirror logic as existing sprites; no new movement",
+    "engine_usage": "Static render while Stage 1 is active. S2/S3 exact story binding awaits PM narrative; do not use for stages 2/3 or background A23."
+  },
+  "source": "Stage 1 posture direction artwork, not V2.2 ratio comparison image. Cropped original pixels and removed alpha < 16 fringe; no post-approval redesign.",
+  "preview": "scale-and-format-preview.png",
+  "notes": [
+    "No S1 entrance, S4 growth, G1 handoff, expressions or new animation included.",
+    "PNG preserves the source colors; WebP quality 0.85 is compressed runtime option."
+  ]
+}

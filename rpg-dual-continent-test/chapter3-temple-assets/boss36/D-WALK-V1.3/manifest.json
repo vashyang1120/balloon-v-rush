@@ -1,0 +1,111 @@
+{
+  "asset_id": "BOSS-D-WALK",
+  "version": "V1.3",
+  "status": "accepted_LOCK",
+  "source_baseline": [
+    "BOSS-D V2.2 approved proportions and costume",
+    "BOSS-D-S2-stage1-idle-V1 approved idle",
+    "BOSS-D TRANS V1.0 remains LOCK"
+  ],
+  "character": {
+    "stage": 1,
+    "world_height_H": 1.0,
+    "facing": "left",
+    "anatomical_head_excludes_hat": true
+  },
+  "clip": {
+    "type": "walk",
+    "loop": true,
+    "in_place": true,
+    "frame_count": 8,
+    "initial_duration_ms": 960,
+    "timing_status": "120ms per exposure preview; synchronize footsteps and movement in-game",
+    "footstep_frames_suggested": [
+      1,
+      5
+    ],
+    "unique_frame_count": 5,
+    "sequence": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      4,
+      3,
+      2
+    ]
+  },
+  "canvas": {
+    "width": 256,
+    "height": 416,
+    "top_left_origin": true
+  },
+  "anchors": {
+    "sole": [
+      128,
+      398
+    ],
+    "center_x": 128,
+    "sole_y": 398,
+    "reference_anatomical_height_px_estimate": 327,
+    "normalized_sole": [
+      0.5,
+      0.9567307692
+    ]
+  },
+  "frames": [
+    {
+      "id": "WALK-01",
+      "file": "walk-01.png",
+      "duration_ms": 120,
+      "footstep_event_suggested": true
+    },
+    {
+      "id": "WALK-02",
+      "file": "walk-02.png",
+      "duration_ms": 120,
+      "footstep_event_suggested": false
+    },
+    {
+      "id": "WALK-03",
+      "file": "walk-03.png",
+      "duration_ms": 120,
+      "footstep_event_suggested": false
+    },
+    {
+      "id": "WALK-04",
+      "file": "walk-04.png",
+      "duration_ms": 120,
+      "footstep_event_suggested": false
+    },
+    {
+      "id": "WALK-05",
+      "file": "walk-05.png",
+      "duration_ms": 120,
+      "footstep_event_suggested": true
+    }
+  ],
+  "display": {
+    "scale": "official Xiaov Idle anatomical visible body height / 327",
+    "draw_origin": "sole",
+    "use_existing_mirror_rule": true,
+    "movement": "engine-controlled; no root motion in sprites",
+    "stop": "transition to unchanged approved stage1 idle, mirrored as needed"
+  },
+  "previews": [
+    "walk-preview-12345432.gif"
+  ],
+  "requirements": {
+    "repo": "vashyang1120/balloon-v-rush",
+    "ref": "8bf475c773ac5b208152c15a1c45d73cc5eae9c3",
+    "path": "docs/development/chapter3-boss36/ANIMATION-REQUIREMENTS.md",
+    "note": "B04 does not prescribe walk frame count or duration. No extra story or effects included."
+  },
+  "revision_notes": [
+    "Producer accepted the 1-2-3-4-5-4-3-2 loop for the short entrance scene.",
+    "No sprite redraw. Five PNGs byte-identical to V1.2/V1.1 corresponding frames.",
+    "Old frames 06-08 excluded; do not play them. No duplicate frame 01 at loop boundary.",
+    "No modifications to other approved assets."
+  ]
+}

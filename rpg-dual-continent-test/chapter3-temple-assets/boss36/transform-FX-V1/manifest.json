@@ -1,0 +1,122 @@
+{
+  "version": "V1-review",
+  "source": "水流、紫霧、落塵與氣球爆裂.png",
+  "status": "review; no game integration test",
+  "assets": [
+    {
+      "file": "foot_mist.png",
+      "purpose": "腳底魔氣",
+      "method": "source crop",
+      "size": [
+        1199,
+        330
+      ],
+      "anchor": [
+        599.5,
+        330
+      ],
+      "alpha_extrema": [
+        0,
+        253
+      ],
+      "bbox": [
+        10,
+        5,
+        1189,
+        329
+      ]
+    },
+    {
+      "file": "ceiling_dust.png",
+      "purpose": "天花板落塵石屑",
+      "method": "source crop",
+      "size": [
+        250,
+        355
+      ],
+      "anchor": [
+        125.0,
+        0
+      ],
+      "alpha_extrema": [
+        0,
+        252
+      ],
+      "bbox": [
+        2,
+        1,
+        246,
+        351
+      ]
+    },
+    {
+      "file": "vortex.png",
+      "purpose": "遮蔽換圖魔力旋渦",
+      "method": "source texture polar remap + veil",
+      "size": [
+        768,
+        768
+      ],
+      "anchor": [
+        384.0,
+        384.0
+      ],
+      "alpha_extrema": [
+        0,
+        254
+      ],
+      "bbox": [
+        92,
+        91,
+        677,
+        676
+      ]
+    },
+    {
+      "file": "gather.png",
+      "purpose": "紫金聚集",
+      "method": "source texture polar remap and tint",
+      "size": [
+        768,
+        768
+      ],
+      "anchor": [
+        384.0,
+        384.0
+      ],
+      "alpha_extrema": [
+        0,
+        213
+      ],
+      "bbox": [
+        106,
+        105,
+        665,
+        664
+      ]
+    },
+    {
+      "file": "shockwave.png",
+      "purpose": "魔力衝擊波",
+      "method": "source texture polar remap",
+      "size": [
+        768,
+        768
+      ],
+      "anchor": [
+        384.0,
+        384.0
+      ],
+      "alpha_extrema": [
+        0,
+        251
+      ],
+      "bbox": [
+        73,
+        76,
+        695,
+        691
+      ]
+    }
+  ]
+}

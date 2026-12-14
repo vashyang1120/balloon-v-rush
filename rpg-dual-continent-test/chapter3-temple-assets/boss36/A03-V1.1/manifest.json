@@ -1,0 +1,59 @@
+{
+  "asset_id": "BOSS-A03",
+  "version": "V1.1",
+  "status": "approved_scale_formal_assets",
+  "canvas": {
+    "width": 272,
+    "height": 420,
+    "alpha": true
+  },
+  "source": {
+    "repository": "vashyang1120/balloon-v-rush",
+    "branch": "test/ch3-5-integration",
+    "red": {
+      "file": "balloon_hydrogen_red.webp",
+      "blob_sha": "8763ff99fa8ef05513134a065871dd7225a51e10"
+    },
+    "blue": {
+      "file": "balloon_helium_blue.webp",
+      "blob_sha": "ce0f44c9a9019a62429ff424b4f32e3d5416b28c"
+    }
+  },
+  "scale": {
+    "balloon_body_to_player_visible_height": 0.52,
+    "string_to_player_visible_height_approx": 0.25,
+    "balloon_body_pixel_height_approx": 225,
+    "display_scale": "playerVisibleHeight * 0.52 / 225",
+    "reference": "xiaov_balloon_float_v1.webp"
+  },
+  "sprites": [
+    {
+      "gas": "hydrogen",
+      "file": "balloon_red_large.png"
+    },
+    {
+      "gas": "helium",
+      "file": "balloon_blue_large.png"
+    }
+  ],
+  "pixel_anchors": {
+    "knot": [
+      153,
+      285
+    ],
+    "grip": [
+      151,
+      397
+    ],
+    "alpha_bbox_inclusive": [
+      25,
+      21,
+      247,
+      399
+    ]
+  },
+  "notes": [
+    "Original 3-5 balloon artwork scaled uniformly 2x; new hanging line only.",
+    "Physics, spawn, buoyancy, collisions are not part of art asset."
+  ]
+}

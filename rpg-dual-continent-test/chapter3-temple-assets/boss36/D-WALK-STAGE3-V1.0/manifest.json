@@ -1,0 +1,153 @@
+{
+  "asset_id": "BOSS-D-WALK-STAGE3",
+  "version": "V1.0",
+  "status": "submitted_for_producer_review",
+  "source_baseline": [
+    "BOSS-D V2.2 proportions LOCK",
+    "BOSS-D-S3-S4 V1.0 Stage 3 Idle LOCK",
+    "BOSS-D-TRANS V1.0 TRANS-06 LOCK",
+    "BOSS-D WALK V1.3 loop structure"
+  ],
+  "character": {
+    "stage": 3,
+    "world_height_H": 1.8,
+    "facing": "right-three-quarter",
+    "anatomical_head_excludes_hat": true,
+    "expression": "confident villain smirk"
+  },
+  "clip": {
+    "type": "walk_exit_right",
+    "loop": true,
+    "in_place": true,
+    "frame_count": 8,
+    "unique_frame_count": 5,
+    "sequence": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      4,
+      3,
+      2
+    ],
+    "frame_duration_ms": 120,
+    "duration_ms": 960,
+    "timing_status": "preview matches Stage 1 V1.3; synchronize to engine scene movement",
+    "footstep_exposures_suggested": [
+      1,
+      5
+    ]
+  },
+  "canvas": {
+    "width": 400,
+    "height": 512,
+    "origin": "top-left"
+  },
+  "anchors": {
+    "sole": [
+      220,
+      494
+    ],
+    "centerX": 220,
+    "soleY": 494,
+    "anatomical_height_px_estimate": 422
+  },
+  "display": {
+    "scale": "1.80 * official Xiaov Idle visible height H / 422",
+    "draw_origin": "sole",
+    "movement": "engine-controlled exit; no root motion baked",
+    "transition": "uses existing Stage3 Idle and TRANS-06, unchanged; no background A23 replacement"
+  },
+  "frames": [
+    {
+      "id": 1,
+      "file": "stage3-walk-01.png",
+      "duration_ms": 120,
+      "anchor": [
+        220,
+        494
+      ],
+      "alpha_bbox_inclusive": [
+        37,
+        24,
+        362,
+        493
+      ],
+      "sha256": "E821078CD2B05EE3BB7710A07C2613079F9AD304A3CFFA4F79C9530BEBFCF230"
+    },
+    {
+      "id": 2,
+      "file": "stage3-walk-02.png",
+      "duration_ms": 120,
+      "anchor": [
+        220,
+        494
+      ],
+      "alpha_bbox_inclusive": [
+        44,
+        23,
+        340,
+        493
+      ],
+      "sha256": "94799ED2F4C1A0F5A09E7E55D6F11730FDCBB303155BCB2ECA9D2ECADF36343B"
+    },
+    {
+      "id": 3,
+      "file": "stage3-walk-03.png",
+      "duration_ms": 120,
+      "anchor": [
+        220,
+        494
+      ],
+      "alpha_bbox_inclusive": [
+        50,
+        23,
+        322,
+        493
+      ],
+      "sha256": "5C1944B6383205BE8F19BE1C04681A54870A78E5B1926F8A17D3908621CB4018"
+    },
+    {
+      "id": 4,
+      "file": "stage3-walk-04.png",
+      "duration_ms": 120,
+      "anchor": [
+        220,
+        494
+      ],
+      "alpha_bbox_inclusive": [
+        34,
+        22,
+        353,
+        493
+      ],
+      "sha256": "9EA80A46F675FAC193C01E498FCB934AE6073AF01314C7C55951605C9B8247F2"
+    },
+    {
+      "id": 5,
+      "file": "stage3-walk-05.png",
+      "duration_ms": 120,
+      "anchor": [
+        220,
+        494
+      ],
+      "alpha_bbox_inclusive": [
+        31,
+        23,
+        364,
+        494
+      ],
+      "sha256": "AED222682E6EC8A4A3DC45F3516D23ACED764122B1CC7BB11070A81B1C92DCA0"
+    }
+  ],
+  "previews": [
+    "stage3-walk-preview.gif",
+    "stage3-walk-scale-preview.png"
+  ],
+  "notes": [
+    "Frame 05 corrected per producer: right arm leads, left leg leads, right leg trails; original upper body retained in composition.",
+    "Only Stage 3 exit walk. No Stage 2 walk, weapons, added attacks, effects, idle redesign, or change to TRANS/RPG/Stage1 assets.",
+    "Alpha checked and all five independent images complete; in-game transition and footstep timing still pending review."
+  ]
+}

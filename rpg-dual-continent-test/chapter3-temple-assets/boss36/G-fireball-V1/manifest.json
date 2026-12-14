@@ -1,0 +1,25 @@
+{
+ "asset": "華麗火焰彗星拖曳流光.png (美術2 PASS) — 3-6 Boss fire ball",
+ "source_px": [
+  1774,
+  887
+ ],
+ "source_sha256": "0bb3c2d1e497d3282273b6554e12082c643878e9f004079e0d16bed37c3ee5cc",
+ "file": "boss_fireball_comet.webp",
+ "px": [
+  600,
+  300
+ ],
+ "facing": "right (flight direction = +x)",
+ "core_center_src": [
+  1480,
+  485
+ ],
+ "core_center": [
+  500.6,
+  164.0
+ ],
+ "core_radius_src": 100,
+ "core_radius": 33.8,
+ "runtime": "rotated to the shot velocity; the yellow-white core is drawn on the existing collision centre and scaled so its radius = the collision radius (15 px); tail, flames and sparks are visual only (collision unchanged)"
+}

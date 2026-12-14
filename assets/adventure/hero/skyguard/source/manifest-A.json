@@ -1,0 +1,241 @@
+{
+  "asset_id": "SKYGUARD-ANIMATION",
+  "version": "V1.0",
+  "batch": "A",
+  "status": "pending_producer_review",
+  "repo_ref": "6f9b4048601a9df0cc1d463275329b2aecd962fe",
+  "design": "SKYGUARD-UMBRELLA V1.1 B / approved Idle V1.5",
+  "original_reference_canvas_width": 1254,
+  "global_umbrella_scale": 1.28,
+  "engine_scale_note": "Keep existing 1254 refCanvasW denominator; do NOT scale by new PNG canvas width or height. Reuse existing pose offsets, feet and scaleMul.",
+  "original_frames_preserved": true,
+  "frames": [
+    {
+      "key": "idle",
+      "file": "hero_skyguard_idle.png",
+      "batch": "A",
+      "width": 1254,
+      "height": 1579,
+      "ax": 502,
+      "gy": 1556,
+      "feet": 11,
+      "top_padding": 325,
+      "right_padding": 0,
+      "original_file": "hero_umbrella_idle.png",
+      "original_ax": 502,
+      "original_gy": 1231,
+      "grip": [
+        700,
+        1005
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        276,
+        37,
+        1106,
+        1557
+      ],
+      "sha256": "08A6FDE745EC5C710A5E60FD6BFA8CF1E3DF1404948E33131DEB29F6B290549A",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_idle.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_idle.png"
+    },
+    {
+      "key": "jump",
+      "file": "hero_skyguard_jump.png",
+      "batch": "A",
+      "width": 1489,
+      "height": 1744,
+      "ax": 554,
+      "gy": 1596,
+      "feet": 8,
+      "top_padding": 490,
+      "right_padding": 235,
+      "original_file": "hero_umbrella_jump.png",
+      "original_ax": 554,
+      "original_gy": 1106,
+      "grip": [
+        809,
+        1050
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        247,
+        86,
+        1256,
+        1597
+      ],
+      "sha256": "AF42973EECE8C474C95A776CD602A9E5A5DE58778E9DE9C80590F7B01E2AAB27",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_jump.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_jump.png"
+    },
+    {
+      "key": "run_01",
+      "file": "hero_skyguard_run_01.png",
+      "batch": "A",
+      "width": 1490,
+      "height": 1765,
+      "ax": 676,
+      "gy": 1731,
+      "feet": 11,
+      "top_padding": 425,
+      "right_padding": 235,
+      "original_file": "hero_umbrella_run_01.png",
+      "original_ax": 676,
+      "original_gy": 1306,
+      "grip": [
+        900,
+        1070
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        345,
+        102,
+        1298,
+        1701
+      ],
+      "sha256": "710906F562B70E499A37884757539D43AD308DBCAB1873F51F52220CA283EB2E",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_run_01.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_run_01.png"
+    },
+    {
+      "key": "run_02",
+      "file": "hero_skyguard_run_02.png",
+      "batch": "A",
+      "width": 1490,
+      "height": 1765,
+      "ax": 676,
+      "gy": 1731,
+      "feet": 11,
+      "top_padding": 425,
+      "right_padding": 235,
+      "original_file": "hero_umbrella_run_02.png",
+      "original_ax": 676,
+      "original_gy": 1306,
+      "grip": [
+        900,
+        1070
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        458,
+        102,
+        1298,
+        1682
+      ],
+      "sha256": "96BE1B5C73D163DB6094846DB0BF92D3F2A7768A9CD7FB6D2E31FC579F1F365F",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_run_02.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_run_02.png"
+    },
+    {
+      "key": "run_03",
+      "file": "hero_skyguard_run_03.png",
+      "batch": "A",
+      "width": 1490,
+      "height": 1765,
+      "ax": 676,
+      "gy": 1731,
+      "feet": 11,
+      "top_padding": 425,
+      "right_padding": 235,
+      "original_file": "hero_umbrella_run_03.png",
+      "original_ax": 676,
+      "original_gy": 1306,
+      "grip": [
+        876,
+        1137
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        394,
+        171,
+        1307,
+        1728
+      ],
+      "sha256": "C3D84AF619A8D9ECF915B7F62D5098B6DFA7D8133665559547A0BEB496F11F60",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_run_03.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_run_03.png"
+    },
+    {
+      "key": "run_04",
+      "file": "hero_skyguard_run_04.png",
+      "batch": "A",
+      "width": 1490,
+      "height": 1765,
+      "ax": 676,
+      "gy": 1731,
+      "feet": 11,
+      "top_padding": 425,
+      "right_padding": 235,
+      "original_file": "hero_umbrella_run_04.png",
+      "original_ax": 676,
+      "original_gy": 1306,
+      "grip": [
+        889,
+        1108
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        241,
+        140,
+        1304,
+        1732
+      ],
+      "sha256": "79809AB4716E9B902B047B28175671921273C98CBF4532232BEFA3D6B85A317A",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_run_04.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_run_04.png"
+    },
+    {
+      "key": "run_05",
+      "file": "hero_skyguard_run_05.png",
+      "batch": "A",
+      "width": 1490,
+      "height": 1765,
+      "ax": 676,
+      "gy": 1731,
+      "feet": 11,
+      "top_padding": 425,
+      "right_padding": 235,
+      "original_file": "hero_umbrella_run_05.png",
+      "original_ax": 676,
+      "original_gy": 1306,
+      "grip": [
+        880,
+        1125
+      ],
+      "scale_mul": 1.0,
+      "alpha_bounds_inclusive": [
+        167,
+        163,
+        1335,
+        1644
+      ],
+      "sha256": "12E6A1C94050BF4D006C80B83E4BCD3830C659EF0BB0284F56630277EC734835",
+      "original_path": "assets/adventure/hero/umbrella/hero_umbrella_run_05.png",
+      "new_path": "assets/adventure/hero/skyguard/hero_skyguard_run_05.png"
+    }
+  ],
+  "clips": {
+    "idle": [
+      "idle"
+    ],
+    "run": [
+      "run_01",
+      "run_02",
+      "run_03",
+      "run_04",
+      "run_05"
+    ],
+    "run_frame_ms": 100,
+    "runStepsPerFrame": 6,
+    "jump": [
+      "jump"
+    ]
+  },
+  "notes": [
+    "Transparent canvas enlarged to accommodate approved long/wide artifact; original visible figure not rescaled. Original pixels used, only previously hidden hair filled where needed.",
+    "All source art remains untouched. New filenames and independent directory; use only while awoken.",
+    "Existing source uses one static frame for jump/fall/hover/glide/hurt/block, no new action or timing.",
+    "Block artwork uses a shortened straight shaft to keep usable guarding silhouette, but the canopy is bigger than original; engineering must assess visual overlap against existing block collision without changing it without PM approval.",
+    "Do not bake glow; no game logic changes; in-game visual acceptance pending."
+  ]
+}
