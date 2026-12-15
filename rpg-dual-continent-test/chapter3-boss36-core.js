@@ -306,9 +306,9 @@ function unstash() {
   activeSlot = S.stash.slot; bringBalloonDog = S.stash.dog; S.stash = null;
 }
 const wrapOnce = (name, make) => { const o = window[name]; if (typeof o === 'function') window[name] = make(o); };
-wrapOnce('v395SpeedMul', o => function () { if (B.active()) return S.testBoots ? V395_BOOTS.mul : 1; return o.apply(this, arguments); });
-wrapOnce('v395Shield', o => function () { return B.active() ? false : o.apply(this, arguments); });
-wrapOnce('v395UseStar', o => function () { if (B.active()) { try { showHint('3-6 只能使用雨傘、補血道具；這個道具先暫存', 160); } catch (e) {} return false; } return o.apply(this, arguments); });
+wrapOnce('v395SpeedMul', o => function () { if (B.active() && !B.finale?.returned) return S.testBoots ? V395_BOOTS.mul : 1; return o.apply(this, arguments); });
+wrapOnce('v395Shield', o => function () { return B.active() && !B.finale?.returned ? false : o.apply(this, arguments); });
+wrapOnce('v395UseStar', o => function () { if (B.active() && !B.finale?.returned) { try { showHint('3-6 只能使用雨傘、補血道具；這個道具先暫存', 160); } catch (e) {} return false; } return o.apply(this, arguments); });
 wrapOnce('loadLevel', o => function (index) { const leaving = B.active() && LEVELS[index] && !LEVELS[index].boss36; const r = o.apply(this, arguments); if (leaving) { unstash(); releaseAll(); } return r; });
 
 // ── Drops on each effective Boss damage ──────────────────────────────────────────────────────────
@@ -541,6 +541,6 @@ B.drawTurretBase = (p, cx) => {
   ctx.restore();
   return true;
 };
-B.core = { HERO_TURRET, heroTurretPlace, heroPoseOf, shownDir, elevOf, dirOf, gunFacing, clampElev, popByBossFire, balloonHit, S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, drawBarrel, turretInReach, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
+B.core = { unstash, HERO_TURRET, heroTurretPlace, heroPoseOf, shownDir, elevOf, dirOf, gunFacing, clampElev, popByBossFire, balloonHit, S, CANNON, turretGrip, barrelPoint, A03, POP, a03Ready, gripDy, spawnBalloon, grabBalloon, releaseAll, drawBarrel, turretInReach, turrets, grabTurret, releaseTurret, turretMuzzle, turretPivot, aimDir };
 B.renderPanel();
 })();

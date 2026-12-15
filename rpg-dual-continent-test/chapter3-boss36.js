@@ -348,7 +348,7 @@ function drawBoss() {
   trace?.push('boss');
   ctx.save();
   if (boss.state === 'stagger') ctx.translate(Math.sin(boss.t * 0.45) * 9, 0);
-  if (boss.state === 'defeated') ctx.globalAlpha = 0.5;
+  if (boss.state === 'defeated' && !window.B36?.finale?.running) ctx.globalAlpha = 0.5;
   if (pose.alpha != null) ctx.globalAlpha *= pose.alpha;   // entrance: the background Boss fades in
   // Patch 5 A02: the background giant grows out of the gathered magic — the locked rig itself, scaled about its sole
   // (below the floor line, so it rises from behind the floor). Locked size / position at scale 1.
@@ -506,7 +506,7 @@ window.startAdventureFromGate = function () {
   const gate = document.getElementById('start-gate-overlay');
   if (gate) { gate.style.display = 'none'; gate.dataset.key = ''; gate.replaceChildren(); }
   advIntroChecked = true; advBootHomePending = null; advResumePromptDeferred = null;
-  startArena(query.get('b36'));
+  startArena(query.get('b36') === 'ending' ? 'giant' : query.get('b36'));
   entering = false;
 };
 
@@ -552,7 +552,6 @@ if (fullIntegration) {
   window.h2RenderCenter = function () { const result = render.apply(this, arguments); if (ready()) { const line = document.getElementById('h2-nextline'); if (line) line.textContent = 'ⓘ 下一關：3-6 神殿深處'; } return result; };
   const map = window.h2MapState;
   window.h2MapState = function () { const st = map.apply(this, arguments); if (st.c.id === 'continent2' && st.cleared.has('3-5')) st.next = st.ids.indexOf('3-6'); return st; };
-  hooks.overlay.push(() => { if (boss.state === 'defeated') { ctx.save(); ctx.fillStyle = 'rgba(25,17,35,.92)'; ctx.fillRect(CANVAS_W/2-220, 85, 440, 68); ctx.textAlign='center'; ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff'; ctx.fillText('Boss 戰測試完成',CANVAS_W/2,112); ctx.font='15px sans-serif'; ctx.fillText('正式結局待整合，不發放通關獎勵',CANVAS_W/2,139); ctx.restore(); } });
 }
 renderPanel();
 
@@ -580,7 +579,7 @@ window.boss36 = Object.freeze({
 const B36 = window.B36 = {
   VERSION, ARENA, ART, STATES, boss, hooks, actions: {}, setState, bossPose, active, images, ready, loadArt, query, assetLog,
   A24_CANVAS, renderPanel, run,
-  prepareUmbrellaHero,
+  prepareUmbrellaHero, drawFloor, drawArenaBack, drawBoss, startArena,
   rig: {
     lib: RIGLIB, state: rig, place: RIG_PLACE, ready: rigReady, tf: rigTf, step: rigStep, solution: rigSolution, screen: rigScreen, head: rigHead,
     setGoal: fn => { rig.goal = fn; },

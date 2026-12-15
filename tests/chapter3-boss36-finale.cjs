@@ -1,0 +1,34 @@
+const assert=require('node:assert/strict'), vm=require('node:vm'),fs=require('node:fs');
+const code=fs.readFileSync(require('path').join(__dirname,'../rpg-dual-continent-test/chapter3-boss36-finale.js'),'utf8');
+for(const mode of ['victory','preview','failed-save','tap']){
+ const blank=()=>{},listeners={},flow={stage35:{claimed:true}};
+ let saves=0,returns=0,home=0,replays=0,live=0;
+ const B={active:()=>true,query:{get:k=>mode==='preview'?'ending':null},
+   core:{releaseAll:blank,unstash:()=>returns++,S:{drops:[],shells:[],balloons:[]}},
+   hooks:{state:[],reset:[]},STATES:{defeated:{}},combat:{C:{hp:mode==='preview'?10:0,shots:[1]}},
+   setState:s=>B.hooks.state.forEach(fn=>fn(s)),boss:{},images:{},drawArenaBack:blank,drawBoss:blank,drawFloor:blank,
+   entrance:{sfx:blank,R:{loot:[{k:'basicSword'}]},FORMS:{s2:{k:1}},drawForm:blank},startArena:()=>replays++};
+ const w={B36:B,document:{getElementById:()=>null},gameState:'playing',update:()=>live++,draw:blank,
+   advClearHeldInput:blank,addEventListener:(n,fn)=>listeners[n]=fn,
+   ctx:new Proxy({createRadialGradient:()=>({addColorStop:blank})},{get:(o,k)=>o[k]||blank}),
+   GROUND_Y:450,canvas:{},c34:{devSnap:'{}',devBagMode:'cumulative'},c2Flow:()=>flow,saveInventory:()=>{saves++;return mode!=='failed-save'},
+   H2:{},h2ShowSummary:()=>home++,h2RenderCenter:blank,openHomeScreen:blank,
+   h2MapState:()=>({c:{id:'continent2'},ids:['3-6'],cleared:new Set(),next:0})};
+ w.window=w;vm.runInNewContext(code,w);
+ const F=B.finale;
+ if(mode==='preview')w.update();else{w.update();assert.equal(live,1);B.setState('defeated');}
+ assert.equal(F.phase,'last');assert.equal(B.combat.C.shots.length,0);
+ w.gameState='paused';w.update();assert.equal(F.frames,0);w.gameState='playing';
+ const press=()=>listeners[mode==='tap'?'pointerdown':'keydown']({target:w.canvas,code:'Enter',type:mode==='tap'?'pointerdown':'keydown',preventDefault:blank,stopImmediatePropagation:blank});
+ const seen=new Set();
+ for(let i=0;i<2000&&!F.done;i++){
+   seen.add(F.phase);w.draw();w.update();press();press();
+ }
+ assert.equal(seen.size,18);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
+ assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
+ assert.equal(flow.stage36Clears,mode==='preview'?undefined:1);assert.equal(flow.stage35.claimed,true);
+ assert.equal(w.h2MapState().cleared.has('3-6'),mode!=='preview');
+ B.setState('defeated');press();assert.equal(home,1);w.h2Go();assert.equal(replays,1);
+ B.hooks.reset.forEach(fn=>fn());assert.equal(F.done,false);assert.equal(F.returned,false);
+ console.log('PASS',mode,seen.size);
+}

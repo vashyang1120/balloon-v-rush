@@ -378,7 +378,7 @@ function lootList() {
   if (!L.length) L.push('basicSword', 'basicHammer');   // nothing carried (e.g. a fresh QA save): the chapter's own weapons
   return L;
 }
-const stolenNow = () => R.stolen || !PRE_STEAL.has(B.boss.state);
+const stolenNow = () => !B.finale?.returned && (R.stolen || !PRE_STEAL.has(B.boss.state));
 // HUD: until the steal, the card shows the weapon 小V brought (the existing card, its own art and durability)
 {
   const orig = window.drawWeaponDogHud;
@@ -554,5 +554,5 @@ B.hooks.debug.push(() => ({ entrance: {
   charge: R.chargeOn, longVoices: Object.keys(R.voices).filter(n => R.voices[n]), sfxKeys: Object.assign({}, E.sfx), stepVoice: !!(R.stepVoice && !R.stepVoice.ended), footfallLog: R.log.slice(-20),
   art: Object.keys(FORMS).filter(k => !img('ent_' + k)).concat(FX.filter(n => !img('fx_' + n)).map(n => 'fx_' + n)),
 } }));
-B.entrance = { E, R, FORMS, SEQ, STARTLED, NATIVE, walkPxPerFrame, exitPxPerFrame, exitLeftPx, drawForm, soleY, PORTRAIT };
+B.entrance = { sfx, E, R, FORMS, SEQ, STARTLED, NATIVE, walkPxPerFrame, exitPxPerFrame, exitLeftPx, drawForm, soleY, PORTRAIT };
 })();
