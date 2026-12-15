@@ -17,7 +17,7 @@
 'use strict';
 const query = new URLSearchParams(location.search);
 const directBoss = query.get('ch3test') === '3-6';
-const fullIntegration = query.get('ch3test') === '3-1';
+const fullIntegration = ['3-1','3-2','3-3','3-4','3-5','start','pool'].includes(query.get('ch3test'));
 if (query.get('guest') !== '1' || query.get('sandbox') !== '1' || query.get('devtools') !== '1' || !directBoss && !fullIntegration) return;
 if (typeof ADV_WORKSPACE === 'undefined' || !ADV_WORKSPACE || typeof advDevMode !== 'function' || !advDevMode()) return;
 
