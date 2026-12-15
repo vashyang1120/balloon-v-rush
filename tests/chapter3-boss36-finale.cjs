@@ -14,6 +14,9 @@ for(const mode of ['victory','preview','failed-save','tap']){
    GROUND_Y:450,canvas:{},c34:{devSnap:'{}',devBagMode:'cumulative'},c2Flow:()=>flow,saveInventory:()=>{saves++;return mode!=='failed-save'},
    H2:{},h2ShowSummary:()=>home++,h2RenderCenter:blank,openHomeScreen:blank,
    h2MapState:()=>({c:{id:'continent2'},ids:['3-6'],cleared:new Set(),next:0})};
+ if(mode==='tap'){
+   B.assetLog={};B.loadArt=(k,path)=>{B.images[k]={naturalWidth:800,naturalHeight:640};B.assetLog[k]={status:'ok'}};
+ }
  w.window=w;vm.runInNewContext(code,w);
  const F=B.finale;
  if(mode==='preview')w.update();else{w.update();assert.equal(live,1);B.setState('defeated');}
@@ -24,7 +27,7 @@ for(const mode of ['victory','preview','failed-save','tap']){
  for(let i=0;i<2000&&!F.done;i++){
    seen.add(F.phase);w.draw();w.update();press();press();
  }
- assert.equal(seen.size,18);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
+ if(mode==='tap')assert.equal(Object.keys(B.images).length,32);assert.equal(seen.size,18);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
  assert.equal(flow.stage36Clears,mode==='preview'?undefined:1);assert.equal(flow.stage35.claimed,true);
  assert.equal(w.h2MapState().cleared.has('3-6'),mode!=='preview');
