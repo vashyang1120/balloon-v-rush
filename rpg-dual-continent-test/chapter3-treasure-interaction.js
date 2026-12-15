@@ -107,7 +107,7 @@ function spendDiceForReward(preserveStageCoins = false) {
   return true;
 }
 
-function ch3TreasureClaim(source, rolls) {
+function ch3TreasureClaim(source, rolls, alreadySpent = false) {
   if ((!source.claimStageReward && diceRewardAttempt.claims.has(source.id)) || (source.tier && !bringBalloonDog)) return null;
   const base = source.tier ? chapter3TreasureDice.tiers[source.tier] : source.coins;
   const result = chapter3TreasureDice.payoutCoins(base, rolls);
@@ -118,7 +118,7 @@ function ch3TreasureClaim(source, rolls) {
     sfxPlay('coinPickup');
     return result;
   }
-  if (rolls && !spendDiceForReward()) return null;
+  if (rolls && !alreadySpent && !spendDiceForReward()) return null;
   diceRewardAttempt.claims.add(source.id);
   diceRewardAttempt.coins += result.coins;
   currentRunStats.coins += result.coins;
@@ -171,15 +171,16 @@ function offerDiceReward(source) {
       const pending=source.pendingStageRoll?.();
       const rolls = pending||{ player: chapter3TreasureDice.rollFace(), spirit: chapter3TreasureDice.rollFace() };
       if(deferred&&!pending)source.saveStageRoll?.(rolls);
-      // Temple rewards must remain in the world until the duel is revealed.
-      const result = deferred?chapter3TreasureDice.payoutCoins(source.coins,rolls):ch3TreasureClaim(source, rolls);
+      // Preserve the ordinary attempt's irreversible dice debit, but reveal no reward until the roll finishes.
+      const base = source.tier ? chapter3TreasureDice.tiers[source.tier] : source.coins;
+      const result = deferred || spendDiceForReward() ? chapter3TreasureDice.payoutCoins(base, rolls) : null;
       if (!result) {
         choice.text = '未能儲存這次挑戰，請再試一次。';
         rpgShowPage(scene.pages.indexOf(choice));
         return;
       }
       scene.onOption=()=>{};
-      showDiceDuel(scene, rolls, result,deferred?()=>ch3TreasureClaim(source,rolls):null);
+      showDiceDuel(scene, rolls, result,()=>attempt === diceRewardAttempt && ch3TreasureClaim(source,rolls,!deferred));
     },
   };
   const opened = rpgOpen(scene);
@@ -231,8 +232,8 @@ async function showDiceDuel(scene, rolls, result, settle=null) {
   // G-04：骰子跳動與骰子音效同時開始；音效結束時（或核對過的音檔長度到時）最後一顆骰子停住並揭曉
   const timing = typeof balloonDiceAudio !== 'undefined' ? balloonDiceAudio.startRoll() : null;
   try { await chapter3TreasureDice.animate(render, { timing })(rolls); } catch { /* Keep the rolled result if animation fails. */ }
-  if (typeof balloonDiceAudio !== 'undefined') balloonDiceAudio.reveal(result.outcome);   // G-05～07：勝利／敗北音效；平手不加
   if (rpgActive !== scene) return;
+  if (typeof balloonDiceAudio !== 'undefined') balloonDiceAudio.reveal(result.outcome);   // G-05～07：勝利／敗北音效；平手不加
   render(rolls, still);
   board.dataset.points = rolls.player + ',' + rolls.spirit;
   const [left, face, text] = DICE_RESULT_FACES[result.outcome];
