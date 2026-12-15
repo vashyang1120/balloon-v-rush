@@ -2376,22 +2376,27 @@ function win(){
   persistTemple();
   sfxOnLevelClear();
   if(typeof window.hidePauseBtn==='function')window.hidePauseBtn();
-  const prior=currentRunStats;
   const resources=stageResourceView();
-  currentRunStats={...prior,coins:resources.coins,balloon260:resources.b260,roundBalloon:resources.round,enemiesDefeated:0,
-    damageTaken:Math.max(0,player.maxHp-player.hp),pendingKeyItems:{},foundHiddenTreasure:false,
-    foundBossNote:null,unlockedHammerThisClear:false};
-  try{populateResultPanel()}finally{currentRunStats=prior}
-  const retry=document.getElementById('btn-play-again');
-  retry._nextLevel=false;
-  retry.disabled=false;
-  retry.style.opacity='';
-  retry.firstChild.textContent='重玩神殿';
-  retry.querySelector('.result-btn-sub').textContent='Replay Temple';
-  delete retry.dataset.lockedReason;
-  exitSummary.textContent=scene==='hall'?'已抵達地面神殿出口 · 後續通往 3-6':'已抵達出口天井 · 後續通往 3-6';
-  document.getElementById('result-panel-body').prepend(exitSummary);
-  document.getElementById('result-overlay').style.display='flex';
+  const rows=[];
+  if(resources.coins>0)rows.push({icon:'coins',text:'冒險金幣',val:'+'+resources.coins});
+  if(resources.b260>0)rows.push({icon:'balloon260',text:'260 氣球',val:'+'+resources.b260});
+  if(resources.round>0)rows.push({icon:'roundBalloon',text:'圓氣球',val:'+'+resources.round});
+  rows.push({emoji:'⏱️',text:'通關時間 '+c2FmtSec(elapsedSec),val:''});
+  rows.push({emoji:'🏛️',text:scene==='hall'?'已抵達地面神殿出口':'已抵達出口天井',val:''});
+  const summary={stageId:'3-5',title:'3-5 神殿遺跡 通關！',rows};
+  H2.enterPending=false;
+  H2.pendingSummary=null;
+  document.getElementById('result-overlay').style.display='none';
+  // Use the same Home 2.0 settlement surface as the earlier canyon stages.
+  // Release the custom runtime before opening home; retain the actual cleared stage as the map anchor.
+  leave();
+  if(!LEVELS.includes(stage))LEVELS.splice(getLevelIndexByStageId('3-4')+1,0,stage);
+  currentLevelIndex=LEVELS.indexOf(stage);
+  gameState='clear';
+  openHomeScreen('clear');
+  H2.summary=summary;
+  h2ShowSummary(summary);
+  h2RenderCenter();
 }
 
 function horizontalInput(){
@@ -4122,7 +4127,7 @@ function begin(fresh=false,resetBattle=false){
   if(!active){
     previousStage=currentLevelIndex;
     previousCombatSlot=activeSlot;
-    LEVELS.push(stage);
+    if(!LEVELS.includes(stage))LEVELS.splice(getLevelIndexByStageId('3-4')+1,0,stage);
   }
   active=true;
   stopChapter3Bgm();
@@ -4240,7 +4245,7 @@ function leave(){
   currentLevelIndex=previousStage;
   activeSlot=previousCombatSlot;
   const idx=LEVELS.indexOf(stage);
-  if(idx>=0)LEVELS.splice(idx,1);
+  if(idx>=0&&mode!=='clear')LEVELS.splice(idx,1);
   wrapper.classList.remove('c35-active');
   ui.hidden=true;
   document.getElementById('btn-attack').textContent='砍';
