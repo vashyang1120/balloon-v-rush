@@ -23554,7 +23554,7 @@ function h2MapDepartFlight(targetStageId) {
     if (H2.flying || !h2MapReady()) return null;
     const st = h2MapState(), c = st.c;
     const nextIdx = getNextLevelIndex(currentLevelIndex); const toId = targetStageId || (LEVELS[nextIdx] || {}).stageId;
-    if (c.id === 'continent2' && (st.ids[st.next] !== toId || (toId === '3-6' && !(new URLSearchParams(location.search).get('ch3test') === '3-1' && window.B36 && st.cleared.has('3-5'))))) return null;
+    if (c.id === 'continent2' && (st.ids[st.next] !== toId || (toId === '3-6' && !(['3-1','3-2','3-3','3-4','3-5','start','pool'].includes(new URLSearchParams(location.search).get('ch3test')) && window.B36 && st.cleared.has('3-5'))))) return null;
     const from = st.cur >= 0 ? c.nodes[st.cur] : null, to = c.nodes.find(n => n.stageId === toId);
     if (!from || !to || from === to) return null;
     const wrap = h2$('h2-map-wrap'), home = h2$('h2-map-home'); if (!wrap || !home) return null;
