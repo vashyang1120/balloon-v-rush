@@ -1,0 +1,106 @@
+{
+  "version": "P0-01-V1",
+  "source": "金砂岩魔法砲塔素材.png",
+  "coordinateSystem": "local PNG pixels, x right, y down",
+  "parts": {
+    "base": {
+      "file": "base.png",
+      "size": [
+        596,
+        461
+      ],
+      "sourceCrop": [
+        21,
+        160,
+        617,
+        621
+      ],
+      "mount": [
+        298,
+        128
+      ],
+      "ground": [
+        298,
+        445
+      ]
+    },
+    "barrel": {
+      "file": "barrel.png",
+      "size": [
+        597,
+        425
+      ],
+      "sourceCrop": [
+        625,
+        126,
+        1222,
+        551
+      ],
+      "pivot": [
+        305,
+        180
+      ],
+      "muzzle": [
+        548,
+        184
+      ],
+      "grip": [
+        141,
+        371
+      ],
+      "defaultDirection": "right"
+    },
+    "charge_ring": {
+      "file": "charge_ring.png",
+      "size": [
+        369,
+        385
+      ],
+      "sourceCrop": [
+        1235,
+        126,
+        1604,
+        511
+      ],
+      "center": [
+        184,
+        192
+      ]
+    },
+    "projectile": {
+      "file": "projectile.png",
+      "size": [
+        243,
+        253
+      ],
+      "sourceCrop": [
+        1605,
+        197,
+        1848,
+        450
+      ],
+      "center": [
+        121,
+        126
+      ]
+    },
+    "reticle": {
+      "file": "reticle.png",
+      "size": [
+        277,
+        277
+      ],
+      "sourceCrop": [
+        1861,
+        178,
+        2138,
+        455
+      ],
+      "center": [
+        138,
+        138
+      ]
+    }
+  },
+  "notes": "Anchors visually estimated from source art; verify in game. Mirror local x coordinates for left-facing cannon. Cropped transparent margins; alpha <8 removed. No new art generated."
+}

@@ -1,0 +1,109 @@
+{
+  "asset_id": "BOSS-D-S3-S4",
+  "version": "V1.0",
+  "status": "formal_static_assets_pending_PM_review",
+  "scope": "Stage 2 and Stage 3 game-world static Idle only; not background Boss, no transition or combat animation",
+  "references": {
+    "body_and_costume": "BOSS-D V2.2 PASS ratio/character lock",
+    "stage1": "BOSS-D-S2-stage1-idle-V1-complete.zip (unchanged)",
+    "hero": {
+      "path": "rpg-dual-continent-test/chapter3-temple-assets/hero_idle.webp",
+      "blob_sha": "aed94ea6746689929deef4de914337b3a23075bc"
+    },
+    "engine_requirements": {
+      "ref": "8bf475c773ac5b208152c15a1c45d73cc5eae9c3",
+      "path": "docs/development/chapter3-boss36/ANIMATION-REQUIREMENTS.md"
+    }
+  },
+  "coordinates": "top-left pixel coordinates; alpha bbox xyxy exclusive; crown/chin approximate from visual reference under hat",
+  "base_display_height": "H = official XiaoV Idle visible body height",
+  "assets": [
+    {
+      "id": "stage2_trickster_idle",
+      "stage": 2,
+      "file": "stage2_trickster_idle.png",
+      "name": "詐術師真身",
+      "world_height_H": 1.35,
+      "canvas": {
+        "w": 432,
+        "h": 872,
+        "soleY": 856,
+        "centerX": 265
+      },
+      "anchors": {
+        "sole": [
+          265,
+          856
+        ],
+        "character_body_center": [
+          265,
+          473
+        ],
+        "canvas_center": [
+          216,
+          436
+        ],
+        "crown_y_estimate": 90,
+        "chin_y_estimate": 392,
+        "anatomical_height_px": 766,
+        "alpha_bbox_xyxy_exclusive": [
+          12,
+          11,
+          420,
+          856
+        ]
+      },
+      "display_scale": "1.35 * H / 766",
+      "static": true,
+      "loop": false,
+      "facing": "right-three-quarter"
+    },
+    {
+      "id": "stage3_giant_trickster_idle",
+      "stage": 3,
+      "file": "stage3_giant_trickster_idle.png",
+      "name": "巨大詐術師（遊戲內版）",
+      "world_height_H": 1.8,
+      "canvas": {
+        "w": 432,
+        "h": 872,
+        "soleY": 857,
+        "centerX": 265
+      },
+      "anchors": {
+        "sole": [
+          265,
+          857
+        ],
+        "character_body_center": [
+          265,
+          473.5
+        ],
+        "canvas_center": [
+          216,
+          436
+        ],
+        "crown_y_estimate": 90,
+        "chin_y_estimate": 393,
+        "anatomical_height_px": 767,
+        "alpha_bbox_xyxy_exclusive": [
+          12,
+          11,
+          420,
+          857
+        ]
+      },
+      "display_scale": "1.80 * H / 767",
+      "static": true,
+      "loop": false,
+      "facing": "right-three-quarter"
+    }
+  ],
+  "preview": "three-stage-scale-preview.png",
+  "runtime_notes": [
+    "S3/S4 are PM delivery labels; these PNGs are static stages, not B04 talk/grow animation clips. Story binding and growth transition await approved events.",
+    "Use sole anchor and uniform scale; do not scale based on hat top or total canvas height.",
+    "Remove no additional pixels; original generated sprites separately cropped and low-alpha fringe cleaned (alpha<16).",
+    "No new attacks, weapons, VFX, facial animation, loop, or background Boss components."
+  ]
+}

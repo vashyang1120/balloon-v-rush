@@ -1,0 +1,59 @@
+{
+  "asset_id": "BOSS-C-helium-pop",
+  "version": "V1.1",
+  "status": "proposed_revision_for_PM_review",
+  "canvas": {
+    "width": 272,
+    "height": 420,
+    "alpha": true
+  },
+  "origin_source": "3-5 balloon_helium_blue.webp (blob ce0f44c9a9019a62429ff424b4f32e3d5416b28c)",
+  "anchor": {
+    "knot": [
+      153,
+      285
+    ],
+    "grip": [
+      151,
+      397
+    ]
+  },
+  "frames": [
+    {
+      "file": "frame-01.png",
+      "duration_ms": 30,
+      "phase": "intact"
+    },
+    {
+      "file": "frame-02.png",
+      "duration_ms": 35,
+      "phase": "rupture"
+    },
+    {
+      "file": "frame-03.png",
+      "duration_ms": 55,
+      "phase": "latex_recoil"
+    },
+    {
+      "file": "frame-04.png",
+      "duration_ms": 65,
+      "phase": "fragments_drift"
+    },
+    {
+      "file": "frame-05.png",
+      "duration_ms": 60,
+      "phase": "fade"
+    },
+    {
+      "file": "frame-06.png",
+      "duration_ms": 30,
+      "phase": "clear"
+    }
+  ],
+  "total_duration_ms": 275,
+  "loop": false,
+  "notes": [
+    "Original blue balloon art clipped into curled latex fragments; no flame, no energy ring, no purple magic, no smoke.",
+    "Preview sheet is not a runtime sprite."
+  ]
+}

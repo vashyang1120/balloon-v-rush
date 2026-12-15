@@ -1,0 +1,90 @@
+{
+  "asset_id": "BOSS-D-RPG-stage3",
+  "version": "V1.0",
+  "status": "formal_portraits_pending_PM_review",
+  "character": "Stage 3 巨大詐術師",
+  "scope": "RPG dialogue portraits only, no game-world Idle or background rig changes",
+  "canvas": {
+    "w": 816,
+    "h": 1020,
+    "format": "RGBA PNG",
+    "origin": "top-left",
+    "anchor": "bottom-aligned same canvas",
+    "common_anchor_px": [
+      408,
+      1020
+    ]
+  },
+  "reference": {
+    "merchant_rpg": {
+      "path": "rpg-dual-continent-test/chapter3-temple-assets/temple_merchant_rpg_normal_v2.webp",
+      "blob_sha": "0cdcceac71a9f222062d501368556b0012a2009d",
+      "canvas": [
+        816,
+        1020
+      ]
+    },
+    "stage3_costume": "BOSS-D S3/S4 V1.0 stage3_giant_trickster_idle.png (costume reference only; RPG portrait newly drawn)",
+    "producer_background_assembly": "Visually unavailable in this turn; current approved Stage 3 outfit used as character identity reference, verify against producer assembly at review."
+  },
+  "expressions": [
+    {
+      "id": "A",
+      "name": "自信邪笑",
+      "file": "stage3_rpg_A_confident_smirk.png"
+    },
+    {
+      "id": "B",
+      "name": "狂妄大笑",
+      "file": "stage3_rpg_B_arrogant_laugh.png"
+    },
+    {
+      "id": "C",
+      "name": "憤怒、不甘心",
+      "file": "stage3_rpg_C_angry_resentful.png"
+    },
+    {
+      "id": "D",
+      "name": "虛弱、難以置信",
+      "file": "stage3_rpg_D_weak_disbelief.png"
+    }
+  ],
+  "alignment": {
+    "method": "A common body and hat/hair, image-generated expression patches composited inside face ROI with softened edge; fixed final canvas/resampling",
+    "verified_outside_face_regions_xywh": [
+      [
+        0,
+        0,
+        816,
+        225
+      ],
+      [
+        0,
+        493,
+        816,
+        527
+      ],
+      [
+        0,
+        225,
+        258,
+        268
+      ],
+      [
+        553,
+        225,
+        263,
+        268
+      ]
+    ],
+    "all_region_pixel_hashes_equal": true,
+    "orientation": "3/4 facing left",
+    "cropping": "upper thighs at same bottom edge"
+  },
+  "preview": "expression-comparison.png",
+  "notes": [
+    "Do not treat RPG portraits as game-world sprites.",
+    "No Stage 2 portrait, attack, transition or A23/A24 asset changes.",
+    "Game event mapping, dialogue and transitions to be approved independently."
+  ]
+}
