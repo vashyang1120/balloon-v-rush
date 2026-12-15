@@ -33987,10 +33987,10 @@ const C2_STAGE_34 = (function () {
       [L.p2.x + 70, L.p2.h + 55], [L.p2.x + 130, L.p2.h + 55],
       [L.ct.x + 120, L.ct.h + 55], [L.ct.x + 220, L.ct.h + 55], [L.ct.x + 385, L.ct.h + 55], [L.ct.x + 450, L.ct.h + 55],
       [L.pool.x + 230, L.ct.h + 215],                                      // 錢袋（金幣袋：沿用既有特殊拾取物，+10 冒險金幣、同一次遊玩只拿一次）
-      [L.bank.x + 160, L.bank.h + 55], [L.bank.x + 260, L.bank.h + 55], [L.bank.x + 490, L.bank.h + 55], [L.bank.x + 535, L.bank.h + 55],
+      [L.bank.x + 160, L.bank.h + 55], [L.bank.x + 260, L.bank.h + 55], [L.bank.x + 65, L.bank.h + 55], [L.bank.x + 215, L.bank.h + 55],
     ].map(([x, yOff]) => ({ x, y: G - yOff, collected: false, bobOffset: Math.random() * Math.PI * 2,
       c34PadBag: x === L.pool.x + 230 })),
-    buildBalloons: () => [ [400, 60], [L.p1.x + 180, L.p1.h + 80], [L.ct.x + 560, L.ct.h + 80], [L.bank.x + 340, L.bank.h + 80], [L.bank.x + 518, L.bank.h + 60] ]
+    buildBalloons: () => [ [400, 60], [L.p1.x + 180, L.p1.h + 80], [L.ct.x + 560, L.ct.h + 80], [L.bank.x + 340, L.bank.h + 80], [L.bank.x + 110, L.bank.h + 60] ]
       .map(([x, yOff]) => ({ x, y: G - yOff, collected: false, bobOffset: Math.random() * Math.PI * 2 })),
     buildSpikes: () => [], buildTackHazards: () => [],
     buildTrees: () => [
@@ -34014,7 +34014,7 @@ const C2_STAGE_34 = (function () {
       ];
     },
     buildOranges: () => [],
-    buildRoundBalloons: () => buildChapter2RoundBalloons([[L.ct.x + 610, L.ct.h + 65], [L.bank.x + 530, L.bank.h + 95]]),
+    buildRoundBalloons: () => buildChapter2RoundBalloons([[L.ct.x + 610, L.ct.h + 65], [L.bank.x + 300, L.bank.h + 95]]),
     hiddenTreasure: null, extraHiddenTreasures: [],
   };
 })();
