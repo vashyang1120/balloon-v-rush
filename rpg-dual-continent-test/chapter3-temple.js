@@ -963,6 +963,10 @@ function pendingCoins(){
 }
 function availableCoins(){return (Number(playerInventory.coins)||0)+pendingCoins();}
 function availableRounds(){return (Number(playerInventory.roundBalloon)||0)+freeRounds;}
+function stageResourceView(){
+  const picked=templeState().roundPickups||{};
+  return {coins:score,b260:0,round:templeRoundPickups.reduce((sum,item)=>sum+(!item.gas&&picked[item.id]?item.count:0),0)};
+}
 function resourceView(){
   const pending=pendingCoins();
   return {coins:(Number(playerInventory.coins)||0)+pending,round:availableRounds(),
@@ -2373,7 +2377,8 @@ function win(){
   sfxOnLevelClear();
   if(typeof window.hidePauseBtn==='function')window.hidePauseBtn();
   const prior=currentRunStats;
-  currentRunStats={...prior,coins:score,balloon260:0,roundBalloon:0,enemiesDefeated:0,
+  const resources=stageResourceView();
+  currentRunStats={...prior,coins:resources.coins,balloon260:resources.b260,roundBalloon:resources.round,enemiesDefeated:0,
     damageTaken:Math.max(0,player.maxHp-player.hp),pendingKeyItems:{},foundHiddenTreasure:false,
     foundBossNote:null,unlockedHammerThisClear:false};
   try{populateResultPanel()}finally{currentRunStats=prior}
@@ -4414,7 +4419,7 @@ native('draw',base=>function(){
   if(!active)return base.apply(this,arguments);
   if(screenFreezeForTest)return;
   draw();
-  withNativePose(()=>drawHUD(resourceView()));
+  withNativePose(()=>drawHUD(stageResourceView()));
   drawParasiteHud();
   drawVersionInfo();
   drawTreasurePickupEffects();
