@@ -16,7 +16,9 @@
 (() => {
 'use strict';
 const query = new URLSearchParams(location.search);
-if (query.get('guest') !== '1' || query.get('sandbox') !== '1' || query.get('devtools') !== '1' || query.get('ch3test') !== '3-6') return;
+const directBoss = query.get('ch3test') === '3-6';
+const fullIntegration = query.get('ch3test') === '3-1';
+if (query.get('guest') !== '1' || query.get('sandbox') !== '1' || query.get('devtools') !== '1' || !directBoss && !fullIntegration) return;
 if (typeof ADV_WORKSPACE === 'undefined' || !ADV_WORKSPACE || typeof advDevMode !== 'function' || !advDevMode()) return;
 
 const VERSION = 'ch3-6-boss-p02';
@@ -473,10 +475,11 @@ function loadAll() {
   for (const [key, file] of Object.entries(ART.temple)) loadArt(key, file);
   if (useReference) for (const [key, file] of Object.entries(ART.boss)) loadArt(key, file);
 }
-function startArena(qa) {
+function startArena(qa, continuous = false) {
   const idx = getLevelIndexByStageId(STAGE_ID);
   // Isolated QA bag (existing developer test-bag system, guest sandbox only): the cumulative 3-1…3-5 equipment.
-  c34DevBegin('3-5', '3-6-qa');
+  if (!continuous) c34DevBegin('3-5', '3-6-qa');
+  if (continuous) { h2MapClose(); h2ClosePanel(); h2HideSummary(); closeHomeScreen(); hideResultButtons(); document.getElementById('result-overlay').style.display = 'none'; advClearHeldInput(); }
   adventureTestLoadoutActive = false;
   currentLevelIndex = idx;
   loadLevel(idx);
@@ -496,7 +499,7 @@ function startArena(qa) {
 const startGate = window.startAdventureFromGate;
 let entering = false;
 window.startAdventureFromGate = function () {
-  if (!gameStartGateActive || !assetBootReady || entering) return startGate.apply(this, arguments);
+  if (!directBoss || !gameStartGateActive || !assetBootReady || entering) return startGate.apply(this, arguments);
   if (isTouchPlayDevice() && isPortraitNow()) { renderStartGate(); return; }
   entering = true;
   gameStartGateActive = false;
@@ -534,7 +537,23 @@ panel.addEventListener('click', e => {
   if (b.dataset.b36 === 'dormant') { player.x = ARENA.start.x; player.vx = 0; }
   setState(b.dataset.b36);
 });
-document.getElementById('game-wrapper')?.append(panel);
+if (directBoss) document.getElementById('game-wrapper')?.append(panel);
+if (fullIntegration) {
+  const ready = () => !active() && gameState === 'clear' && homeEntryMode !== 'failed' && c2MapAnchorId() === '3-5' && c2Flow().stage35?.claimed && !c2Flow().temple?.retryAtHome && !c2Flow().temple?.recovery;
+  const check = window.h2DepartCheck;
+  window.h2DepartCheck = function () { return ready() ? {kind:'go',sub:'前往 3-6 神殿深處（Boss 測試）'} : check.apply(this, arguments); };
+  const go = window.h2Go;
+  let departing = false;
+  function depart() { if (departing || H2.flying) return; departing = true; h2ClosePanel(); h2HideSummary(); const fly = h2MapDepartFlight('3-6'); const enter = () => { try { startArena(null, true); } finally { departing = false; } }; if (fly) fly.then(enter); else enter(); }
+  window.h2Go = function () { if (ready()) return depart(); return go.apply(this, arguments); };
+  const legacy = window.homeGoNextLevel;
+  window.homeGoNextLevel = function () { if (ready()) return depart(); return legacy.apply(this, arguments); };
+  const render = window.h2RenderCenter;
+  window.h2RenderCenter = function () { const result = render.apply(this, arguments); if (ready()) { const line = document.getElementById('h2-nextline'); if (line) line.textContent = 'ⓘ 下一關：3-6 神殿深處'; } return result; };
+  const map = window.h2MapState;
+  window.h2MapState = function () { const st = map.apply(this, arguments); if (st.c.id === 'continent2' && st.cleared.has('3-5')) st.next = st.ids.indexOf('3-6'); return st; };
+  hooks.overlay.push(() => { if (boss.state === 'defeated') { ctx.save(); ctx.fillStyle = 'rgba(25,17,35,.92)'; ctx.fillRect(CANVAS_W/2-220, 85, 440, 68); ctx.textAlign='center'; ctx.font='bold 20px sans-serif'; ctx.fillStyle='#fff'; ctx.fillText('Boss 戰測試完成',CANVAS_W/2,112); ctx.font='15px sans-serif'; ctx.fillText('正式結局待整合，不發放通關獎勵',CANVAS_W/2,139); ctx.restore(); } });
+}
 renderPanel();
 
 loadAll();
