@@ -23439,7 +23439,7 @@ function c2MapProgress(c) {
   return { c, ids, cur, cleared, next, practiceAt: -1 };
 }
 function h2MapContinent() {
-  const c = WORLD_MAP.continents[(ADV_WORKSPACE && !H2.mapPracticeOpening && H2.map?.mode !== 'practice' && /^3-[1-5]$/.test(c2MapAnchorId())) ? 1 : 0];
+  const c = WORLD_MAP.continents[(ADV_WORKSPACE && !H2.mapPracticeOpening && H2.map?.mode !== 'practice' && /^3-[1-6]$/.test(c2MapAnchorId())) ? 1 : 0];
   if (H2_DEVTOOLS && !c._devApplied) {
     c._devApplied = true;
     try { const o = JSON.parse(localStorage.getItem(H2_MAP_DEV_LS) || 'null'); if (o && o.continent === c.id && o.nodes) c.nodes.forEach(n => { const v = o.nodes[n.stageId]; if (v) { n.x = +v.x; n.y = +v.y; } }); } catch (e) {}
@@ -23554,7 +23554,7 @@ function h2MapDepartFlight(targetStageId) {
     if (H2.flying || !h2MapReady()) return null;
     const st = h2MapState(), c = st.c;
     const nextIdx = getNextLevelIndex(currentLevelIndex); const toId = targetStageId || (LEVELS[nextIdx] || {}).stageId;
-    if (c.id === 'continent2' && (toId === '3-6' || st.ids[st.next] !== toId)) return null;
+    if (c.id === 'continent2' && (st.ids[st.next] !== toId || (toId === '3-6' && !(new URLSearchParams(location.search).get('ch3test') === '3-1' && window.B36 && st.cleared.has('3-5'))))) return null;
     const from = st.cur >= 0 ? c.nodes[st.cur] : null, to = c.nodes.find(n => n.stageId === toId);
     if (!from || !to || from === to) return null;
     const wrap = h2$('h2-map-wrap'), home = h2$('h2-map-home'); if (!wrap || !home) return null;
