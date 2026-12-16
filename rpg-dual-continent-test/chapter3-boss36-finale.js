@@ -1,4 +1,4 @@
-// Patch 7.3 • V4.1 • isolated 3-6 runtime
+// Patch 7.4 • V4.1 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -62,6 +62,7 @@ if(originalMusic)window.syncChapter3Bgm=function(){
 // The battle renderer places pixel 400 of the 410 px idle image below the collision edge.
 const sole=()=>GROUND_Y+(400/410-(typeof HERO_FOOT_ANCHOR_Y==='number'?HERO_FOOT_ANCHOR_Y:.883))*
  (typeof player!=='undefined'?player.w:60)*(typeof HERO_DRAW_SCALE==='number'?HERO_DRAW_SCALE:2)
+ +3 // center of the rendered seam, measured at 1x and 1.43x
  +(typeof HERO_DRAW_OFFSET_Y==='number'?HERO_DRAW_OFFSET_Y:0);
 const ids='right left sad pom shield ready dash finish energy wave welcome hug1 pet1 walk1 run1 hug2 hug3 hug4 peric_blink_overlay peric_tail pet2 pet3 pet4 phero_blink_overlay ppompom_tail run2 run3 run4 walk2 walk3 walk4 weric_blink_overlay weric_tail whero_blink_overlay wpompom_tail'.split(' ');
 const art={};
@@ -157,7 +158,7 @@ function advance(){
      const pending=a.play();a.pause();a.currentTime=0;
      pending?.catch(()=>{});a.muted=muted();
    }
-   if(F.preview && cue==='farewell'){restore();enter(14);return}
+   if(F.preview && cue==='farewell'){restore();window.stopChapter3Bgm?.();enter(14);return}
  }
  enter(F.index+1);
 }
@@ -313,18 +314,21 @@ function paint(){
  const t=clamp(F.frames/duration),p=smooth(t),floor=sole();
  if(key==='white'){veil('#fff',1);return}
  ctx.save();
- if(i>=14){
-   const zoom=1+.43*(i===14?p:1);
+ // Move the scenery by the same world offset as the hero, keeping his feet on one tile.
+ const pan=i>=14?(i===14?p:1):i>=5&&i<=8?(i===8?1-p:1):0;
+ if(pan>0){
+   const zoom=1+.43*pan;
    ctx.translate(480,floor-34*(zoom-1));ctx.scale(zoom,zoom);ctx.translate(-480,-floor);
  }
+ ctx.save();ctx.translate(138*pan,0);
  B.drawArenaBack();
  if(i<=3){
    if(i<2)B.drawBoss();else chargeBoss(i===2?p:1);
  }else if(i>=8&&i<=11){
    opacity(i===8?p*.65:i===9 ? .65+.35*p:1,()=>B.drawBoss());
  }
- B.drawFloor();
- if(i<=2)heroAt(192,120,false,true);
+ B.drawFloor();ctx.restore();
+ if(i<=2)heroAt(342,120,false,true);
  if(i===2||i===3){
    const q=i===2?p:1, cx=480,cy=289-103*q;
    light(cx,cy,125+320*q,'#ff7033');
@@ -339,19 +343,19 @@ function paint(){
  }
  if(i>=5&&i<=13){
    const zoom=i<=7?1:i===8?1-p:0;
-   const x=245+235*zoom;
+   const x=342+138*zoom;
    if(i<8){
      light(x,floor-154,365,'#ffe5a0');
      const fade=i===7?p:0;
-     if(fade>0)opacity(smooth(fade*2),()=>heroAt(x,216,false,true));
+     if(fade>0)opacity(smooth(fade*2),()=>heroAt(x,134,false,true));
      opacity(1-fade,()=>{
-       anchor(art.pom,x,floor,640,960,.394);
-       drift(x,floor,219,ms/4300,'#fff6c9');
+       anchor(art.pom,x,floor,640,960,.303);
+       drift(x,floor,174,ms/4300,'#fff6c9');
      });
      if(i===5)veil('#fff',1-p);
-   }else heroAt(x,125+91*zoom,false,true);
-   if(i===8)subtitle('咦……？我沒事？',Math.sin(Math.PI*t));
-   if(i===9)subtitle('蓬蓬……？',Math.sin(Math.PI*t));
+   }else heroAt(x,125+9*zoom,false,true);
+   if(i===8)subtitle('咦……？我沒事？',Math.sin(Math.PI*t),204);
+   if(i===9)subtitle('蓬蓬……？',Math.sin(Math.PI*t),204);
    if(i>=10){
      const d=i===10?t:1, land=i===12?p:i===13?1:0,ex=-220+820*d-51*land,ey=floor-128*d*(1-land)-92*Math.sin(Math.PI*d);
      opacity(i===13?1-p:1,()=>{
@@ -376,7 +380,7 @@ function paint(){
      }
    }
  }else if(i>=14){
-   const z=i===14?p:1, x=245+235*z;
+   const z=i===14?p:1, x=342+138*z;
    veil('#101530',.32*z);light(x,floor-119,326,i<18?'#9093c787':'#ffc066bb');
    if(i<22){
      // Feet stay planted through the change of expression and the two head turns.

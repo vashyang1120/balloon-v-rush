@@ -29,7 +29,7 @@ for(const mode of ['victory','preview','failed-save','tap']){
  for(let i=0;i<5000&&!F.done;i++){
    times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);w.draw();assert.equal(depth,0);w.update();press();press();
  }
- if(mode==='tap')assert.equal(Object.keys(B.images).length,35);assert.equal(seen.size,25);assert.equal(times.white,225);assert.equal(times.silence,300);assert.equal(times.cuddle,360);assert.deepEqual(heard,['pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
+ if(mode==='tap')assert.equal(Object.keys(B.images).length,35);assert.equal(seen.size,25);assert.equal(times.white,225);assert.equal(times.vanish,190);assert.equal(times.wish,264);assert.equal(times.call,119);assert.equal(times.reply,77);assert.equal(times.silence,300);assert.equal(times.cuddle,360);assert.deepEqual(heard,['pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
  assert.equal(flow.stage36Clears,mode==='preview'?undefined:1);assert.equal(flow.stage35.claimed,true);
  assert.equal(w.h2MapState().cleared.has('3-6'),mode!=='preview');
