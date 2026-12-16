@@ -27,7 +27,7 @@ function loadSound(){
 const muted=()=>typeof SFX!=='undefined' && SFX.muted;
 function play(name){
  const a=tracks[name]; if(!a || muted())return;
- a.volume=name==='music'?.30:.82;
+ a.volume=name==='music' ? .30:.82;
  a.currentTime=0;
  a.play().catch(()=>{F.audioBlocked=name});
 }
@@ -91,8 +91,8 @@ function enter(index) {
  if(index>=beats.length){settle();return;}
  F.index=index; F.phase=beats[index][0]; F.frames=0;
  if(F.phase==='return')restore();
- if(F.phase==='charge')B.entrance.sfx('charge');
- if(F.phase==='burst'){window.stopChapter3Bgm?.();B.entrance.sfx('burst');}
+ if(F.phase==='charge')F.charge=B.entrance.sfx('charge');
+ if(F.phase==='burst'){if(F.charge)window.sfxStopVoice?.(F.charge,100);window.stopChapter3Bgm?.();B.entrance.sfx('burst');}
  if(F.phase==='white')ringing();
  if(F.phase==='call')play('pom');
  if(F.phase==='walk')play('music');
@@ -104,6 +104,9 @@ function begin() {
  F.preview=B.combat.C.hp>0 || quickView;
  quickView=false;
  F.running=true;
+ if(typeof player!=='undefined')player.vx=player.vy=0;
+ window.sfxStopAllLoops?.();
+ if(typeof weaponHudImg==='function')for(const k of ['basicSword','basicHammer'])weaponHudImg(k);
  preload();
  B.core.releaseAll('finale');
  const C=B.combat.C;
@@ -181,9 +184,10 @@ window.h2DepartCheck=function(){return replay()?{kind:'go',sub:'再次挑戰詐�
 window.h2Go=function(){if(replay()){B.startArena(null,true);return;}return go.apply(this,arguments)};
 
 function sprite(im,x,y,w,h,flip=false){
- if(!im?.naturalWidth)return false;
- const k=Math.min(w/im.naturalWidth,h/im.naturalHeight);
- const a=im.naturalWidth*k,b=im.naturalHeight*k;
+ if(!(im?.naturalWidth||im?.width))return false;
+ const iw=im.naturalWidth||im.width,ih=im.naturalHeight||im.height;
+ const k=Math.min(w/iw,h/ih);
+ const a=iw*k,b=ih*k;
  ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,1);
  ctx.drawImage(im,-a/2,-b,a,b);ctx.restore();return true;
 }
@@ -289,11 +293,16 @@ function paint(){
  const [key,duration,speaker,line,face]=beats[F.index],i=F.index,ms=F.frames*1000/60;
  const t=clamp(F.frames/duration),p=smooth(t),floor=GROUND_Y;
  if(key==='white'){veil('#fff',1);return}
+ ctx.save();
+ if(i>=14){
+   const zoom=1+.43*(i===14?p:1);
+   ctx.translate(480,floor-34*(zoom-1));ctx.scale(zoom,zoom);ctx.translate(-480,-floor);
+ }
  B.drawArenaBack();
  if(i<=3){
    if(i<2)B.drawBoss();else chargeBoss(i===2?p:1);
  }else if(i>=8&&i<=11){
-   opacity(i===8?p*.65:i===9?.65+.35*p:1,()=>B.drawBoss());
+   opacity(i===8?p*.65:i===9 ? .65+.35*p:1,()=>B.drawBoss());
  }
  B.drawFloor();
  if(i<=2)heroAt(192,120,false,true);
@@ -345,18 +354,20 @@ function paint(){
    const z=i===14?p:1, x=245+235*z;
    veil('#101530',.32*z);light(x,floor-119,326,i<18?'#9093c787':'#ffc066bb');
    if(i<22){
-     heroAt(x,125+9*z,(i===18&&t>.22)||i===19||(i===20&&t<.32),false,i<18?.085*z:0);
+     heroAt(x,125+9*z,(i===18&&t>.22)||i===19||(i===20&&t<.32),false,i<18 ? .085*z:0);
      const words={alone:'蓬蓬……Eric……',thanks:'謝謝你們……',wish:'我還有好多話……想跟你們說……'};
-     if(words[key])subtitle(words[key],smooth(t*5)*smooth((1-t)*5),195);
-     if(i>=19)petRun('walk',i===19?-85+287*t:i===20?202+112*t:314+100*smooth(t),ms+([0,119,171][i-19])*1000/60,false);
-     if(i===21)petRun('run',1084-529*smooth(t),ms,true);
+     if(words[key])subtitle(words[key],smooth(t*5)*smooth((1-t)*5),248);
+     if(i>=19)petRun('walk',i===19?65+169*t:i===20?234+77*t:311+103*smooth(t),ms+([0,119,171][i-19])*1000/60,false);
+     if(i===21)petRun('run',911-356*smooth(t),ms,true);
    }else{
      drift(480,floor,337,(ms/8000)%1,'#ffedbd');
      reunion(key,ms);
-     if(i===22)subtitle(t<.5?'蓬蓬……？Eric……？':'真的是你們……！',Math.abs(Math.sin(2*Math.PI*t)),156);
-     if(i===24&&t===1)text('回到小V之家  ›',922,514,17,'#fff3cc','right');
+     if(i===22)subtitle(t<.5?'蓬蓬……？Eric……？':'真的是你們……！',Math.abs(Math.sin(2*Math.PI*t)),245);
+     
    }
  }
+ ctx.restore();
+ if(i===24&&t===1)text('回到小V之家  ›',922,514,17,'#fff3cc','right');
  if(i<2){
    sprite(hero(face),785,434,326,350);
    ctx.fillStyle='rgba(16,18,46,.96)';ctx.strokeStyle='#edc277';ctx.lineWidth=2;

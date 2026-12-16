@@ -23,9 +23,9 @@ for(const mode of ['victory','preview','failed-save','tap']){
  assert.equal(F.phase,'last');assert.equal(B.combat.C.shots.length,0);
  w.gameState='paused';w.update();assert.equal(F.frames,0);w.gameState='playing';
  const press=()=>listeners[mode==='tap'?'pointerdown':'keydown']({target:w.canvas,code:'Enter',type:mode==='tap'?'pointerdown':'keydown',preventDefault:blank,stopImmediatePropagation:blank});
- const seen=new Set(),times={};
+ const seen=new Set(),times={};let depth=0;w.ctx.save=()=>depth++;w.ctx.restore=()=>depth--;
  for(let i=0;i<5000&&!F.done;i++){
-   times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);w.draw();w.update();press();press();
+   times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);w.draw();assert.equal(depth,0);w.update();press();press();
  }
  if(mode==='tap')assert.equal(Object.keys(B.images).length,32);assert.equal(seen.size,25);assert.equal(times.white,180);assert.equal(times.silence,240);assert.equal(times.cuddle,200);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
