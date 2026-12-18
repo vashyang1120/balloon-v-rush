@@ -36,7 +36,7 @@
         }),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple-encounters','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=chapter3-temple-it3-rev9-p4-bc'
+            async:false,src:script+'.js?v=ch3-6-p90'
           }))
 
       ];
@@ -44,7 +44,7 @@
         el.onload = resolve;
         el.onerror = reject;
         document.head.append(el);
-      }))).then(() => window.c35TempleMediaReady).catch(error => {
+      }))).then(async() => {await window.c35TempleMediaReady;await window.B36?.sound?.batch(Object.keys(SFX_DEFS).filter(k=>k.startsWith('c35')).concat(['jump','land','coinPickup','balloonPickup','heal','levelClear']))}).catch(error => {
         files.forEach(el => el.remove());
         loading = null;
         throw error;

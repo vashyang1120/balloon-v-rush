@@ -287,7 +287,7 @@ const BGM = { a: null, status: 'idle', blocked: false, restart: true, plays: 0 }
 function bgmInit() {
   if (BGM.a || typeof Audio === 'undefined') return BGM.a;
   const a = BGM.a = new Audio(); a.loop = true; a.preload = 'auto'; a.volume = ORANGE_KING_BGM_VOLUME; BGM.status = 'loading';
-  AdventureAssetLoader.media(a, getAssetSourceCandidates(ORANGE_KING_BGM_PATH, ORANGE_KING_BGM_FALLBACK_PATHS)).then(ok => { BGM.status = ok ? 'ok' : 'error'; });
+  BGM.ready=AdventureAssetLoader.media(a, getAssetSourceCandidates(ORANGE_KING_BGM_PATH, ORANGE_KING_BGM_FALLBACK_PATHS)).then(ok => { BGM.status = ok ? 'ok' : 'error'; });
   return a;
 }
 function bgmStop() { const a = BGM.a; if (!a) return; try { if (!a.paused) a.pause(); a.currentTime = 0; } catch (e) {} BGM.restart = true; }
@@ -315,7 +315,19 @@ function bgmSync() {
   };
 }
 B.hooks.reset.push(() => { bgmStop(); });
-B.bgm = { BGM, sync: bgmSync, stop: bgmStop, playing: () => !!(BGM.a && !BGM.a.paused) };
+B.bgm = { BGM, prepare:async()=>{
+  if(BGM.status==='error'){bgmStop();BGM.a=null}
+  bgmInit();await BGM.ready;
+  if(BGM.status==='error'){
+    const a=BGM.a;
+    await new Promise(resolve=>{
+      const stop=setTimeout(()=>done(false),15000);
+      function done(ok){clearTimeout(stop);a.oncanplay=a.onerror=null;BGM.status=ok?'ok':'error';resolve()}
+      a.oncanplay=()=>done(true);a.onerror=()=>done(false);
+      a.src=new URL('../'+ORANGE_KING_BGM_PATH,location.href).href;a.load();
+    });
+  }
+}, sync: bgmSync, stop: bgmStop, playing: () => !!(BGM.a && !BGM.a.paused) };
 
 B.hooks.debug.push(() => ({ scene: { ventGlide: { on: G.on, cap: P.ventGlide.fallMaxVy, log: G.log.slice() }, vent: windVents.map(v => ({ x: v.x, w: v.w, h: v.h, strength: v.strength, maxUp: v.maxUp })),
   ventArt: { alpha: +ventMul.toFixed(3), formalDraws: VS.formal, fallbackDraws: VS.fallback, vent: !!(typeof c3VentImg === 'function' && c3VentImg('vent')), flow: !!(typeof c3VentImg === 'function' && c3VentImg('flow')) },

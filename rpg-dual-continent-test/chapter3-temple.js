@@ -1213,7 +1213,7 @@ function saveGuardState(guard){
 function encounterHurt(lethal=false,damage=1){
   sfxOnPlayerHurt();
   flash=35;
-  player.hp=lethal?0:Math.max(0,player.hp-damage);
+  {const beforeHit=player.hp;player.hp=lethal?0:Math.max(0,player.hp-damage); window.B36?.island?.templeDamage(beforeHit,player.hp);}
   saveQaHp();
   if(player.hp>0)return false;
   stopGuardFootsteps();
@@ -1819,7 +1819,7 @@ function injury(k,contact={x:p.x,y:p.y-105},preview=false,extraBounds,source='ba
   stock[k]=sizes[k].length;
   releaseFlight();
   releaseEquip(false);releaseAction();
-  player.hp=0;
+  {const beforeHit=player.hp;player.hp=0; window.B36?.island?.templeDamage(beforeHit,player.hp);}
   encounters.cure(dungeonEncounter);delete state.parasite;clearParasitePresentation();stopMechanismAudio();
   if(shot){
     if(SFX.status.c35Explosion==='loaded')sfxPlay('c35Explosion');
@@ -1918,7 +1918,7 @@ function heatCheck(oldY,oldX){
   const pit=FIRE_PITS.find(zone=>p.x>zone.left+FIRE_PIT_MARGIN&&p.x<zone.right-FIRE_PIT_MARGIN);
   if(pit&&p.y>=FIRE_PIT_CONTACT_Y){
     sound('player_hurt');
-    player.hp--;
+    {const beforeHit=player.hp;player.hp--; window.B36?.island?.templeDamage(beforeHit,player.hp);}
     flash=35;
     if(player.hp<=0){retryFire();return}
     saveQaHp();
@@ -2325,7 +2325,7 @@ function teachInflation(){
 function lose(reason){
   sound('player_hurt');
   flash=35;
-  player.hp=Math.max(1,player.hp-1);
+  {const beforeHit=player.hp;player.hp=Math.max(1,player.hp-1); window.B36?.island?.templeDamage(beforeHit,player.hp);}
   saveQaHp();
   releaseFlight();
   p.x=checkpoint.x;
