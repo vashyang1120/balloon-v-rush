@@ -33,7 +33,7 @@ for(const mode of ['victory','preview','failed-save','tap']){
  for(let i=0;i<8000&&!F.done;i++){
    times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);w.draw();assert.equal(depth,0);w.update();if(F.index<2){press();press()}
  }
- if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,34);assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);assert.deepEqual(heard,['bgm_temple_ruins.mp3','pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
+ if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,35);assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);assert.deepEqual(heard,['bgm_temple_ruins.mp3','pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
  assert.equal(inflate,false);assert.equal(gas,true);
  assert.equal(times.dusk,188);assert.equal(times.black,40);

@@ -1,4 +1,4 @@
-// Patch 8 • V5 • isolated 3-6 runtime
+// Patch 8.1 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -15,7 +15,7 @@ const beats = [
  ['surprise',171],['reach',232],['hold',95],
  ['dash',34],['impact',33],['return',107],['kneel',91],['fade',171],
  ['alone',178],['searchRight',165],['searchLeft',176],['listen',154],
- ['thanks',211],['wish',308],['silence',300],
+ ['thanks',174],['memory',274],['wish',308],['silence',300],
  ['call',119],['walk',216],['reply',86],['run',84],
  ['welcome',381],['pet',398],['cuddle',488],['dusk',188],['black',40]
 ];
@@ -58,6 +58,7 @@ function ringing(){
 }
 function syncPause(){
  const paused=gameState!=='playing'||document.hidden;
+ if(paused)F.stamp=null;
  for(const a of Object.values(tracks)){
    a.muted=muted();
    if(paused&&!a.paused){a.resumeAfter=true;a.pause()}
@@ -126,6 +127,7 @@ function mix(){
 }
 function enter(index){
  if(index>=beats.length){settle();return}
+ F.stamp=typeof performance==='undefined'?null:performance.now();
  F.index=index;F.phase=beats[index][0];F.frames=0;
  switch(F.phase){
  case 'charge':B.bgm?.sync();break;
@@ -239,7 +241,11 @@ window.update=function(){
    if(document.hidden)return;
    mix();
    const beat=beats[F.index];
-   if(++F.frames>=beat[1]&&!beat[2])enter(F.index+1);
+   // Keep cues on the audio clock even on displays below or above 60 Hz.
+   const now=typeof performance==='undefined'?null:performance.now();
+   const delta=F.stamp==null?1:Math.max(0,Math.min(15,(now-F.stamp)*.06));
+   F.stamp=now;F.frames+=delta;
+   if(F.frames>=beat[1]&&!beat[2]){const extra=F.frames-beat[1];enter(F.index+1);if(F.running)F.frames=extra;}
    return;
  }
  
@@ -329,7 +335,7 @@ function heroAt(x,h,flip,shocked=false,bow=0){
 }
 // Boss local pixels, based on FINAL-HANDS wrist anchors. Keep the gap between palms centered.
 const neckY=202, rigScale=.78;
-const chest={x:480,y:neckY+(84-22)*rigScale};
+const chest={x:492,y:neckY+25};
 function chargeBoss(q,hurt=false){
  const k=rigScale,x=480,y=neckY;
  const part=(key,X,Y,ax,ay,rot=0)=>anchor(B.images['rig_'+key],X,Y,ax,ay,k,false,rot);
@@ -451,19 +457,20 @@ function paint(){
    if(fade>0)opacity(smooth(fade*2),()=>heroAt(x,134,false,true));
    opacity(1-fade,()=>{
      anchor(art.pom,x,floor,640,960,.303);
-     drift(x,floor,174,(ms/4700)%1,'#fff6c9');
+     drift(x,floor,174,span('reveal','vanish')*3,'#fff6c9');
    });
    if(key==='reveal')veil('#fff',1-p);
  }
  if(key==='surprise'){
-   heroAt(x,134,false,true);subtitle('咦……？我沒事？',Math.sin(Math.PI*t),226);
+   heroAt(x,134,false,true);subtitle('咦……我沒事？',Math.sin(Math.PI*t),226);
  }
  if(key==='reach'||key==='hold'){
    action('reach',x);
-   if(key==='reach')subtitle('蓬蓬……！',Math.sin(Math.PI*t),216);
+   if(key==='reach')subtitle(t<.58?'蓬蓬……是你保護了我？':'等等，別走！',smooth(t*8)*smooth((1-t)*7),216);
  }
  if(during('dash','fade')){
    heroAt(x,125,false,true);counter(key,t);
+   if(key==='fade')subtitle('Eric！你也回來了！',smooth(t*8)*smooth((1-t)*5),112);
  }
  if(during('alone','dusk')){
    veil('#101530',.32*end);light(x,floor-119,326,during('alone','silence')?'#9093c787':'#ffc066bb');
@@ -471,8 +478,8 @@ function paint(){
      const left=key==='searchLeft'||key==='listen'||key==='walk'||(key==='call'&&t>.36)||(key==='reply'&&t<.35);
      if(during('alone','listen'))action(key==='alone'?'reach':'look',x,left);
      else if(during('thanks','silence')||key==='call'&&t<.36)action('sad',x);
-     else heroAt(x,134,left,key==='call'||key==='reply'&&t>.35);
-     const words={searchRight:'Eric……？',searchLeft:'蓬蓬……？',thanks:'謝謝你們……',wish:'我好想你們……還有好多話想跟你們說……'};
+     else heroAt(x,134,left,key==='call'||key==='walk'&&t<.55||key==='reply'&&t>.35);
+     const words={searchRight:'Eric……？',searchLeft:'蓬蓬……？',thanks:'謝謝你們……',memory:'以前我一喊，你們就會跑過來……',wish:t<.4?'我好想你們……':'還有好多話想跟你們說……'};
      if(words[key])subtitle(words[key],smooth((t-.08)*6)*smooth((1-t)*6),248);
      if(during('walk','run')){
        const u=span('walk','run');
@@ -480,7 +487,7 @@ function paint(){
      }
      if(key==='run')approach('run',911,555,t<.8?t/.9:1-(1-t)**2/.36,4);
    }else{
-     drift(480,floor,337,(ms/8000)%1,'#ffedbd');
+     drift(480,floor,337,span('welcome','dusk')*3,'#ffedbd');
      reunion(key==='dusk'?'cuddle':key,ms+(key==='dusk'?beats[at('cuddle')][1]*1000/60:0));
      if(key==='welcome')subtitle(t<.5?'蓬蓬……？Eric……？':'真的是你們……！',Math.abs(Math.sin(2*Math.PI*t)),245);
    }
