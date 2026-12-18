@@ -1,4 +1,4 @@
-// Patch 9.2 • V5 • isolated 3-6 runtime
+// Patch 9.3 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -70,11 +70,7 @@ function ringing(){
 function syncPause(){
  const paused=gameState!=='playing'||document.hidden;
  if(paused){F.stamp=null;window.sfxLoop?.('b36Air',false)}
- if(F.phase==='charge'){
-   const a=B.bgm?.BGM?.a;
-   if(paused){a?.pause();window.sfxLoop?.('b36Gather',false)}
-   else if(!muted()){if(a?.paused&&!a.ended&&!a.cueBlocked){a.play().catch(()=>{a.cueBlocked=true})}window.sfxLoop?.('b36Gather',true)}
- }
+ if(F.phase==='threat'||F.phase==='charge')pressure(!paused&&!muted());
  for(const a of Object.values(tracks)){
    a.muted=muted();
    if(paused&&!a.paused){a.resumeAfter=true;a.pause()}
@@ -84,8 +80,7 @@ function syncPause(){
 document.addEventListener?.('visibilitychange',()=>{if(F.running)syncPause()});
 const originalMusic=window.syncChapter3Bgm;
 if(originalMusic)window.syncChapter3Bgm=function(){
- if(F.running && B.active() && F.index>=at('burst'))return;
- if(F.running && F.phase==='charge' && gameState==='playing' && !document.hidden && B.bgm?.playing?.())return;
+ if(F.running && B.active())return;
  return originalMusic.apply(this,arguments);
 };
 // The battle renderer places pixel 400 of the 410 px idle image below the collision edge.
@@ -126,7 +121,6 @@ function cinematic(on){
 }
 function reset() {
  cinematic(false);
- const a=B.bgm?.BGM?.a;if(a){a.loop=true;a.volume=.42;a.muted=muted()}
  quiet();F.audioBlocked=null;F.fightFrames=0;
  Object.assign(F,{running:false,done:false,phase:null,frames:0,returned:false,preview:false,index:-1,saved:false});
  if(panel)panel.style.display='';
@@ -148,34 +142,39 @@ function mix(){
      air.g.gain.setTargetAtTime(.09*gain,SFX.ctx.currentTime,.07);
    }
  }
- if(k==='charge' && typeof sfxLoop==='function')sfxLoop('b36Inflation',true);
- if(k==='charge'){
-   const progress=smooth(F.frames/360),a=B.bgm?.BGM?.a;
-   if(a)a.volume=muted()?0:.46+.25*progress;
-   if(F.frames>=126&&!F.rumbled){F.rumbled=true;window.sfxPlay?.('b36Rumble',{vol:.85})}
+ if(k==='charge'&&F.frames>=126&&!F.rumbled){
+   F.rumbled=true;window.sfxPlay?.('b36Rumble',{vol:.74});
  }
  if(tracks.music&&during('dusk','black'))tracks.music.volume=.30*(1-smooth(span('dusk','black')));
 }
-// QA only. Analyse the game's own channels without changing their output routing.
-function meter(battle){
- const c=SFX.ctx;
- if(!c||!battle)return;
- const fx=c.createAnalyser(),music=c.createAnalyser();
- SFX.master.connect(fx);
- let stream,source;
- try{
-   stream=battle.captureStream();
-   if(stream.getAudioTracks().length){source=c.createMediaStreamSource(stream);source.connect(music)}
- }catch{}
- const buf=new Float32Array(2048);
- function peak(node){node.getFloatTimeDomainData(buf);let mx=0;for(const x of buf)mx=Math.max(mx,Math.abs(x));return mx.toFixed(4)}
- let samples=0;
- const id=setInterval(()=>{
-   if(++samples>=10||!F.running||F.phase!=='charge'){
-     clearInterval(id);SFX.master.disconnect(fx);source?.disconnect();stream?.getTracks().forEach(t=>t.stop());return;
-   }
-   console.info('[3-6 meter]',c.state,battle.currentTime.toFixed(2),peak(music),peak(fx),Object.keys(SFX.loops).join('/'));
- },550);
+// Sync pressure to the dialogue click, even when the player spends a long time reading.
+function pressure(on){
+ const charge=F.phase==='charge';
+ const rise=charge?smooth(F.frames/360):0;
+ function layer(key,enabled,level){
+   window.sfxLoop?.(key,enabled);
+   const loop=typeof SFX!=='undefined'&&SFX.loops?.[key];
+   if(loop&&enabled)loop.g.gain.setTargetAtTime(level,SFX.ctx.currentTime,.055);
+ }
+ layer('b36Air',on,charge ? .13+.08*rise:.10*smooth(F.frames/48));
+ layer('b36Gather',on&&charge,.22+.37*rise);
+ layer('b36Inflation',on&&charge,.32+.28*rise);
+}
+function finalHit(){
+ // Distinct from Eric's later magic impact. Keep the attack transient and drop the tail.
+ if(muted())return;
+ const strike=window.sfxPlay?.('b36BurstImpact',{vol:1.04});
+ const rubble=window.sfxPlay?.('b36Debris',{vol:.54});
+ if(strike?.src?.playbackRate)strike.src.playbackRate.value=.78;
+ if(typeof SFX==='undefined'||!SFX.ctx)return;
+ const now=SFX.ctx.currentTime;
+ for(const v of [strike,rubble]){
+   if(!v?.g)continue;
+   const g=v.g.gain;
+   g.setValueAtTime(g.value,now+.23);
+   g.exponentialRampToValueAtTime(.0001,now+.87);
+   v.src.stop(now+.9);
+ }
 }
 function enter(index){
  if(index>=beats.length){settle();return}
@@ -190,15 +189,9 @@ function enter(index){
  }
  if(F.audioBlocked&&!inCue(F.audioBlocked))F.audioBlocked=null;
  switch(F.phase){
- case 'charge':{
-   F.rumbled=false;window.sfxLoop?.('b36Gather',true);
-   B.bgm?.sync();
-   const battle=B.bgm?.BGM?.a;
-   if(battle){battle.cueBlocked=false;battle.loop=false;battle.muted=muted();if(battle.ended||battle.duration-battle.currentTime<7)battle.currentTime=0}
-   if(battle?.paused&&!muted())battle.play().catch(()=>{});
-   if(F.preview&&B.query.get('meter')==='1')meter(battle);
-   break;
- }
+ case 'last':finalHit();break;
+ case 'threat':pressure(!muted());break;
+ case 'charge':F.rumbled=false;pressure(!muted());break;
  case 'burst':stopFight();B.entrance.sfx('burst',{vol:1.18});break;
  case 'white':ringing();break;
  case 'reveal':window.sfxPlay?.('b36Debris',{vol:.20});break;
@@ -216,6 +209,7 @@ function begin() {
  F.autoRetry=false;F.preview=B.combat.C.hp>0 || quickView;
  quickView=false;
  F.running=true;
+ stopFight();
  cinematic(true);
  if(typeof player!=='undefined')player.vx=player.vy=0;
  window.sfxStopAllLoops?.();
@@ -290,7 +284,7 @@ function missing(){
  if(!muted()&&!B.allowMissing){
    for(const [name,a] of Object.entries(tracks))if(a.error||a.readyState<3)list.push(name);
    if(!B.sound.ready())list.push('effects');
-   if(B.bgm.BGM.status!=='ok')list.push('battle');
+
  }
  return list;
 }
@@ -302,7 +296,7 @@ function retryMissing(){
      a.src=a.src.split('?')[0]+'?retry='+Date.now();a.load();
    }
  }
- B.sound.batch(B.sound.boss);B.bgm.prepare();
+ B.sound.batch(B.sound.boss);
 }
 function waiting(){
  const list=missing();
@@ -622,7 +616,6 @@ window.draw=function(){
  if(F.running){
    cinematic(B.active());
    syncPause();
-   if((gameState!=='playing'||document.hidden)&&F.phase==='charge')window.sfxLoop?.('b36Inflation',false);
  }
  if(!isPlaying() && !(F.running&&B.active()&&gameState==='paused'))return oldDraw.apply(this,arguments);
  ctx.save();try{paint();}finally{ctx.restore();}

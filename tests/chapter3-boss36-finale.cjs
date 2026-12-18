@@ -24,16 +24,25 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
  if(mode==='victory')for(let i=31;i<36;i++)flow['stage'+i]={claimed:true,sec:i};
  let inflate=false,gas=false;
  w.sfxLoop=(k,on)=>{if(k==='b36Inflation'){inflate=on;if(on)gas=true}};
+ const sounds=[],loops=new Set(),loopFn=w.sfxLoop;
+ w.sfxLoop=(key,on)=>{loopFn(key,on);if(on)loops.add(key);else loops.delete(key)};
+ w.sfxPlay=k=>{sounds.push(k)};
+ B.bgm={stop:()=>sounds.push('stop'),sync:()=>assert.fail('battle resumed')};
+ w.syncChapter3Bgm=()=>assert.fail('battle sync leaked');
  let hidden=false;
  w.document.documentElement={classList:{toggle:(name,on)=>{assert.equal(name,'b36-cinematic');hidden=on}}};
  w.window=w;vm.runInNewContext(code,w);
  const F=B.finale;
  if(mode==='preview')w.update();else{w.update();assert.equal(live,1);B.setState('defeated');}
+ assert.deepEqual(sounds,['stop','b36BurstImpact','b36Debris']);
  assert.equal(F.phase,'last');assert.equal(B.combat.C.shots.length,0);
  w.gameState='paused';w.update();assert.equal(F.frames,0);w.gameState='playing';
  const press=()=>listeners[mode==='tap'?'pointerdown':'keydown']({target:w.canvas,code:'Enter',type:mode==='tap'?'pointerdown':'keydown',preventDefault:blank,stopImmediatePropagation:blank});
  const seen=new Set(),times={};let depth=0;w.ctx.save=()=>depth++;w.ctx.restore=()=>depth--;
  for(let i=0;i<8000&&!F.done;i++){
+   w.syncChapter3Bgm();
+   if(F.phase==='charge')assert.ok(loops.has('b36Gather')&&loops.has('b36Inflation'));
+   if(F.phase==='burst'||F.phase==='white')assert.equal(loops.size,0);
    times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);assert.equal(hidden,true);wall+=mode==='stutter'&&i%9===3?925:100;w.draw();assert.equal(depth,0);w.update();if(F.index<2){press();press()}
  }
  if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,35);if(mode==='stutter'){assert.ok(wall>=104000&&wall<108000,wall)}else if(mode==='slow'){assert.ok(Math.abs(times.white-42)<=1);assert.ok(Math.abs(times.silence-50)<=1);assert.ok(Math.abs(times.run-14)<=1);}else{assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);}assert.deepEqual(heard,['pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(hidden,false);assert.equal(returns,1);assert.equal(home,1);
@@ -41,6 +50,7 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
  if(mode==='retry')assert.equal(retries,3);assert.equal(inflate,false);assert.equal(gas,true);
  if(mode!=='slow'&&mode!=='stutter'){assert.equal(times.dusk,188);assert.equal(times.black,40);}
  assert.match(summary.title,/第二大陸結算/);assert.equal(summary.rows[0].text,mode==='victory'?'已通關 6 / 6 關':mode==='preview'?'已通關 1 / 6 關':'已通關 2 / 6 關');
+ assert.equal(sounds.filter(k=>k==='b36BurstImpact').length,1);
  const order=[...seen];for(const [a,b] of [['wide','push'],['reach','dash'],['searchLeft','thanks'],['listen','thanks'],['cuddle','dusk']])assert.ok(order.indexOf(a)>=0&&order.indexOf(a)<order.indexOf(b));
  assert.equal(flow.stage36Clears,mode==='preview'?undefined:1);assert.equal(flow.stage35.claimed,true);
  assert.equal(w.h2MapState().cleared.has('3-6'),mode!=='preview');
