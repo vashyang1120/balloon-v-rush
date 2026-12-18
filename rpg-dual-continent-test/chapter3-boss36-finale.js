@@ -1,4 +1,4 @@
-// Patch 9.1 • V5 • isolated 3-6 runtime
+// Patch 9.2 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -121,7 +121,11 @@ function restore() {
  B.entrance.R.stolen=false;
  F.returned=true;
 }
+function cinematic(on){
+ document.documentElement?.classList.toggle('b36-cinematic',on);
+}
 function reset() {
+ cinematic(false);
  const a=B.bgm?.BGM?.a;if(a){a.loop=true;a.volume=.42;a.muted=muted()}
  quiet();F.audioBlocked=null;F.fightFrames=0;
  Object.assign(F,{running:false,done:false,phase:null,frames:0,returned:false,preview:false,index:-1,saved:false});
@@ -212,6 +216,7 @@ function begin() {
  F.autoRetry=false;F.preview=B.combat.C.hp>0 || quickView;
  quickView=false;
  F.running=true;
+ cinematic(true);
  if(typeof player!=='undefined')player.vx=player.vy=0;
  window.sfxStopAllLoops?.();
  window.sfxStopLevelClear?.();window.stopOrangeKingVictoryJingle?.();
@@ -266,7 +271,7 @@ function settle(){
    F.saved=!!((!c34.devSnap || c34.devBagMode) && saveInventory());
  }
  const summary=islandSummary(flow);
- gameState='clear';advClearHeldInput();window.hidePauseBtn?.();
+ gameState='clear';cinematic(false);advClearHeldInput();window.hidePauseBtn?.();
  H2.enterPending=false;H2.pendingSummary=null;
  openHomeScreen('clear');
  if(B.island){
@@ -615,6 +620,7 @@ function paint(){
 }
 window.draw=function(){
  if(F.running){
+   cinematic(B.active());
    syncPause();
    if((gameState!=='playing'||document.hidden)&&F.phase==='charge')window.sfxLoop?.('b36Inflation',false);
  }

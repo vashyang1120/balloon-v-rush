@@ -24,6 +24,8 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
  if(mode==='victory')for(let i=31;i<36;i++)flow['stage'+i]={claimed:true,sec:i};
  let inflate=false,gas=false;
  w.sfxLoop=(k,on)=>{if(k==='b36Inflation'){inflate=on;if(on)gas=true}};
+ let hidden=false;
+ w.document.documentElement={classList:{toggle:(name,on)=>{assert.equal(name,'b36-cinematic');hidden=on}}};
  w.window=w;vm.runInNewContext(code,w);
  const F=B.finale;
  if(mode==='preview')w.update();else{w.update();assert.equal(live,1);B.setState('defeated');}
@@ -32,9 +34,9 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
  const press=()=>listeners[mode==='tap'?'pointerdown':'keydown']({target:w.canvas,code:'Enter',type:mode==='tap'?'pointerdown':'keydown',preventDefault:blank,stopImmediatePropagation:blank});
  const seen=new Set(),times={};let depth=0;w.ctx.save=()=>depth++;w.ctx.restore=()=>depth--;
  for(let i=0;i<8000&&!F.done;i++){
-   times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);wall+=mode==='stutter'&&i%9===3?925:100;w.draw();assert.equal(depth,0);w.update();if(F.index<2){press();press()}
+   times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);assert.equal(hidden,true);wall+=mode==='stutter'&&i%9===3?925:100;w.draw();assert.equal(depth,0);w.update();if(F.index<2){press();press()}
  }
- if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,35);if(mode==='stutter'){assert.ok(wall>=104000&&wall<108000,wall)}else if(mode==='slow'){assert.ok(Math.abs(times.white-42)<=1);assert.ok(Math.abs(times.silence-50)<=1);assert.ok(Math.abs(times.run-14)<=1);}else{assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);}assert.deepEqual(heard,['pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
+ if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,35);if(mode==='stutter'){assert.ok(wall>=104000&&wall<108000,wall)}else if(mode==='slow'){assert.ok(Math.abs(times.white-42)<=1);assert.ok(Math.abs(times.silence-50)<=1);assert.ok(Math.abs(times.run-14)<=1);}else{assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);}assert.deepEqual(heard,['pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(hidden,false);assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
  if(mode==='retry')assert.equal(retries,3);assert.equal(inflate,false);assert.equal(gas,true);
  if(mode!=='slow'&&mode!=='stutter'){assert.equal(times.dusk,188);assert.equal(times.black,40);}
@@ -43,6 +45,6 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
  assert.equal(flow.stage36Clears,mode==='preview'?undefined:1);assert.equal(flow.stage35.claimed,true);
  assert.equal(w.h2MapState().cleared.has('3-6'),mode!=='preview');
  B.setState('defeated');press();assert.equal(home,1);w.h2Go();assert.equal(replays,1);
- B.hooks.reset.forEach(fn=>fn());assert.equal(F.done,false);assert.equal(F.returned,false);
+ B.hooks.reset.forEach(fn=>fn());assert.equal(F.done,false);assert.equal(hidden,false);assert.equal(F.returned,false);
  console.log('PASS',mode,seen.size);
 }

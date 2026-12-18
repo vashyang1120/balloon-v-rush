@@ -1229,13 +1229,37 @@ function encounterHurt(lethal=false,damage=1){
   showFailedOverlay();
   return true;
 }
+// Keep the western tutorial's cue independent of the hero's facing.
+// Reversing mid-jump is intentional: the two steps lead to the press.
+const pressSwitch=surface.controls.find(c=>c.id==='press');
+const pressDeck=surface.decks.find(d=>d.y===pressSwitch.y&&d.x<=pressSwitch.x&&pressSwitch.x<d.x+d.w);
+const approachStep=surface.decks.find(d=>d.x<pressDeck.x&&d.x+d.w>=pressDeck.x-9);
+function westLesson(){return (lessonSwarmId??'west')==='west'}
+function overPressRoute(){
+  if(!westLesson())return false;
+  const jump=pressed.Space||pressed.ArrowUp||!p.ground;
+  const left=jump?surface.well.right:approachStep.x-9;
+  return p.x>left&&p.x<surface.crusher.right+9&&(jump||p.y<=approachStep.y+.5);
+}
+function onPressLevel(){
+  if(!p.ground)return false;
+  const moving=surface.crusherDeck(surfaceState);
+  return surfaceState.standingOn==='press'||[pressDeck,moving].some(d=>
+    p.x>d.x-9&&p.x<d.x+d.w+9&&Math.abs(p.y-d.y)<.5&&d.y<=approachStep.y);
+}
+function observePressEscape(swarm){
+  swarm.face=-1;swarm.patrolOnly=true;
+  finishScarabEscape();
+  p.vx=0;p.run=false;
+  dialog('小V',[rpgLine('surprised','呼……好險喔！不知道聖甲蟲還會不會回來……')],[],'scarab-press-safe');
+}
 function beginScarabLesson(swarm=dungeonEncounter.swarms[0]){
   p.vx=0;p.run=false;
   lessonSwarmId=swarm.id;
   scarabLesson='intro';
   const guide=()=>{
     play();
-    p.face=p.x<swarm.x?-1:1;
+    p.face=westLesson()?-1:1;
     scarabLesson='guide';
     lastMobile.left=!!mobileBtn.left;lastMobile.right=!!mobileBtn.right;
   };
@@ -1280,6 +1304,7 @@ function observeScarabWell(){
   return true;
 }
 function beginScarabWarning(){
+  if(westLesson())p.face=-1;
   p.vx=0;p.run=false;
   scarabWarningTouch=isTouchPlayDevice()||lastInputTouch;
   dialog('小V',[{...rpgLine('panic','快被聖甲蟲追到了!!!'),instant:true}],[],'scarab-warning',()=>{
@@ -1287,7 +1312,7 @@ function beginScarabWarning(){
     play();
     scarabLesson='guide';
     // A finger already resting on the D-pad must release and press again.
-    lastMobile.left=!!mobileBtn.left;
+    lastMobile.left=!!mobileBtn.left;lastMobile.right=!!mobileBtn.right;
   });
   if(rpgActive?.id==='c35:scarab-warning'&&!scarabWarningTouch){
     document.querySelector('#rpg-overlay .rpg-next').style.display='none';
@@ -1344,7 +1369,15 @@ function updateSurfaceSwarms(){
     const lesson=scarabLesson==='chase'&&(lessonSwarmId??'west')===swarm.id;
     if(west)encounters.setWestSwarmTerrain(swarm,templeState().wellOpened===true);
     const cross=west?null:(from,to)=>surface.crossGate(surfaceState,from,to,swarm.y,scarabHitHeight,encounters.swarmHalfWidth);
-    const sanctuary=encounters.stepSwarm(swarm,p,lesson,cross);
+    // Above the chase path the swarm runs under the player instead of
+    // stopping at their x or turning around to track the return jump.
+    const bypass=lesson&&west&&overPressRoute();
+    const target=bypass&&p.x>approachStep.x-9&&p.y<=approachStep.y+.5?{...p,x:Math.max(swarm.left,swarm.x-200),vx:0}:p;
+    const sanctuary=encounters.stepSwarm(swarm,target,lesson,cross);
+    if(bypass&&onPressLevel()&&swarm.x+encounters.swarmHalfWidth<p.x-player.w/2){
+      observePressEscape(swarm);
+      return true;
+    }
     if(lesson&&sanctuary==='well')scarabWellBlocked={side:p.x<swarm.x?-1:1,swarm};
     if(lesson&&scarabWellBlocked&&scarabWellBlocked.swarm===swarm&&templeState().wellOpened&&p.ground&&
       (scarabWellBlocked.side<0?p.x<surface.well.left-9:p.x>surface.well.right+9)){
@@ -1358,7 +1391,7 @@ function updateSurfaceSwarms(){
     // A player who outruns the west swarm to the east may continue exploring.
     // Do not invent a shrine discovery or trap them in a tutorial beyond its patrol.
     if(lesson&&west&&p.x>swarm.right+245&&p.ground){finishScarabEscape();continue;}
-    if(lesson&&(isTouchPlayDevice()||lastInputTouch)&&!encounters.protectedBy(p.x)&&!horizontalInput()&&Math.abs(swarm.x-p.x)<102){
+    if(lesson&&!bypass&&(isTouchPlayDevice()||lastInputTouch)&&!encounters.protectedBy(p.x)&&!horizontalInput()&&Math.abs(swarm.x-p.x)<102){
       beginScarabWarning();
       return true;
     }
@@ -2428,11 +2461,11 @@ function update(){
   if(inFinalShaft()){shaftFireClock++;if(shaftHurtFrames>0)shaftHurtFrames--;}
   else{shaftFallOrigin=null;shaftKnockFrames=shaftHurtFrames=0;stopShaftClimb();}
   if(scarabLesson==='guide'){
-    if(!pressed.ArrowLeft&&!pressed.KeyA&&!pressed.ArrowRight&&!pressed.KeyD){pressed={};return;}
+    if(westLesson()?!(pressed.ArrowLeft||pressed.KeyA):!(pressed.ArrowRight||pressed.KeyD)){pressed={};return;}
     pressed={};
     scarabLesson='chase';
   }
-  if(scarabLesson==='chase'&&!(isTouchPlayDevice()||lastInputTouch)&&!horizontalInput()&&!scarabWellBlocked){
+  if(scarabLesson==='chase'&&!overPressRoute()&&!(isTouchPlayDevice()||lastInputTouch)&&!horizontalInput()&&!scarabWellBlocked){
     beginScarabWarning();
     return;
   }
@@ -2521,15 +2554,24 @@ function update(){
       crushed.crushFace=crushed.face;
       crushed.crushCenterX=scarabVisibleCenter(crushed);
       if(scarabLesson==='chase'&&(lessonSwarmId??'west')==='west')finishScarabEscape();
+      if(!templeState().crusherHitSeen)crusherKnowledgePending='hit';
       sfxPlay('hammerHit');
     }
-    if(previousPressDirection===1&&surfaceState.crusher.direction===-1&&
+    if(crusherKnowledgePending!=='hit'&&previousPressDirection===1&&surfaceState.crusher.direction===-1&&
        surface.crusher.right>=cam&&surface.crusher.left<=cam+W&&!templeState().crusherSeen){
-      crusherKnowledgePending=true;
+      crusherKnowledgePending='empty';
     }
     const crushedAt=dungeonEncounter.swarms[0].crushedAt;
     if(crusherKnowledgePending&&(crushedAt===undefined||t-crushedAt>=36)){
-      crusherKnowledgePending=false;templeState().crusherSeen=true;persistTemple();
+      const hit=crusherKnowledgePending==='hit';
+      crusherKnowledgePending=false;
+      templeState().crusherSeen=true;
+      if(hit)templeState().crusherHitSeen=true;
+      persistTemple();
+      if(hit){
+        dialog('小V',[rpgLine('surprised','原來可以這樣壓扁聖甲蟲!!')],[],'crusher-hit');
+        return;
+      }
       dialog('小V',[rpgLine('surprised','咦！這個{g:機關}會快速下壓耶！'),
         rpgLine('confused','會有什麼用呢……？')],[],'crusher-first');
       return;
@@ -3880,7 +3922,7 @@ function drawParasitePulse(){
 }
 function drawScarabGuide(){
   if(scarabLesson!=='guide'&&mode!=='scarab-warning')return;
-  const direction=p.face<0?-1:1;
+  const direction=westLesson()?-1:1;
   const x=p.x+direction*(86+Math.sin(t*.17)*9), y=p.y-95;
   g.save();
   g.translate(x,y);g.scale(-direction,1);g.translate(-x,-y);
@@ -4096,7 +4138,7 @@ const touch=isTouchPlayDevice()||lastInputTouch;
 const ladderContext=mode==='play'&&!shaftExitTravel&&inFinalShaft()&&(shaftClimb||shaftLadderNear(p.x,p.y));
 $('climbControls').hidden=!touch||!ladderContext;
 $('interact').hidden=!context||!touch||ladderContext;
-const message=scarabLesson==='guide'?(touch?'按方向鍵逃跑':'按 ← / → 或 A / D 逃跑'):
+const message=scarabLesson==='guide'?(westLesson()?(touch?'按住 ← 往左逃！':'按住 ← 或 A 往左逃！'):(touch?'按住 → 往右逃！':'按住 → 或 D 往右逃！')):
   t<toastEnd?toast:ladderContext?(touch?'按住 ↑／↓ 爬梯，方向鍵離開':'↑／↓（W／S）爬梯，左右離開'):attached?
   (touch?'按住「浮」，同時按左／右移動':'按住 Z 浮空，同時按左／右移動'):
   guardContext?guardInteractHint(touch):context&&!touch?'互動（E）':'';
@@ -4339,7 +4381,7 @@ native('rpgHandleKey',base=>function(event){
   if(!active||rpgActive?.id!=='c35:scarab-warning'||scarabWarningTouch)return base.apply(this,arguments);
   event.preventDefault();
   if(!event.repeat&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&
-    (['ArrowLeft','KeyA','ArrowRight','KeyD'].includes(event.code))){
+    ((westLesson()?['ArrowLeft','KeyA']:['ArrowRight','KeyD']).includes(event.code))){
     rpgClose('finished');
     keys[event.code]=pressed[event.code]=true;
   }
@@ -4555,6 +4597,11 @@ if(advDevMode()&&window.c35LaunchQa){
       if(scenario==='p1-vendor-buy'){
         scene='under';landed=true;at(SHOP-80);playerInventory.coins=Math.max(50,playerInventory.coins);
         openShop();return;
+      }
+      if(scenario==='p1-press-escape'){
+        at(pressDeck.x+26,pressDeck.y);p.face=1;west.activated=true;
+        west.x=surface.crusher.right;west.face=-1;lessonSwarmId='west';scarabLesson='chase';
+        return;
       }
       if(scenario==='p1-well-escape'||scenario==='p1-pompom-escape'){
         if(scenario==='p1-well-escape')openWellFor('underground');

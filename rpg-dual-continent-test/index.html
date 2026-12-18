@@ -7,6 +7,14 @@
   <link rel="stylesheet" href="style.css?v=adventure-v0.4.13-asset-loading-stability-release-1" />
   <!-- Firebase SDK（與其他品牌遊戲共用同一 project）-->
   <!-- v0.4.0：不載入舊 Firebase（遊戲宇宙版不讀寫 vparty-rhythm-game 的任何資料）；玩家身份改用遊戲宇宙共用 SDK（同網域、唯讀 API） -->
+  <style>
+    /* The canvas still receives dialogue taps. Pause and fullscreen stay available. */
+    html.b36-cinematic #mobile-controls, html.b36-cinematic #c35-ui,
+    html.b36-cinematic #game-wrapper .ctrl-btn, html.b36-cinematic #b36-aim-stick {
+      display: none !important;
+      pointer-events: none !important;
+    }
+  </style>
 </head>
 <body>
 
@@ -736,7 +744,7 @@
   resizeGame();
   checkOrientation();
   </script>
-<script src="chapter3-temple-entry.js?v=ch3-6-p90"></script>
+<script src="chapter3-temple-entry.js?v=ch3-6-p92"></script>
   <script src="qa-test-tool.js?v=chapter3-temple-it3-rev9-p4-bc"></script>
 <script src="chapter3-boss36-input.js?v=ch3-6-boss-ht3"></script>
 <script src="../assets/adventure/keyboard-weapon-switch.js?v=chapter3-temple-it3-rev3"></script>
@@ -750,7 +758,7 @@
 <script src="chapter3-boss36-intro.js?v=ch3-6-boss-ht3"></script>
 <script src="chapter3-boss36-entrance.js?v=ch3-6-p6-preview1"></script>
 <script src="chapter3-boss36-tutorial.js?v=ch3-6-boss-ht3"></script>
-<script src="chapter3-boss36-finale.js?v=ch3-6-p91"></script>
+<script src="chapter3-boss36-finale.js?v=ch3-6-p92"></script>
 <script src="chapter3-island-results.js?v=ch3-6-p90"></script>
 <script src="chapter3-playback.js?v=ch3-6-p91"></script>
 </body>

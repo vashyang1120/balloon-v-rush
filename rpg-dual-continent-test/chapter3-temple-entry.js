@@ -24,7 +24,7 @@
     'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
     'temple-dual-gates','temple-parasite','temple-rescue','temple-failed',
     'temple-sword-guard','temple-hammer-guard','temple-crusher','temple-ground-hydrogen',
-    'p1-vendor-buy','p1-well-escape','p1-pompom-escape','p1-eric-escape','p1-infection-known','p1-infection-unknown','p1-rescue-pompom','p1-rescue-eric','p1-crusher-empty','p1-crusher-hit','p2-parasite-full','p2-parasite-one','p2-gate-motion'
+    'p1-vendor-buy','p1-well-escape','p1-pompom-escape','p1-eric-escape','p1-infection-known','p1-infection-unknown','p1-rescue-pompom','p1-rescue-eric','p1-press-escape','p1-crusher-empty','p1-crusher-hit','p2-parasite-full','p2-parasite-one','p2-gate-motion'
   ].includes(query.get('qago')) ? query.get('qago') : null;
   window.c35HandlesQaAtGate=Boolean(directQa);
   let loading;
@@ -36,7 +36,7 @@
         }),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple-encounters','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=ch3-6-p90'
+            async:false,src:script+'.js?v=ch3-6-p92'
           }))
 
       ];
