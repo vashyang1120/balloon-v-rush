@@ -1,4 +1,4 @@
-// Patch 8.2 • V5 • isolated 3-6 runtime
+// Patch 8.3 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -37,15 +37,26 @@ function loadSound(){
  }
 }
 const muted=()=>typeof SFX!=='undefined' && SFX.muted;
-function play(name){
+function inCue(name){
+ return F.running && ({temple:during('reveal','wish'),pom:during('call','walk'),eric:during('reply','run'),music:during('walk','dusk')})[name];
+}
+function play(name,retry=false){
  const a=tracks[name]; if(!a || muted())return;
  a.volume=name==='temple'?0:name==='music' ? .30:.82;
  a.currentTime=0;
- a.play().then(()=>console.info('[3-6 finale] playing '+name)).catch(()=>{F.audioBlocked=name;console.warn('[3-6 finale] blocked '+name)});
+ const ticket=a.ticket=(a.ticket||0)+1;
+ a.play().then(()=>console.info('[3-6 finale] playing '+name)).catch(err=>{
+   if(ticket!==a.ticket||!inCue(name)||a.resumeAfter)return;
+   if(err?.name==='NotAllowedError'){F.audioBlocked=name;return}
+   if(!retry){
+     a.src=a.src.split('?')[0]+'?retry=1';a.load();play(name,true);return;
+   }
+   console.warn('[3-6 finale] audio failed',name,err?.name,a.error?.code);
+ });
 }
 let tone;
 function quiet(){
- for(const a of Object.values(tracks)){a.resumeAfter=false;a.pause();a.currentTime=0;}
+ for(const a of Object.values(tracks)){a.ticket=(a.ticket||0)+1;a.resumeAfter=false;a.pause();a.currentTime=0;}
  if(tone){try{tone.stop()}catch{}tone=null;}
 }
 function ringing(){
@@ -69,6 +80,7 @@ document.addEventListener?.('visibilitychange',()=>{if(F.running)syncPause()});
 const originalMusic=window.syncChapter3Bgm;
 if(originalMusic)window.syncChapter3Bgm=function(){
  if(F.running && B.active() && F.index>=at('burst'))return;
+ if(F.running && F.phase==='charge' && gameState==='playing' && !document.hidden && B.bgm?.playing?.())return;
  return originalMusic.apply(this,arguments);
 };
 // The battle renderer places pixel 400 of the 410 px idle image below the collision edge.
@@ -116,7 +128,7 @@ function stopFight(){
 function mix(){
  const k=F.phase;
  if(k==='charge' && typeof sfxLoop==='function')sfxLoop('b36Inflation',true);
- if(tracks.temple){
+ if(tracks.temple && during('reveal','wish')){
    let gain=.25;
    if(k==='reveal')gain*=smooth(F.frames/150);
    if(during('alone','listen'))gain*=1-.52*smooth(span('alone','listen'));
@@ -129,8 +141,14 @@ function enter(index){
  if(index>=beats.length){settle();return}
  F.stamp=typeof performance==='undefined'?null:performance.now();
  F.index=index;F.phase=beats[index][0];F.frames=0;
+ if(F.audioBlocked&&!inCue(F.audioBlocked))F.audioBlocked=null;
  switch(F.phase){
- case 'charge':B.bgm?.sync();break;
+ case 'charge':{
+   B.bgm?.sync();
+   const battle=B.bgm?.BGM?.a;
+   if(battle?.paused&&!muted())battle.play().catch(()=>{});
+   break;
+ }
  case 'burst':stopFight();B.entrance.sfx('burst');break;
  case 'white':ringing();break;
  case 'reveal':play('temple');break;
@@ -214,10 +232,11 @@ function advance(){
  if(F.phase==='threat' && typeof SFX!=='undefined')SFX.ctx?.resume?.();
  if(F.phase==='threat'){
    for(const a of Object.values(tracks)){
-     if(!a.readyState)continue;
-     a.muted=true;
+     if(a.error){a.src=a.src.split('?')[0]+'?reload=1';a.load()}
+     if(!a.readyState||typeof a.volume!=='number')continue;
+     a.volume=0;a.muted=muted();
      const pending=a.play();a.pause();a.currentTime=0;
-     pending?.catch(()=>{});a.muted=muted();
+     pending?.catch(()=>{});
    }
    if(F.preview && cue==='farewell'){restore();stopFight();play('temple');enter(at('alone'));return}
    if(F.preview && cue==='counter'){stopFight();play('temple');enter(at('reach'));return}
@@ -243,7 +262,7 @@ window.update=function(){
    const beat=beats[F.index];
    // Keep cues on the audio clock even on displays below or above 60 Hz.
    const now=typeof performance==='undefined'?null:performance.now();
-   const delta=F.stamp==null?1:Math.max(0,Math.min(15,(now-F.stamp)*.06));
+   const delta=F.stamp==null?1:Math.max(0,Math.min(30,(now-F.stamp)*.06));
    F.stamp=now;F.frames+=delta;
    if(F.frames>=beat[1]&&!beat[2]){const extra=F.frames-beat[1];enter(F.index+1);if(F.running)F.frames=extra;}
    return;

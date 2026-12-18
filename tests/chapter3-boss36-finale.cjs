@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'), vm=require('node:vm'),fs=require('node:fs');
 const code=fs.readFileSync(require('path').join(__dirname,'../rpg-dual-continent-test/chapter3-boss36-finale.js'),'utf8');
-for(const mode of ['victory','preview','failed-save','tap','slow']){
+for(const mode of ['victory','preview','failed-save','tap','slow','retry']){
  const blank=()=>{},listeners={},flow={stage35:{claimed:true}};
  let saves=0,returns=0,home=0,replays=0,live=0;
  const B={active:()=>true,query:{get:k=>mode==='preview'?'ending':null},
@@ -18,8 +18,8 @@ for(const mode of ['victory','preview','failed-save','tap','slow']){
    B.assetLog={};B.loadArt=(k,path)=>{B.images[k]={naturalWidth:800,naturalHeight:640};B.assetLog[k]={status:'ok'}};
  }
  let wall=0;if(mode==='slow')w.performance={now:()=>wall};
- const heard=[];w.document.baseURI='https://example.org/rpg-dual-continent-test/';w.URL=URL;
- w.Audio=class {constructor(src){this.src=src;this.readyState=4;this.paused=true}load(){}pause(){this.paused=true}play(){this.paused=false;if(!this.muted)heard.push(this.src.split('/').pop());return Promise.resolve()}};
+ let retries=0;const heard=[];w.document.baseURI='https://example.org/rpg-dual-continent-test/';w.URL=URL;
+ w.Audio=class {constructor(src){this.src=src;this.volume=1;this.readyState=4;this.paused=true}load(){}pause(){this.paused=true}play(){if(mode==='retry'&&(this.volume>0||this.ticket)&&!this.muted&&!this.src.includes('?retry=1')){retries++;return {then(){return {catch(fn){fn({name:'NotSupportedError'})}}}}}this.paused=false;if(this.ticket&&!this.muted)heard.push(this.src.split('/').pop().split('?')[0]);return Promise.resolve()}};
  let summary;w.h2ShowSummary=s=>{summary=s;home++};
  if(mode==='victory')for(let i=31;i<36;i++)flow['stage'+i]={claimed:true,sec:i};
  let inflate=false,gas=false;
@@ -36,7 +36,7 @@ for(const mode of ['victory','preview','failed-save','tap','slow']){
  }
  if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,35);if(mode==='slow'){assert.ok(Math.abs(times.white-42)<=1);assert.ok(Math.abs(times.silence-50)<=1);assert.ok(Math.abs(times.run-14)<=1);}else{assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);}assert.deepEqual(heard,['bgm_temple_ruins.mp3','pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
- assert.equal(inflate,false);assert.equal(gas,true);
+ if(mode==='retry')assert.equal(retries,4);assert.equal(inflate,false);assert.equal(gas,true);
  if(mode!=='slow'){assert.equal(times.dusk,188);assert.equal(times.black,40);}
  assert.match(summary.title,/第二大陸結算/);assert.equal(summary.rows[0].text,mode==='victory'?'已通關 6 / 6 關':mode==='preview'?'已通關 1 / 6 關':'已通關 2 / 6 關');
  const order=[...seen];for(const [a,b] of [['wide','push'],['reach','dash'],['searchLeft','thanks'],['listen','thanks'],['cuddle','dusk']])assert.ok(order.indexOf(a)>=0&&order.indexOf(a)<order.indexOf(b));
