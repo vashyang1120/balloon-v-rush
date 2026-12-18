@@ -475,7 +475,24 @@ function loadAll() {
   for (const [key, file] of Object.entries(ART.temple)) loadArt(key, file);
   if (useReference) for (const [key, file] of Object.entries(ART.boss)) loadArt(key, file);
 }
-function startArena(qa, continuous = false) {
+function startArena(qa, continuous = false, prepared = false) {
+  if(continuous && !prepared && B36.prepareArena){
+    if(document.getElementById('c36-prepare'))return;
+    const overlay=document.createElement('div');
+    overlay.id='c36-prepare';overlay.className='hv-ui-overlay';overlay.style.cssText='display:flex;z-index:15000';
+    const box=document.createElement('div');box.className='hv-ui-card';overlay.append(box);document.body.append(overlay);
+    const proceed=()=>{overlay.remove();startArena(qa,true,true)};
+    const prepare=async()=>{
+      box.textContent='正在準備神殿深處的畫面和音效…';
+      const missing=await B36.prepareArena().catch(()=>['audio']);
+      if(!missing.length){proceed();return}
+      box.textContent='尚有 '+missing.length+' 項素材未載入';
+      for(const [name,action] of [['重新載入',prepare],['略過缺少的素材',()=>{B36.allowMissing=true;proceed()}]]){
+        const btn=document.createElement('button');btn.type='button';btn.className='hv-ui-btn';btn.textContent=name;btn.onclick=action;box.append(btn)
+      }
+    };
+    prepare();return;
+  }
   const idx = getLevelIndexByStageId(STAGE_ID);
   // Isolated QA bag (existing developer test-bag system, guest sandbox only): the cumulative 3-1…3-5 equipment.
   if (!continuous) c34DevBegin('3-5', '3-6-qa');

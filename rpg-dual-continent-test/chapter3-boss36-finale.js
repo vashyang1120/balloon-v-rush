@@ -1,4 +1,4 @@
-// Patch 9 • V5 • isolated 3-6 runtime
+// Patch 9.1 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -69,7 +69,7 @@ function ringing(){
 }
 function syncPause(){
  const paused=gameState!=='playing'||document.hidden;
- if(paused)F.stamp=null;
+ if(paused){F.stamp=null;window.sfxLoop?.('b36Air',false)}
  if(F.phase==='charge'){
    const a=B.bgm?.BGM?.a;
    if(paused){a?.pause();window.sfxLoop?.('b36Gather',false)}
@@ -129,12 +129,21 @@ function reset() {
 }
 B.hooks.reset.push(reset);
 function stopFight(){
+ window.sfxLoop?.('b36Air',false);
  window.sfxLoop?.('b36Gather',false);
  B.bgm?.stop();window.stopChapter3Bgm?.();
  if(typeof sfxLoop==='function')sfxLoop('b36Inflation',false);
 }
 function mix(){
  const k=F.phase;
+ if(during('reveal','wish')&&typeof SFX!=='undefined'&&SFX.loops){
+   window.sfxLoop?.('b36Air',true);
+   const air=SFX.loops.b36Air;
+   if(air){
+     const gain=k==='reveal'?smooth(F.frames/166):during('alone','wish')?1-smooth(span('alone','wish')):1;
+     air.g.gain.setTargetAtTime(.09*gain,SFX.ctx.currentTime,.07);
+   }
+ }
  if(k==='charge' && typeof sfxLoop==='function')sfxLoop('b36Inflation',true);
  if(k==='charge'){
    const progress=smooth(F.frames/360),a=B.bgm?.BGM?.a;
@@ -142,6 +151,27 @@ function mix(){
    if(F.frames>=126&&!F.rumbled){F.rumbled=true;window.sfxPlay?.('b36Rumble',{vol:.85})}
  }
  if(tracks.music&&during('dusk','black'))tracks.music.volume=.30*(1-smooth(span('dusk','black')));
+}
+// QA only. Analyse the game's own channels without changing their output routing.
+function meter(battle){
+ const c=SFX.ctx;
+ if(!c||!battle)return;
+ const fx=c.createAnalyser(),music=c.createAnalyser();
+ SFX.master.connect(fx);
+ let stream,source;
+ try{
+   stream=battle.captureStream();
+   if(stream.getAudioTracks().length){source=c.createMediaStreamSource(stream);source.connect(music)}
+ }catch{}
+ const buf=new Float32Array(2048);
+ function peak(node){node.getFloatTimeDomainData(buf);let mx=0;for(const x of buf)mx=Math.max(mx,Math.abs(x));return mx.toFixed(4)}
+ let samples=0;
+ const id=setInterval(()=>{
+   if(++samples>=10||!F.running||F.phase!=='charge'){
+     clearInterval(id);SFX.master.disconnect(fx);source?.disconnect();stream?.getTracks().forEach(t=>t.stop());return;
+   }
+   console.info('[3-6 meter]',c.state,battle.currentTime.toFixed(2),peak(music),peak(fx),Object.keys(SFX.loops).join('/'));
+ },550);
 }
 function enter(index){
  if(index>=beats.length){settle();return}
@@ -160,8 +190,9 @@ function enter(index){
    F.rumbled=false;window.sfxLoop?.('b36Gather',true);
    B.bgm?.sync();
    const battle=B.bgm?.BGM?.a;
-   if(battle){battle.loop=false;battle.muted=muted();if(battle.ended||battle.duration-battle.currentTime<7)battle.currentTime=0}
+   if(battle){battle.cueBlocked=false;battle.loop=false;battle.muted=muted();if(battle.ended||battle.duration-battle.currentTime<7)battle.currentTime=0}
    if(battle?.paused&&!muted())battle.play().catch(()=>{});
+   if(F.preview&&B.query.get('meter')==='1')meter(battle);
    break;
  }
  case 'burst':stopFight();B.entrance.sfx('burst',{vol:1.18});break;

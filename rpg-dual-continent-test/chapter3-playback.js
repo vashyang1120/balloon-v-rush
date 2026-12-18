@@ -7,8 +7,9 @@ if(!B)return;
 const direct=B.query.get('ch3test')==='3-6';
 const common='jump land run playerHurt hammerSwing swordSwing coinPickup balloonPickup balloonPop dialogOpen dialogNext dogBark secretDiscovered levelClear'.split(' ');
 const field='scorpionHurt swordHit hammerHit c2UmbrellaBlock c2WindVentLoop c2TreeHammerHit c2TreeCreaking c2TreeGroundImpact wsCharge wsFlying'.split(' ');
-const boss='b36H2Explosion b36BurstImpact b36Rumble b36Inflation chargeUp cannonFire c2UmbrellaBlock ringGet b36Steal b36Debris b36Reveal'.split(' ');
+const boss='c2WindVentLoop b36H2Explosion b36BurstImpact b36Rumble b36Inflation chargeUp cannonFire c2UmbrellaBlock ringGet b36Steal b36Debris b36Reveal'.split(' ');
 SFX_DEFS.b36Inflation={path:'chapter3/temple/sfx_gas_inflate_loop.mp3',vol:.74,loop:true};
+SFX_DEFS.b36Air={...SFX_DEFS.c2WindVentLoop,bufferOf:'c2WindVentLoop',vol:.09};
 SFX_DEFS.b36Gather={...SFX_DEFS.chargeUp,bufferOf:'chargeUp',vol:.40};
 const pending=new Map();
 function prepare(key){
@@ -52,20 +53,25 @@ window.sfxLoad=function(key){
  return originalLoad.apply(this,arguments);
 };
 const gate=window.startAdventureFromGate;
+const prepareArena=async()=>{
+ const [missing]=await Promise.all([batch([...boss,...B.entrance.E.stepSounds,...common]),B.bgm.prepare(),B.skyguard.load()]);
+ if(B.bgm.BGM.status!=='ok')missing.push('battle');
+ if(!B.skyguard.ready('icon')||!B.skyguard.ready('cutin'))missing.push('skyguard');
+ return missing;
+};
+B.prepareArena=prepareArena;
 let busy=false,initial=false,failed=[];
 function button(){
  const go=document.getElementById('btn-start-gate-go');
  if(!go||initial)return;
  go.disabled=busy;
- go.textContent=busy?'正在準備音效…':failed.length?'重新載入音效（'+failed.length+'）':'▶ 開始冒險';
+ go.textContent=busy?'正在準備畫面和音效…':failed.length?'重新載入素材（'+failed.length+'）':'▶ 開始冒險';
 }
 async function boot(){
  if(busy)return;
  busy=true;button();
- const list=direct?[...boss,...B.entrance.E.stepSounds,...common]:[...common,...field];
- const warm=direct?B.bgm.prepare():Promise.resolve();
  if(direct)B.finale.preload();
- try{failed=await batch(list);await warm;if(direct&&B.bgm.BGM.status==='error')failed.push('battle')}
+ try{failed=direct?await prepareArena():await batch([...common,...field])}
  catch(e){failed=['audio'];console.warn('[C2 sound]',e)}
  busy=false;button();
  initial=!failed.length;
@@ -74,7 +80,7 @@ async function boot(){
    const b=document.getElementById('btn-start-gate-go');
    if(b&&!document.getElementById('c2-muted-start')){
      const skip=document.createElement('button');skip.id='c2-muted-start';skip.className='hv-ui-btn';
-     skip.textContent='略過缺少的音效';skip.onclick=()=>{initial=true;B.allowMissing=true;gate()};b.after(skip);
+     skip.textContent='略過未載入的素材';skip.onclick=()=>{initial=true;B.allowMissing=true;gate()};b.after(skip);
    }
  }
 }

@@ -38,13 +38,19 @@ function load() {
   if (loading) return loading;
   const loader = window.AdventureAssetLoader;
   const one = (key, path) => (async () => {
+    if (ready(key)) return;
     try {
       const pinned = p => new URL('../' + p, location.href).href;
-      const { value } = await loader.load(loader.candidates(path, [], pinned, GAME_VERSION), { priority: loader.Priority.SCENE }, b => loader.imageFromBlob(b));
+      const { value } = await loader.load(loader.candidates(path, [], pinned, GAME_VERSION), { priority: loader.Priority.SCENE }, b => loader.imageFromBlob(b, key === 'icon'));
       img[key] = value; status[key] = 'ok';
-    } catch (e) { status[key] = 'error'; console.warn('[SKYGUARD] 載入失敗：' + path); }
+    } catch (e) {
+      const retry=new Image();
+      retry.src=new URL('../'+path+'?retry=1',location.href).href;
+      try{await retry.decode();img[key]=retry;status[key]='ok'}
+      catch{status[key]='error';console.warn('[SKYGUARD] 載入失敗：'+path)}
+    }
   })();
-  loading = Promise.all([...Object.keys(SKY).map(k => one(k, DIR + SKY[k].file)), one('cutin', CUTIN_PATH), one('icon', ICON_PATH)]);
+  loading = Promise.all([...Object.keys(SKY).map(k => one(k, DIR + SKY[k].file)), one('cutin', CUTIN_PATH), one('icon', ICON_PATH)]).finally(()=>{loading=null});
   return loading;
 }
 const ready = k => !!(img[k] && img[k].naturalWidth > 0);
