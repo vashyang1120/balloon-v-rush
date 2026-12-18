@@ -1,4 +1,4 @@
-// Patch 8.3 • V5 • isolated 3-6 runtime
+// Patch 8.4 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -141,6 +141,13 @@ function enter(index){
  if(index>=beats.length){settle();return}
  F.stamp=typeof performance==='undefined'?null:performance.now();
  F.index=index;F.phase=beats[index][0];F.frames=0;
+ if(F.preview&&typeof performance!=='undefined'&&typeof console!=='undefined'){
+   if(F.phase==='charge')F.startMs=F.stamp;
+   if(F.startMs!=null && ['reveal','impact','silence','call','walk','reply','dusk','black'].includes(F.phase)){
+     const sound=Object.entries(tracks).filter(([,a])=>!a.paused).map(([k,a])=>k+' '+a.currentTime.toFixed(2)+'s @'+a.volume.toFixed(2)+(a.muted?' muted':''));
+     console.info('[3-6 cue]',F.phase,((F.stamp-F.startMs)/1000).toFixed(2),sound.join(', '));
+   }
+ }
  if(F.audioBlocked&&!inCue(F.audioBlocked))F.audioBlocked=null;
  switch(F.phase){
  case 'charge':{
@@ -259,12 +266,18 @@ window.update=function(){
  if(isPlaying()){
    if(document.hidden)return;
    mix();
-   const beat=beats[F.index];
-   // Keep cues on the audio clock even on displays below or above 60 Hz.
+   // Use elapsed foreground time even if a render stalls for more than 500 ms.
    const now=typeof performance==='undefined'?null:performance.now();
-   const delta=F.stamp==null?1:Math.max(0,Math.min(30,(now-F.stamp)*.06));
+   const delta=F.stamp==null?1:Math.max(0,Math.min(150,(now-F.stamp)*.06));
    F.stamp=now;F.frames+=delta;
-   if(F.frames>=beat[1]&&!beat[2]){const extra=F.frames-beat[1];enter(F.index+1);if(F.running)F.frames=extra;}
+   if(F.running && !beats[F.index][2] && F.frames>=beats[F.index][1]){
+     const extra=F.frames-beats[F.index][1];
+     enter(F.index+1);
+     if(!F.running)return;
+     F.frames=extra;
+     // Carry excess time to the next tick, drawing every short beat at least once.
+     if(F.phase==='impact' && extra>=33){F.frames=21;F.stamp-= (extra-21)/.06;}
+   }
    return;
  }
  
