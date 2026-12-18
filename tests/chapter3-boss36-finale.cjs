@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'), vm=require('node:vm'),fs=require('node:fs');
 const code=fs.readFileSync(require('path').join(__dirname,'../rpg-dual-continent-test/chapter3-boss36-finale.js'),'utf8');
-for(const mode of ['victory','preview','failed-save','tap']){
+for(const mode of ['victory','preview','failed-save','tap','slow']){
  const blank=()=>{},listeners={},flow={stage35:{claimed:true}};
  let saves=0,returns=0,home=0,replays=0,live=0;
  const B={active:()=>true,query:{get:k=>mode==='preview'?'ending':null},
@@ -17,6 +17,7 @@ for(const mode of ['victory','preview','failed-save','tap']){
  if(mode==='tap'){
    B.assetLog={};B.loadArt=(k,path)=>{B.images[k]={naturalWidth:800,naturalHeight:640};B.assetLog[k]={status:'ok'}};
  }
+ let wall=0;if(mode==='slow')w.performance={now:()=>wall};
  const heard=[];w.document.baseURI='https://example.org/rpg-dual-continent-test/';w.URL=URL;
  w.Audio=class {constructor(src){this.src=src;this.readyState=4;this.paused=true}load(){}pause(){this.paused=true}play(){this.paused=false;if(!this.muted)heard.push(this.src.split('/').pop());return Promise.resolve()}};
  let summary;w.h2ShowSummary=s=>{summary=s;home++};
@@ -31,12 +32,12 @@ for(const mode of ['victory','preview','failed-save','tap']){
  const press=()=>listeners[mode==='tap'?'pointerdown':'keydown']({target:w.canvas,code:'Enter',type:mode==='tap'?'pointerdown':'keydown',preventDefault:blank,stopImmediatePropagation:blank});
  const seen=new Set(),times={};let depth=0;w.ctx.save=()=>depth++;w.ctx.restore=()=>depth--;
  for(let i=0;i<8000&&!F.done;i++){
-   times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);w.draw();assert.equal(depth,0);w.update();if(F.index<2){press();press()}
+   times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);wall+=100;w.draw();assert.equal(depth,0);w.update();if(F.index<2){press();press()}
  }
- if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,35);assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);assert.deepEqual(heard,['bgm_temple_ruins.mp3','pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
+ if(mode==='tap')assert.equal(Object.keys(B.images).length,38);assert.equal(seen.size,35);if(mode==='slow'){assert.ok(Math.abs(times.white-42)<=1);assert.ok(Math.abs(times.silence-50)<=1);assert.ok(Math.abs(times.run-14)<=1);}else{assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);}assert.deepEqual(heard,['bgm_temple_ruins.mp3','pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
  assert.equal(inflate,false);assert.equal(gas,true);
- assert.equal(times.dusk,188);assert.equal(times.black,40);
+ if(mode!=='slow'){assert.equal(times.dusk,188);assert.equal(times.black,40);}
  assert.match(summary.title,/第二大陸結算/);assert.equal(summary.rows[0].text,mode==='victory'?'已通關 6 / 6 關':mode==='preview'?'已通關 1 / 6 關':'已通關 2 / 6 關');
  const order=[...seen];for(const [a,b] of [['wide','push'],['reach','dash'],['searchLeft','thanks'],['listen','thanks'],['cuddle','dusk']])assert.ok(order.indexOf(a)>=0&&order.indexOf(a)<order.indexOf(b));
  assert.equal(flow.stage36Clears,mode==='preview'?undefined:1);assert.equal(flow.stage35.claimed,true);

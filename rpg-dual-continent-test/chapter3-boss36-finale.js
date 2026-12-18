@@ -1,4 +1,4 @@
-// Patch 8.1 • V5 • isolated 3-6 runtime
+// Patch 8.2 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -407,12 +407,12 @@ function counter(key,t){
     }else anchor(art.loss,x,f-35*(1-fall),428,1693,164/1584,true);
  });
  if(key==='return')veil('#ffe7b3',.78*(1-smooth(t*5)));
- opacity(key==='fade'?1-smooth(t*1.8):1,()=>gear(key==='return'?p:1));
  const fade=key==='fade'?smooth((t-.18)/.82):0;
  opacity(1-fade,()=>{
    anchor(art.finish,420+46*fall,f-57*(1-fall),1024,1160,.323);
    if(fade)drift(466,f,205,fade*.53,'#bcf5ff');
  });
+ opacity(key==='fade'?1-smooth(t*1.8):1,()=>gear(key==='return'?p:1));
 }
 function gear(p){
  const list=B.entrance.R.loot.length?B.entrance.R.loot:F.preview?[{k:'basicSword'},{k:'basicHammer'}]:[];
@@ -469,8 +469,10 @@ function paint(){
    if(key==='reach')subtitle(t<.58?'蓬蓬……是你保護了我？':'等等，別走！',smooth(t*8)*smooth((1-t)*7),216);
  }
  if(during('dash','fade')){
-   heroAt(x,125,false,true);counter(key,t);
-   if(key==='fade')subtitle('Eric！你也回來了！',smooth(t*8)*smooth((1-t)*5),112);
+   if(during('dash','impact'))heroAt(x,125,false,true);
+   counter(key,t);
+   if(during('return','fade'))action(key==='return'?'look':'reach',x);
+   if(key==='fade')opacity(smooth(t*8)*smooth((1-t)*5),()=>text('Eric！你也回來了！',224,210,25,'#fff7df'));
  }
  if(during('alone','dusk')){
    veil('#101530',.32*end);light(x,floor-119,326,during('alone','silence')?'#9093c787':'#ffc066bb');
