@@ -73,6 +73,27 @@ let score=null;
 function stopScore(){
  if(score){try{score.stop()}catch{}score=null}
 }
+// Optional ending preview diagnostics. These taps never connect to the speakers.
+let probe;
+function measureMix(){
+ if(!F.preview||B.query.get('meter')!=='1'||typeof SFX==='undefined'||!SFX.master)return;
+ const c=SFX.ctx,master=c.createAnalyser(),music=c.createAnalyser();
+ SFX.master.connect(master);probe=music;
+ const a=new Float32Array(2048);
+ function peak(node){node.getFloatTimeDomainData(a);let m=0;for(const v of a)m=Math.max(m,Math.abs(v));return m}
+ let k='',peakMix=0,peakMusic=0;
+ const timer=setInterval(()=>{
+   const key=F.phase+(F.phase==='charge'?Math.floor(F.frames/60):'');
+   if(k!==key){
+     if(k)console.info('[3-6 levels]',k,c.state,'mix',peakMix.toFixed(4),'score',peakMusic.toFixed(4));
+     k=key;peakMix=peakMusic=0;
+   }
+   if(!F.running||F.phase==='reveal'||probe!==music){
+     clearInterval(timer);SFX.master.disconnect(master);if(probe===music)probe=null;return;
+   }
+   peakMix=Math.max(peakMix,peak(master));peakMusic=Math.max(peakMusic,peak(music));
+ },30);
+}
 function syncScore(){
  const on=F.running&&(F.phase==='charge'||F.phase==='burst')&&gameState==='playing'&&!document.hidden&&!muted();
  if(!on){stopScore();return}
@@ -83,7 +104,7 @@ function syncScore(){
  const remaining=8.94-pos;
  if(remaining<=0)return;
  const n=c.currentTime,g=c.createGain(),src=c.createBufferSource();
- src.buffer=buf;src.connect(g);g.connect(SFX.master);
+ src.buffer=buf;src.connect(g);g.connect(SFX.master);if(probe)g.connect(probe);
  g.gain.setValueAtTime(0,n);
  g.gain.linearRampToValueAtTime(.54,n+Math.min(.042,remaining*.25));
  g.gain.setValueAtTime(.54,n+Math.max(remaining*.3,remaining-.14));
@@ -214,7 +235,7 @@ function enter(index){
  }
  if(F.audioBlocked&&!inCue(F.audioBlocked))F.audioBlocked=null;
  switch(F.phase){
- case 'last':finalHit();break;
+ case 'last':measureMix();finalHit();break;
  case 'threat':pressure(!muted());break;
  case 'charge':syncScore();F.rumbled=false;pressure(!muted());break;
  case 'burst':stopFight();B.entrance.sfx('burst',{vol:1.18});break;
