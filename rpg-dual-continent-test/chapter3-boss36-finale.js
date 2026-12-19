@@ -1,4 +1,4 @@
-// Patch 10 • V5 • isolated 3-6 runtime
+// Patch 10.1 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -89,7 +89,7 @@ function measureMix(){
      if(k)console.info('[3-6 levels]',k,c.state,'mix',peakMix.toFixed(4),'score',peakMusic.toFixed(4));
      k=key;peakMix=peakMusic=0;
    }
-   if(!F.running||F.phase==='reveal'||probe!==music){
+   if(!F.running||F.phase==='call'||probe!==music){
      clearInterval(timer);SFX.master.disconnect(master);if(probe===music)probe=null;return;
    }
    peakMix=Math.max(peakMix,peak(master));peakMusic=Math.max(peakMusic,peak(music));
@@ -133,7 +133,7 @@ function underscore(){
  if(bed?.name!==name){
    endBed();
    const src=c.createBufferSource(),g=c.createGain();
-   src.buffer=buf;src.connect(g);g.connect(SFX.master);g.gain.value=0;
+   src.buffer=buf;src.connect(g);g.connect(SFX.master);if(probe)g.connect(probe);g.gain.value=0;
    const start=.12, rate=loss ? .88:1;
    if(src.playbackRate)src.playbackRate.value=rate;
    let offset=start+sec*rate;
@@ -589,9 +589,9 @@ function boy(j,x,left=false){
 }
 function protect(x,f,key,t){
  const sec=span('reveal','vanish')*853/60;
- const force=smooth(sec/1.4)*(1-smooth((sec-4.25)/1.9));
+ const force=smooth(sec/1.4)*(1-smooth((sec-5.35)/1.82));
  const recoil=18*(1-smooth((sec-1.3)/2.3));
- const j=sec<1.48?0:sec<2.6?1:sec<3.25?2:sec<3.73?1:sec<5.5?2:sec<7.05?1:sec<8.05?3:sec<8.45?1:sec<9.3?3:sec<10.02?4:5;
+ const j=sec<.74?0:sec<2.6?1:sec<3.25?2:sec<3.73?1:sec<5.5?2:sec<7.05?1:sec<8.05?3:sec<8.45?1:sec<9.3?3:sec<10.02?4:5;
  const fade=key==='vanish'?smooth((t-.14)/.86):0;
  const gx=x+recoil+force*Math.sin(sec*41)*1.35;
  light(gx,f-122,257,'#ffd48883');
@@ -643,10 +643,10 @@ function counter(key,t){
    const px=285+(chest.x-285)*d,py=f-128+(chest.y-f+128)*d-39*Math.sin(Math.PI*d);
    if(key==='dash'){
      opacity(.66,()=>anchor(art.energy,px-282,py+28,1024,384,.24));
-     pose('eric10',2,px,py,.64,608,343);
+     pose('eric10',2,px,py,.64,606,349);
    }else{
      const bend=t>.14;
-     pose('eric10',bend?3:2,px,py,.64,bend?568:608,bend?296:343);
+     pose('eric10',bend?3:2,px,py,.64,bend?565:606,bend?316:349);
      opacity(1-t,()=>anchor(art.wave,chest.x,chest.y,512,512,.12+.52*p));
      veil('#fff7ce',.76*(1-smooth(t*2.4)));
    }
@@ -666,7 +666,7 @@ function counter(key,t){
  opacity(1-fade,()=>{
    const land=key==='return'?smooth(t*2.9):1;
    ctx.save();ctx.shadowColor='#99efff';ctx.shadowBlur=12;
-   if(land<1)pose('eric10',3,492+125*land,227+(f-128-227)*land,.64,568,296);
+   if(land<1)pose('eric10',3,492+155*land,227+(f-116-227)*land,.64,565,316);
    else pose('eric10',key==='return'&&t<.81?4:5,490,f,.64);
    ctx.restore();
    if(fade)drift(466,f,205,fade*.53,'#bcf5ff');
