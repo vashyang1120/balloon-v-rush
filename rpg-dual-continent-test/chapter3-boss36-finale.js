@@ -1,4 +1,4 @@
-// Patch 9.3 • V5 • isolated 3-6 runtime
+// Patch 9.4 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -10,7 +10,7 @@ const boss='詐術師', v='小V';
 const beats = [
  ['last',45,boss,'不可能……我怎麼可能會輸給你！','rpg_s3D'],
  ['threat',54,boss,'既然如此……就讓這顆氫氣球把我們一起炸飛吧！','rpg_s3C'],
- ['charge',360],['burst',27],['white',252],
+ ['charge',526],['burst',27],['white',252],
  ['reveal',168],['wide',140],['push',205],['shield',104],['vanish',236],
  ['surprise',171],['reach',232],['hold',95],
  ['dash',34],['impact',33],['return',107],['kneel',91],['fade',171],
@@ -67,7 +67,31 @@ function ringing(){
  g.gain.exponentialRampToValueAtTime(.0001,n+2.25);
  tone.connect(g);g.connect(SFX.master);tone.start(n);tone.stop(n+2.3);
 }
+// Last Desperation: excerpt starts at MP3 frame 4130, including reservoir preroll.
+// 99.36 start, 106.48 drum cut, 108.12 accent. Resume at the current picture.
+let score=null;
+function stopScore(){
+ if(score){try{score.stop()}catch{}score=null}
+}
+function syncScore(){
+ const on=F.running&&(F.phase==='charge'||F.phase==='burst')&&gameState==='playing'&&!document.hidden&&!muted();
+ if(!on){stopScore();return}
+ if(score||typeof SFX==='undefined')return;
+ const c=SFX.ctx,buf=SFX.buffers?.b36Desperation;
+ if(!buf||!c||c.state!=='running')return;
+ const pos=(F.frames+(F.phase==='burst'?526:0))/60;
+ const remaining=8.94-pos;
+ if(remaining<=0)return;
+ const n=c.currentTime,g=c.createGain(),src=c.createBufferSource();
+ src.buffer=buf;src.connect(g);g.connect(SFX.master);
+ g.gain.setValueAtTime(0,n);
+ g.gain.linearRampToValueAtTime(.54,n+Math.min(.042,remaining*.25));
+ g.gain.setValueAtTime(.54,n+Math.max(remaining*.3,remaining-.14));
+ g.gain.linearRampToValueAtTime(0,n+remaining);
+ src.start(n,.24+pos,remaining);score=src;
+}
 function syncPause(){
+ syncScore();
  const paused=gameState!=='playing'||document.hidden;
  if(paused){F.stamp=null;window.sfxLoop?.('b36Air',false)}
  if(F.phase==='threat'||F.phase==='charge')pressure(!paused&&!muted());
@@ -121,7 +145,7 @@ function cinematic(on){
 }
 function reset() {
  cinematic(false);
- quiet();F.audioBlocked=null;F.fightFrames=0;
+ stopScore();quiet();F.audioBlocked=null;F.fightFrames=0;
  Object.assign(F,{running:false,done:false,phase:null,frames:0,returned:false,preview:false,index:-1,saved:false});
  if(panel)panel.style.display='';
 }
@@ -150,15 +174,16 @@ function mix(){
 // Sync pressure to the dialogue click, even when the player spends a long time reading.
 function pressure(on){
  const charge=F.phase==='charge';
- const rise=charge?smooth(F.frames/360):0;
+ const rise=charge?smooth(F.frames/427):0;
+ const filling=charge&&F.frames<427;
  function layer(key,enabled,level){
    window.sfxLoop?.(key,enabled);
    const loop=typeof SFX!=='undefined'&&SFX.loops?.[key];
    if(loop&&enabled)loop.g.gain.setTargetAtTime(level,SFX.ctx.currentTime,.055);
  }
- layer('b36Air',on,charge ? .13+.08*rise:.10*smooth(F.frames/48));
- layer('b36Gather',on&&charge,.22+.37*rise);
- layer('b36Inflation',on&&charge,.32+.28*rise);
+ layer('b36Air',on,charge ? (filling ? .12:.025):.10*smooth(F.frames/48));
+ layer('b36Gather',on&&filling,.16+.19*rise);
+ layer('b36Inflation',on&&filling,.24+.20*rise);
 }
 function finalHit(){
  // Distinct from Eric's later magic impact. Keep the attack transient and drop the tail.
@@ -191,9 +216,9 @@ function enter(index){
  switch(F.phase){
  case 'last':finalHit();break;
  case 'threat':pressure(!muted());break;
- case 'charge':F.rumbled=false;pressure(!muted());break;
+ case 'charge':syncScore();F.rumbled=false;pressure(!muted());break;
  case 'burst':stopFight();B.entrance.sfx('burst',{vol:1.18});break;
- case 'white':ringing();break;
+ case 'white':stopScore();ringing();break;
  case 'reveal':window.sfxPlay?.('b36Debris',{vol:.20});break;
  case 'impact':B.entrance.sfx('impact');break;
  case 'return':restore();break;
@@ -467,14 +492,14 @@ function chargeBoss(q,hurt=false){
  }
 }
 function gas(t){
- const q=smooth((t-.18)/.82),cx=480,cy=296-q*77;
+ const q=smooth((t-.08)/(.812-.08)),cx=480,cy=296-q*77;
  chargeBoss(q);
  light(cx,cy,98+310*q,'#ff883daa');
  for(let j=0;j<32;j++){
   const a=j*2.4+q,s=(j*.61+t*6)%1;
   light(cx+Math.cos(a)*(270*(1-s)+138*q),cy+Math.sin(a)*(232*(1-s)+132*q),4+s*8,'#ffeda5');
  }
- if(t>.14)anchor(B.images.a03_red,cx,cy,136,149,.12+1.49*q);
+ if(t>.08)anchor(B.images.a03_red,cx,cy,136,149,.12+1.49*q);
 }
 function action(id,x,flip=false){
  const foot={look:[602,1219,1206],reach:[536,1214,1194],sad:[609,1205,1156]}[id];
@@ -556,7 +581,7 @@ function paint(){
  }
  B.drawFloor();ctx.restore();
  if(i<=2)heroAt(342,120,false,true);
- if(key==='charge'&&t>.48)subtitle('那麼大的氫氣球……！',smooth((t-.48)*6),425);
+ if(key==='charge'&&t>.38)subtitle('那麼大的氫氣球……！',smooth((t-.38)*6)*(1-smooth((t-.72)/.09)),425);
  if(key==='burst'){light(480,219,350+700*p,'#fff8c9');veil('#fff',smooth(t*2))}
  if(during('reveal','vanish')){
    light(x,floor-134,318,'#ffe5a0');
