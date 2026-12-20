@@ -6,7 +6,7 @@ const B=window.B36;
 if(!B)return;
 const direct=B.query.get('ch3test')==='3-6';
 const common='jump land run playerHurt hammerSwing swordSwing coinPickup balloonPickup balloonPop dialogOpen dialogNext dogBark secretDiscovered levelClear'.split(' ');
-const field='scorpionHurt swordHit hammerHit c2UmbrellaBlock c2WindVentLoop c2TreeHammerHit c2TreeCreaking c2TreeGroundImpact wsCharge wsFlying'.split(' ');
+const field='flyingHome c2DiscoverySurprise scorpionHurt swordHit hammerHit c2UmbrellaBlock c2WindVentLoop c2TreeHammerHit c2TreeCreaking c2TreeGroundImpact wsCharge wsFlying'.split(' ');
 SFX_DEFS.b36Desperation={path:'chapter3/boss36/last-desperation.mp3',vol:.54};
 for(const id of ['Guard','Refusal','Farewell'])SFX_DEFS['b36'+id]={path:'chapter3/boss36/'+id.toLowerCase()+'.mp3',vol:1};
 const boss='b36Guard b36Refusal b36Farewell b36Desperation c2WindVentLoop b36H2Explosion b36BurstImpact b36Rumble b36Inflation chargeUp cannonFire c2UmbrellaBlock ringGet b36Steal b36Debris b36Reveal'.split(' ');
@@ -25,7 +25,7 @@ function prepare(key){
    if(SFX.buffers[k])return true;
    for(let attempt=0;attempt<2;attempt++){
      try{
-       const url=new URL(SFX_BASE_PATH+def.path,new URL('../',location.href));
+       const url=new URL(SFX_BASE_PATH+(attempt&&def.altPaths?.[0]||def.path),new URL('../',location.href));
        if(attempt)url.searchParams.set('retry','1');
        const res=await fetch(url,{signal:AbortSignal.timeout(14000)});
        if(!res.ok)throw Error(String(res.status));

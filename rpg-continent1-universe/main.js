@@ -20236,11 +20236,16 @@ function rpgUpdate() {
   const sensing = bringBalloonDog && dogNoseLevel >= 1 && !!currentHiddenTreasure && !currentHiddenTreasure.found;
   if (sensing && !rpgAttempt.dogInRange) {
     rpgAttempt.dogInRange = true; // 進入感應範圍（同一次停留只觸發一次）
-    const stillSensing = () => bringBalloonDog && dogNoseLevel >= 1 && !!currentHiddenTreasure && !currentHiddenTreasure.found;
-    const willTutorial = !rpgWasShownThisAttempt('rpg006a_dog_treasure') && rpgRequest('rpg006a_dog_treasure', stillSensing);
-    // v0.3.60：之後的感應 → 完整對話框的狗狗汪汪一頁（取代 v0.3.59 的小型浮動提示；不受顯示模式限制）
-    if (!willTutorial) rpgRequest('rpg006b_dog_woof', stillSensing);
+    // Passive scent cue. Only actually picking up treasure can open a dialogue.
+    const id = 'rpg006a_dog_treasure';
+    const first = !rpgIsSeen(id);
+    rpgShowDogFloat(first);
+    if (first) {
+      if (rpgGrantNote(id, Date.now(), advCurrentStageId())) rpgSave();
+      rpgMarkSeen(id, 'float');
+    }
   } else if (!sensing && rpgAttempt.dogInRange) {
+    rpgHideDogFloat();
     rpgAttempt.dogInRange = false; // 離開範圍 → 下次重新進入可以再提示
     ['rpg006a_dog_treasure', 'rpg006b_dog_woof'].forEach(id => {
       if (rpgAttempt.queued.has(id)) { // 還沒開始播就離開了 → 取消（不算看過）
@@ -20650,7 +20655,7 @@ function rpgHandleKey(e) {
 
 // ── 006B：日常尋寶提醒（小型浮動立繪；不暫停、不寫歷史、不受顯示模式限制）──
 let rpgDogFloatTimer = 0;
-function rpgShowDogFloat() {
+function rpgShowDogFloat(first=false) {
   const wrap = document.getElementById('game-wrapper'); if (!wrap) return;
   let el = document.getElementById('rpg-dog-float');
   if (!el) {
@@ -20659,10 +20664,13 @@ function rpgShowDogFloat() {
     el.innerHTML = '<div class="rpg-df-card"><img alt=""><div class="rpg-perr"></div><div class="rpg-dog-nose"></div></div><div class="rpg-df-woof">汪汪！</div>';
     wrap.appendChild(el);
   }
+  el.setAttribute('role','status');
+  el.style.cssText='pointer-events:none;left:1.6%;top:27%;width:calc(86px * var(--rk));height:calc(86px * var(--rk))';
+  el.querySelector('.rpg-df-woof').textContent=first?'鼻子亮了！附近有寶物！':'汪汪！';
   rpgFitScale();
   const img = el.querySelector('img'), err = el.querySelector('.rpg-perr');
   if (rpgAssetState('dog_treasure_alert') === 'loaded') { img.src = rpgImgUrl('dog_treasure_alert'); img.style.display = ''; err.style.display = 'none'; }
-  else { img.style.display = 'none'; err.style.display = 'flex'; err.textContent = '⚠ 立繪載入失敗\n' + RPG_ASSETS.dog_treasure_alert; }
+  else { img.style.display = 'none'; err.style.display = 'flex'; err.textContent = '🐶';err.style.fontSize='calc(38px * var(--rk))'; }
   el.style.display = 'block';
   el.classList.remove('rpg-df--show'); void el.offsetWidth; el.classList.add('rpg-df--show');
   rpgDogFloatShows++;

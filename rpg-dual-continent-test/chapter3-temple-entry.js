@@ -18,7 +18,7 @@
   }
   const direct = query.get('devtools') === '1' && query.get('ch3test') === '3-5';
   const directQa = direct && query.get('guest') === '1' && query.get('sandbox') === '1' && [
-    'practice-walls','base-lift','well-accident','well-foil-accident','well-helium','hall-art',
+    'teach','practice-walls','base-lift','well-accident','well-foil-accident','well-helium','hall-art',
     'vendor-first','vendor-disguised','fireMixed','dungeon-start','flight-guide',
     'vendor-notes','fire-route','exit-shaft','m04-shaft-jump','m04-p4-hall-flight','m04-p4-under-flight','m04-p4-high-flight','m04-p3-shaft-H','m04-p3-shaft-He','m04-p3-shaft-U','m04-shaft-fire-a','m04-shaft-fire-b','m04-shaft-fire-c','m04-shaft-bag-9','m04-shaft-bag-15','m04-p2-punch-right','m04-p2-punch-left','m04-p2-fall','m04-p5-drop','m04-p5-float-return','m04-p2-platform-drop','m04-p2-ladder','m04-p2-ladder-no-dog','m04-p2-supply','m04-p8-boss-note','m04-p2-well-low','m04-p2-bandage','m04-p2-bandage-full','terrain-east','m04-exit-top','m04-hall-high','m04-shaft-return',
     'surface-route','surface-strike','surface-lift','surface-gate','surface-note',
@@ -36,7 +36,7 @@
         }),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple-encounters','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=ch3-6-p92'
+            async:false,src:script+'.js?v=ch3-6-p11'
           }))
 
       ];
@@ -52,6 +52,7 @@
     }
     return loading;
   }
+  window.warmTemple=()=>loadTemple().catch(()=>{});
   function prepareTempleTest(bagStage) {
     c34DevBegin('3-5', bagStage);
     adventureTestLoadoutActive = false;
@@ -108,6 +109,14 @@
   transition.id = 'c35-portal-fade';
   transition.setAttribute('aria-hidden', 'true');
   transition.style.cssText = 'position:absolute;inset:0;background:#080818;z-index:100;pointer-events:none;opacity:0;transition:opacity .32s';
+  transition.setAttribute('role','status');
+  transition.style.cssText+=';display:grid;place-content:center;text-align:center;gap:10px;background:radial-gradient(ellipse at 50% 30%,#434074,#161530 68%);color:#fff1c9;font:bold clamp(15px,2.2vw,26px) sans-serif';
+  transition.innerHTML='<div>🏛️　3-5　神殿遺跡</div><progress style="width:100%;accent-color:#ffd36c"></progress><small>正在準備神殿的畫面與音效…</small>';
+  function showTempleLoad(on){
+    transition.style.opacity=on?'1':'0';
+    transition.style.pointerEvents=on?'auto':'none';
+    transition.setAttribute('aria-hidden',String(!on));
+  }
   document.getElementById('game-wrapper').append(transition);
 
   function portalFrame(cx) {
@@ -228,7 +237,7 @@
     const result = document.getElementById('result-overlay');
     if (result) result.style.display = 'none';
     run.then(() => {
-      transition.style.opacity = '1';
+      showTempleLoad(true);
       return Promise.all([load,new Promise(resolve => setTimeout(resolve,340))]);
     }).then(([ready]) => {
       entranceRun = null;
@@ -241,7 +250,7 @@
       h2Toast('神殿素材載入失敗，可從小V之家重試。');
     }).finally(() => {
       crossing = false;
-      transition.style.opacity = '0';
+      showTempleLoad(false);
     });
   };
   const departCheck = window.h2DepartCheck;
@@ -259,7 +268,8 @@
   function departTemple() {
     const gate=templeDogDeparture();
     if(gate.kind==='blocked'){h2Toast(gate.msg);h2ShowFix(gate.fix);return;}
-    if (h2Busy(900, 'c35go')) return;
+    if (transition.style.opacity==='1'||h2Busy(900, 'c35go')) return;
+    showTempleLoad(true);
     loadTemple().then(() => {
       const current=templeDogDeparture();
       if(current.kind==='blocked'){h2Toast(current.msg);h2ShowFix(current.fix);return;}
@@ -267,7 +277,7 @@
       levelStartBringDog=bringBalloonDog;nextBringDog=false;
       if(recovery()?.atHome)window.resumeTempleAtEntrance();
       else if(retryTemple()||c2Is34Clear())window.startTempleIntegration();
-    }).catch(() => h2Toast('神殿素材載入失敗，請再按一次出發。'));
+    }).catch(() => h2Toast('神殿素材載入失敗，請再按一次出發。')).finally(()=>showTempleLoad(false));
   }
   window.h2Go = function () {
     if (H2.flying) return;
@@ -312,7 +322,7 @@
     if (isTouchPlayDevice() && isPortraitNow()) { renderStartGate(); return; }
     entering = true;
     const button = document.getElementById('btn-start-gate-go');
-    if (button) button.disabled = true;
+    if (button) {button.disabled=true;button.textContent='正在準備神殿的畫面與音效…';}
     loadTemple().then(() => {
       gameStartGateActive = false;
       const gate = document.getElementById('start-gate-overlay');

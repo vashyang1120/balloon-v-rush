@@ -1003,7 +1003,12 @@ function finishInflate(outOfGas=false){
   inflating=false;
   sfxLoop(inflationSound,false);
   if(!chargePractice)persistTemple();
-  if(chargePractice&&charge>=GOOD_MIN&&charge<BURST_CHARGE){
+  if(chargePractice&&(charge<GOOD_MIN||charge>GOOD_MAX)){
+    if(charge>=BURST_CHARGE)inflatePop();
+    notify(charge<GOOD_MIN?'太小了！再按久一點。':'太大了！下次早一點放開。');
+    toastEnd=t+95;charge=0;return;
+  }
+  if(chargePractice){
     chargePractice=false;
     tutorialTank=null;
     const saved=templeState();
@@ -1099,11 +1104,11 @@ function selectGear(id){
   if(id==='umbrella'){swordVisual=0;hammerVisual=0;}
   else activeSlot=id==='sword'||id==='hammer'?id:'none';
   gear=id;
-  chargePractice=Boolean(tutorialTank&&id==='tank'+tutorialTank);
+  // Practice starts only after the explicit lesson button.
   gas=currentGear()[4]||'';
   if(waitingForTank())controls.lessonEvent('cycle',id);
 }
-function canSwitch(){return active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!hallExitTravel&&!shaftKnockFrames&&!wellTravel}
+function canSwitch(){return !chargePractice&&active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!hallExitTravel&&!shaftKnockFrames&&!wellTravel}
 function nextGear(){
   if(!canSwitch()&&!waitingForTank())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
@@ -2339,6 +2344,14 @@ function cylinder(type){
     }
   });
 }
+function startTankPractice(){
+  play();
+  releaseFlight();releaseEquip(false);releaseAction();
+  selectGear('tank'+tutorialTank);
+  chargePractice=true;charge=0;burst=0;toastEnd=0;
+  p.vx=0;p.run=false;
+  advClearHeldInput();
+}
 function teachInflation(){
   const type=tutorialTank;
   const spirit=(text,focus={})=>({sp:'spirit',face:'star_spirit_normal',text,...focus});
@@ -2352,8 +2365,8 @@ function teachInflation(){
     spirit('氣球充得太小，就飛不起來，會直接作廢'),
     spirit('橙色區放開會得到偏大的氣球，進入紅色區才會爆裂。'),
     spirit('按住充氣鍵，等指針進入綠色區域時再放開。我們一起來試試看吧！',{focusUseBtn:true})
-  ],[['開始練習',play]],
-    'inflation',play);
+  ],[['開始練習',startTankPractice]],
+    'inflation',startTankPractice);
 }
 function lose(reason){
   sound('player_hurt');
@@ -2449,6 +2462,12 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
+  if(chargePractice){
+    if(burst>0)burst--;
+    if(inflating)updateInflate();
+    else if(pressed.inflate&&keys.inflate){toastEnd=0;beginInflate()}
+    pressed={};frameCount++;return;
+  }
   if(hallExitTravel){
     hallExitTravel++;shaftClimbFrame++;p.y=Math.max(floor-18,p.y-3.5);
     if(hallExitTravel>=31)finishHallShaftExit();return;
@@ -2676,7 +2695,7 @@ function update(){
     const weak=pressed.KeyE&&nearWeakGuard();
     if(weak){installGuardBalloon(weak);pressed.KeyE=false;}
     if(updateSurfaceGuards()||showGuardVictory())return;
-    if(tutorialTank&&!tutorialShown){
+    if(tutorialTank&&!tutorialShown&&p.ground&&!attached){
       tutorialShown=true;
       teachInflation();
       return;
@@ -2713,7 +2732,7 @@ function update(){
       heatCheck(oldY,oldX);
       if(mode!=='play'||scene!=='under')return;
       collectTempleRoundPickups();
-      if(tutorialTank&&!tutorialShown){
+      if(tutorialTank&&!tutorialShown&&p.ground&&!attached){
         tutorialShown=true;
         teachInflation();
         return;
@@ -3281,12 +3300,13 @@ function drawPracticeSigns(){
 function drawWallMarkers(){
   // A29's existing small sign, drawn as one proportional image (no stretched post).
   // The official art inventory does not currently contain a blank wooden sign.
-  const base=floor+standingSoleOffset(),w=96,h=w*570/788;
+  const base=floor+standingSoleOffset(),w=126,h=w*570/788;
   WALLS.forEach(({x,height})=>{
-    const center=x-56,bottom=base+h*(1-551/570),top=bottom-h;
+    const center=x-70,bottom=base+h*(1-551/570),top=bottom-h;
     sprite('directionSign',center,bottom,h);
-    for(const [gas,dx] of [['H',-22],['He',22]]){
-      sprite('ball_'+gas,center+dx-11,top+h*.54,20);
+    txt('or',center,top+h*.48,14,'#633515');
+    for(const [gas,dx] of [['H',-29],['He',31]]){
+      sprite('ball_'+gas,center+dx-9,top+h*.54,19);
       txt(String(flight.wallCount(gas,height)),center+dx+8,top+h*.48,18,'#432512');
     }
   });
@@ -4128,17 +4148,17 @@ const status=$('gearStatus');
 const gearText=id.startsWith('tank')?label+' · '+Math.round(tankGas[k]/TANK_MAX*100)+'% · 約 '+Math.floor(tankGas[k]/FULL_CHARGE)+' 顆':
   id.startsWith('ball')?label+' · 使用 '+countFor(k)+' / '+stock[k]+' 顆':label;
 if(status.textContent!==gearText)status.textContent=gearText;
-const showCharge=inflating||(burst>0&&!burstType&&charge>=BURST_CHARGE);
+const showCharge=chargePractice||inflating||(burst>0&&!burstType&&charge>=BURST_CHARGE);
 meter.classList.toggle('hidden',!showCharge||mode!=='play');
 if(showCharge)marker.style.bottom=(charge/METER_MAX*100)+'%';
 document.getElementById('btn-attack').textContent=action;
-const context=mode==='play'&&!wellTravel&&contextualInteract();
+const context=!chargePractice&&mode==='play'&&!wellTravel&&contextualInteract();
 const guardContext=context&&nearWeakGuard();
 const touch=isTouchPlayDevice()||lastInputTouch;
 const ladderContext=mode==='play'&&!shaftExitTravel&&inFinalShaft()&&(shaftClimb||shaftLadderNear(p.x,p.y));
 $('climbControls').hidden=!touch||!ladderContext;
 $('interact').hidden=!context||!touch||ladderContext;
-const message=scarabLesson==='guide'?(westLesson()?(touch?'按住 ← 往左逃！':'按住 ← 或 A 往左逃！'):(touch?'按住 → 往右逃！':'按住 → 或 D 往右逃！')):
+const message=chargePractice?(inflating?(charge<GOOD_MIN?'繼續按住…':charge<=GOOD_MAX?'綠色！現在放開！':'太大了！放開再試一次'):t<toastEnd?toast:touch?'練習：按住右下「充氣」，到綠色放開':'練習：按住 Z 充氣，到綠色放開'):scarabLesson==='guide'?(westLesson()?(touch?'按住 ← 往左逃！':'按住 ← 或 A 往左逃！'):(touch?'按住 → 往右逃！':'按住 → 或 D 往右逃！')):
   t<toastEnd?toast:ladderContext?(touch?'按住 ↑／↓ 爬梯，方向鍵離開':'↑／↓（W／S）爬梯，左右離開'):attached?
   (touch?'按住「浮」，同時按左／右移動':'按住 Z 浮空，同時按左／右移動'):
   guardContext?guardInteractHint(touch):context&&!touch?'互動（E）':'';
@@ -4367,7 +4387,7 @@ native('update',base=>function(dt,dtMs){
   if(!active)return base.apply(this,arguments);
   if(gameState!=='playing'||isDiscoveryItemModalOpen())return;
   readNativeTouch();
-  if(mode==='play')elapsedSec+=(dtMs||16.667)/1000;
+  if(mode==='play'&&!chargePractice)elapsedSec+=(dtMs||16.667)/1000;
   update();
 });
 native('getChapterDisplayTitle',base=>function(){

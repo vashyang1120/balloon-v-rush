@@ -5895,6 +5895,7 @@ function updatePlayer(dt) {
   // Jump（v0.3.80：在風口裡低空飄浮時也可以起跳 → windCanJump；沒有風口的關卡永遠是 false）
   if (inp('jump') && (waterMotion.swim ? waterMotion.canJump : (player.onGround || (typeof windCanJump === 'function' && windCanJump())))) {
     if (waterMotion.swim) c34LeaveSurface();
+    else if(windVents.length)canyonJumpDrift();
     player.vy = waterMotion.swim ? -c34JumpSpeed(JUMP_FORCE, waterMotion.height) : -c34JumpSpeed(JUMP_FORCE, waterMotion.height) * ((typeof c2UmbWindJumpMul === 'function') ? c2UmbWindJumpMul() : 1) * ((typeof v396BootsJumpMul === 'function') ? v396BootsJumpMul() : 1);   // v0.3.96：翼靴起跳 ×√1.25（跳躍高度 +25%）   // v0.3.84：撐雨傘在風口裡起跳 → 第二大陸工作區的起跳加成（其他情況一律 ×1）
     player.onGround = false;
     try { sfxPlay('jump'); } catch (e) {} // v0.3.64：真的起跳才播一次
@@ -20316,11 +20317,16 @@ function rpgCheckDogTreasure() {
   const sensing = bringBalloonDog && dogNoseLevel >= 1 && !!dogScentTarget();
   if (sensing && !rpgAttempt.dogInRange) {
     rpgAttempt.dogInRange = true; // 進入感應範圍（同一次停留只觸發一次）
-    const stillSensing = () => bringBalloonDog && dogNoseLevel >= 1 && !!dogScentTarget();
-    const willTutorial = !rpgWasShownThisAttempt('rpg006a_dog_treasure') && rpgRequest('rpg006a_dog_treasure', stillSensing);
-    // v0.3.60：之後的感應 → 完整對話框的狗狗汪汪一頁（取代 v0.3.59 的小型浮動提示；不受顯示模式限制）
-    if (!willTutorial) rpgRequest('rpg006b_dog_woof', stillSensing);
+    // Passive scent cue. Only actually picking up treasure can open a dialogue.
+    const id = 'rpg006a_dog_treasure';
+    const first = !rpgIsSeen(id);
+    rpgShowDogFloat(first);
+    if (first) {
+      if (rpgGrantNote(id, Date.now(), advCurrentStageId())) rpgSave();
+      rpgMarkSeen(id, 'float');
+    }
   } else if (!sensing && rpgAttempt.dogInRange) {
+    rpgHideDogFloat();
     rpgAttempt.dogInRange = false; // 離開範圍 → 下次重新進入可以再提示
     ['rpg006a_dog_treasure', 'rpg006b_dog_woof'].forEach(id => {
       if (rpgAttempt.queued.has(id)) { // 還沒開始播就離開了 → 取消（不算看過）
@@ -20708,7 +20714,7 @@ function rpgHandleKey(e) {
 
 // ── 006B：日常尋寶提醒（小型浮動立繪；不暫停、不寫歷史、不受顯示模式限制）──
 let rpgDogFloatTimer = 0;
-function rpgShowDogFloat() {
+function rpgShowDogFloat(first=false) {
   const wrap = document.getElementById('game-wrapper'); if (!wrap) return;
   let el = document.getElementById('rpg-dog-float');
   if (!el) {
@@ -20717,10 +20723,13 @@ function rpgShowDogFloat() {
     el.innerHTML = '<div class="rpg-df-card"><img alt=""><div class="rpg-perr"></div><div class="rpg-dog-nose"></div></div><div class="rpg-df-woof">汪汪！</div>';
     wrap.appendChild(el);
   }
+  el.setAttribute('role','status');
+  el.style.cssText='pointer-events:none;left:1.6%;top:27%;width:calc(86px * var(--rk));height:calc(86px * var(--rk))';
+  el.querySelector('.rpg-df-woof').textContent=first?'鼻子亮了！附近有寶物！':'汪汪！';
   rpgFitScale();
   const img = el.querySelector('img'), err = el.querySelector('.rpg-perr');
   if (rpgAssetState('dog_treasure_alert') === 'loaded') { img.src = rpgImgUrl('dog_treasure_alert'); img.style.display = ''; err.style.display = 'none'; }
-  else { img.style.display = 'none'; err.style.display = 'flex'; err.textContent = '⚠ 立繪載入失敗\n' + RPG_ASSETS.dog_treasure_alert; }
+  else { img.style.display = 'none'; err.style.display = 'flex'; err.textContent = '🐶';err.style.fontSize='calc(38px * var(--rk))'; }
   el.style.display = 'block';
   el.classList.remove('rpg-df--show'); void el.offsetWidth; el.classList.add('rpg-df--show');
   rpgDogFloatShows++;
@@ -25291,6 +25300,11 @@ function windLiftAt(v, p) {
   if (h < -4 || h > v.h) return 0;
   return GRAVITY * WIND_TUNING.liftPerGravity * (v.strength || 1) * (1 - Math.max(0, h) / v.h) * e;
 }
+function canyonJumpDrift() {
+  if (!/^3-[123]$/.test(advCurrentStageId()) || inp('left') || inp('right')) return;
+  // Use actual vent overlap at takeoff, including a jump from the low hover band.
+  if (windVents.some(v => windLiftAt(v,player)>0)) {player.ventJumpFrame=frameCount;player.vx = Math.max(player.vx,PLAYER_SPEED*.8);}
+}
 function applyWindToPlayer() {
   let a = 0, best = null;
   const umbW = (typeof c2UmbWindActive === 'function') && c2UmbWindActive();   // v0.3.84：撐雨傘 → 雨傘專用的風力（風柱對雨傘「更高」；只有小V）
@@ -25299,6 +25313,8 @@ function applyWindToPlayer() {
   a *= player.windT;
   player.windInfo = best ? { id: best.id, lift: a, h: Math.round(best.y - (player.y + player.h)) } : null;
   if (a <= 0) return;
+  if (frameCount>=player.ventJumpFrame && frameCount-player.ventJumpFrame<18 && player.vy<0 && !player.onGround && /^3-[123]$/.test(advCurrentStageId()) && !inp('left') && !inp('right'))
+    player.vx=Math.max(player.vx,PLAYER_SPEED*.74*player.windT);
   const maxUp = best.maxUp || (JUMP_FORCE + WIND_TUNING.maxUpExtra);
   if (player.vy > -maxUp) player.vy = Math.max(player.vy - a, -maxUp);   // 風只會把上升速度推到上限，不會無限加速
   if (Math.abs(player.vy) < WIND_TUNING.dampBelow) player.vy *= WIND_TUNING.damp;
@@ -28535,14 +28551,31 @@ function c2Enter31Main() {
     console.log('[第二大陸] 從 2-4 前往第二大陸 → 進入 3-1（氣球槌 ' + ((playerInventory.craftedItems || {}).basicHammer || 0) + ' 把、耐久 ' + (equippedHammer.currentDur || 0) + '）');
   });
 }
+let harborPreparing=false;
 function c2GoContinent2(from) {
+  if(harborPreparing||H2.flying)return false;
   const g = c2ToC2State();
   if (g.kind === 'blocked') { h2Toast(g.msg); try { h2ShowFix(g.fix); } catch (e) {} try { h2RenderAll(); } catch (e) {} return false; }
   if (h2Busy(900, 'toC2')) return false;
   console.log('[第二大陸] 出發（' + (from || 'home') + '）：氣球槌檢查通過 → 世界地圖 → 港口 → 3-1');
   h2ClosePanel(); h2HideSummary();
-  const fly = c2MapFlyToHarbor();
-  if (fly) fly.then(c2Enter31Main); else c2Enter31Main();
+  const depart=()=>{
+    harborPreparing=false;
+    const fly = c2MapFlyToHarbor();
+    if (fly) fly.then(c2Enter31Main); else c2Enter31Main();
+  };
+  sfxUnlock();
+  if(SFX.muted || (SFX.buffers.flyingHome && SFX.buffers.c2DiscoverySurprise))depart();
+  else {
+    harborPreparing=true;h2Toast('正在準備飛行屋音效…');
+    const ready=window.B36?.sound?.batch(['flyingHome','c2DiscoverySurprise']) ||
+      Promise.all(['flyingHome','c2DiscoverySurprise'].map(sfxLoad));
+    Promise.resolve(ready).then(()=>{
+      if(!SFX.buffers.flyingHome || !SFX.buffers.c2DiscoverySurprise)throw Error('audio');
+      if(!c2At24Clear()||c2ToC2State().kind!=='go'){harborPreparing=false;return}
+      depart();
+    }).catch(()=>{harborPreparing=false;h2Toast('音效載入失敗，請再按出發重試。')});
+  }
   return true;
 }
 function c2EnsureRematchBtn() {
@@ -29387,7 +29420,9 @@ function wdThrust(ang) {
 // updatePlayer 裡「重力＋風口之後、雨傘緩降與移動之前」呼叫（掛在 c2UmbrellaFallCap 前面）
 function wdApplyForce() {
   if (!wdActive() || gameState !== 'playing') return;
-  const T = WD_TUNING, e = wdFlowAt(player.x + player.w / 2, player.y + player.h / 2);
+  const T = WD_TUNING, cx=player.x+player.w/2, cy=player.y+player.h/2;
+  const jumpAtVent=!player.onGround && player.vy<0 && cx>=wdPivot().x;
+  const e = Math.max(wdFlowAt(cx,cy),jumpAtVent?wdFlowAt(cx,player.y+6):0);
   wd.windT += ((e > 0 ? 1 : 0) - wd.windT) * T.ramp;
   const k = T.pull * e * wd.windT;
   wd.inFlow = k;
@@ -31326,11 +31361,13 @@ function c2Start33(mode) {
     c2Proto.done = false; c2Proto.startedAt = Date.now();
     gameState = 'playing'; lastTime = 0; fixedStepAccumulator = 0;
     if (typeof window.showPauseBtn === 'function') window.showPauseBtn();
+    setTimeout(()=>{if(c2Is33())preloadAssetGroup('c34canyon').catch(()=>{})},1800);
     console.log('[3-3] 進入 3-3 蠍群岩道（雛形）' + (dev ? '（開發測試裝備）' : ''));
   });
 }
 // 3-3 正常通關：和 3-1／3-2 同一套（第一次記錄；每次保留這一次收集的材料；同一次遊玩只結算一次；不發 V幣、不寫正式成績）
 function c2Complete33() {
+  preloadAssetGroup('c34canyon').catch(()=>{});
   if (c2Proto.done) return; c2Proto.done = true;
   const sec = +(elapsedSec || 0).toFixed(1);
   const flow = c2Flow();
@@ -34073,6 +34110,7 @@ function c34Start(sid, mode, section) {
     nextBringDog = false;
     if (c34.devBagMode) saveInventory();
     advMarkTestEntry('c2-stage-' + sid.toLowerCase());
+    if(sid==='3-4')setTimeout(()=>{if(c34Is('3-4'))window.warmTemple?.()},2200);
     c34.dev = dev;   // 第二大陸既有規則（test_only）
     currentLevelIndex = idx;
     bringBalloonDog = dog; levelStartBringDog = dog;
@@ -34329,7 +34367,11 @@ function c34Complete(sid) {
     const center = player.x + player.w / 2;
     const atNozzle = center >= zone.x && center < zone.x + zone.w;
     const atGround = player.onGround && Math.abs(player.y + player.h - GROUND_Y) < 1;
-    if (!wd.attempt && atNozzle && atGround && wd.mech?.state === 'idle') {
+    const lift=GROUND_Y-(player.y+player.h);
+    const pivot=wdPivot();
+    const jumpAtMouth=!player.onGround && lift>=-1 && lift<=WD_TUNING.nozzleH+player.h &&
+      (atNozzle || (center>=pivot.x && center<zone.x && wdFlowAt(center,player.y+player.h/2)>0));
+    if (!wd.attempt && (atNozzle && atGround || jumpAtMouth) && wd.mech?.state === 'idle') {
       const direction = wd.dispAng * Math.PI / 180;
       const speed = WD_TUNING.windSpeed * wdThrust(wd.dispAng);
       wdStartAttempt();

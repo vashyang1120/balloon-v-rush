@@ -1,4 +1,4 @@
-// Patch 10.1 • V5 • isolated 3-6 runtime
+// Patch 11 • V5 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -602,18 +602,38 @@ function protect(x,f,key,t){
    if(j===5)drift(gx,f,165,sec*.28,'#fff6c9');
  });
  if(force>0)opacity(force,()=>{
-   const edge=gx+174;
-   ctx.save();ctx.lineCap='round';
-   for(let i=0;i<37;i++){
-     const s=(sec*(.8+i%4*.28)+i*.618)%1,y=f-13-(i*71%252);
-     const dx=edge+(1-s)*565-(y-f+126)**2/510;
-     ctx.strokeStyle=i%2?'#ffe69eaa':'#ffd37c77';ctx.lineWidth=1+i%3;
-     ctx.beginPath();ctx.moveTo(dx,y);ctx.lineTo(dx+18+64*(1-s),y-7);ctx.stroke();
+   // A53 guardian shield in three-quarter profile. Streams split at the boss-facing rim.
+   const wave=sec*3.1,hit=wave%1,pulse=(1-hit)**3;
+   const edge=gx+196-5*pulse,mid=f-135;
+   ctx.save();ctx.translate(edge,mid);ctx.rotate(-.14+.018*pulse);
+   light(0,0,169,'#6dfad850');
+   opacity(.88,()=>{if(art.shield)ctx.drawImage(art.shield,-57,-161,114,321)});
+   ctx.globalCompositeOperation='lighter';
+   light(41,0,64+30*pulse,'#ffd47b9c');
+   for(let k=0;k<3;k++){
+     const u=(hit+k/3)%1;
+     opacity((1-u)**2,()=>{
+       ctx.strokeStyle='#fff6bb';ctx.lineWidth=2.3;
+       ctx.beginPath();ctx.ellipse(35-12*u,0,7+25*u,9+109*u,0,0,Math.PI*2);ctx.stroke();
+     });
    }
-   ctx.strokeStyle='#fff0ac';ctx.lineWidth=3;ctx.shadowBlur=22;ctx.shadowColor='#ffd078';
-   ctx.beginPath();ctx.moveTo(edge-108,f-270);ctx.quadraticCurveTo(edge+60,f-146,edge-34,f);ctx.stroke();
-   light(edge,f-142,118,'#fff2b586');ctx.restore();
+   for(let i=0;i<62;i++){
+     const side=i%2?1:-1,u=(sec*(.75+i%5*.155)+i*.618)%1;
+     const y=side*(8+i*37%91),split=clamp((u-.64)/.36);
+     const px=41+525*Math.max(0,1-u/.64)-split*split*(64+i%9*6);
+     const py=y*(1-.36*u)+side*split*(73+i%33);
+     const r=1.5+i%4;
+     opacity(Math.sin(Math.PI*u)*.72,()=>{
+       ctx.fillStyle=i%4?'#ffbb54':'#fff6cf';
+       ctx.beginPath();ctx.ellipse(px,py,r*(2+u),r*.55,side*split*1.05,0,2*Math.PI);ctx.fill();
+     });
+   }
+   ctx.restore();
  });
+ if(sec>5.35&&sec<8.3){
+   const u=(sec-5.35)/2.95;
+   opacity(Math.sin(Math.PI*u),()=>drift(gx+183,f,69,u*.8,'#ffe291'));
+ }
  if(key==='reveal')veil('#fff',1-smooth(t*1.55));
 }
 function search(key,t,x,left){
