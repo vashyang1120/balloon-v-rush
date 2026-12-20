@@ -21844,7 +21844,7 @@ function debugSfx() {
 }
 if (typeof window !== 'undefined') Object.assign(window, { SFX, SFX_DEFS, sfxPlay, sfxLoop, sfxSetVolume, sfxSetMuted, debugSfx, sfxPreloadAll });
 
-const bootChapterAssets = ['start', 'pool'].includes(c34PreviewSection()) ? 'chapter1Terrain' : 'chapter1';
+const bootChapterAssets = (['start', 'pool','3-3','3-4'].includes(c34PreviewSection())||/[?&]ch3test=3-[56](?:&|$)/.test(location.search)) ? 'chapter1Terrain' : 'chapter1';
 runWithAssetGate(['common', bootChapterAssets, 'rpgBoot'], '派對島準備中...', () => {
   assetBootReady = true;
   try { sfxEnsureCtx(); setTimeout(() => { try { sfxPreloadAll(); } catch (e) {} }, 800); } catch (e) {} // v0.3.64：音效在背景下載 / 解碼（不擋開機）

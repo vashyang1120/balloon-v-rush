@@ -9,7 +9,13 @@ ui.innerHTML='<div id="c35-chargeMeter" class="hidden"><div class="chargeTrack">
 ui.insertAdjacentHTML('beforeend','<div id="c35-climbControls" hidden><button type="button" class="ctrl-btn" data-climb="up" aria-label="向上爬梯">↑</button><button type="button" class="ctrl-btn" data-climb="down" aria-label="向下爬梯">↓</button></div>');
 wrapper.append(ui);
 let active=false;
-let chargePractice=false;
+let chargePractice=false,practiceStart=0;
+function practiceReading(){
+  // Mirror the normal 60 Hz ramp, with a longer green window for the first try.
+  const frames=Math.max(0,Math.floor((performance.now()-practiceStart)*.06));
+  const ticks=frames<87?frames:Math.max(87,frames-31);
+  return Math.min(BURST_CHARGE,.13*ticks+.003*ticks*(ticks+1));
+}
 let wellTravel;
 let tutorialTank, tutorialShown;
 let finishedBalloon;
@@ -562,21 +568,35 @@ async function loadTempleDogArt(key,path){
     console.warn('[Temple] Dog pose uses fallback',key,error.message);
   }
 }
-window.c35TempleMediaReady=Promise.all([
+// Shaft-only animations are not needed in the entrance hall. Start them
+// after the entrance is usable. Never run shaft hazards without their sprites.
+const shaftFiles=Object.entries(officialArt).filter(([key])=>/^a5[789]/.test(key));
+let shaftLoaded=false;
+let bootDone=0,bootTotal=0;
+function showTempleProgress(){
+  const progress=document.querySelector('#c35-portal-fade progress');
+  if(progress&&bootTotal){progress.max=bootTotal;progress.value=bootDone}
+  const gate=document.getElementById('btn-start-gate-go');
+  if(gate?.disabled&&gate.textContent.includes('神殿'))gate.textContent='準備神殿素材 '+bootDone+' / '+bootTotal;
+}
+const openingJobs=[
   ...Object.entries(DOG_ART_ASSETS).map(([key,path])=>loadTempleDogArt(key,path)),
-  ...Object.entries(officialArt).map(([key,file])=>loadTempleArt(key,file)),
+  ...Object.entries(officialArt).filter(([key])=>!/^a5[789]/.test(key)).map(([key,file])=>loadTempleArt(key,file)),
   ...['scarabCrawl','scarabCrowd','parasiteStart','parasitePain','parasitePortrait',
     'guardLegL','guardLegR','swordPatrolTorso','hammerPatrolTorso'].map(key=>loadTempleArt(key,encounterArt[key])),
   ...['panic','shocked','thinking','happy'].map(face=>
     loadImageRecord(getAssetRecord({path:RPG_ASSETS['balloonv_'+face],type:'image',label:'小V RPG 立繪'}))),
   prepareTempleUmbrella(),
-  sfxLoad('bossWallImpact'),
-  sfxLoad('bossSwordBlock'),
-  sfxLoad('heal'),
-  ...Object.keys(templeSfx).map(sfxLoad)
-]).then(prepareMerchantBalloonPortrait);
+  ...(window.B36?.sound?[window.B36.sound.batch([...Object.keys(templeSfx),'bossWallImpact','bossSwordBlock','heal',...guardStepKeys])]:
+    [...Object.keys(templeSfx),'bossWallImpact','bossSwordBlock','heal'].map(sfxLoad))
+];
+bootTotal=openingJobs.length;
+window.c35TempleMediaReady=Promise.all(openingJobs.map(job=>Promise.resolve(job).finally(()=>{bootDone++;showTempleProgress()}))).then(prepareMerchantBalloonPortrait);
+window.c35TempleMediaReady.then(()=>{
+  Promise.all(shaftFiles.map(([key,file])=>loadTempleArt(key,file))).then(()=>{shaftLoaded=true});
+});
 // Footsteps and the existing pickup cue never hold up scene readiness.
-for(const key of [...guardStepKeys,'balloonPickup'])void sfxLoad(key);
+for(const key of (window.B36?.sound?['balloonPickup']:[...guardStepKeys,'balloonPickup']))void sfxLoad(key);
 function prepareTempleUmbrella(){
   const loader=AdventureAssetLoader;
   return Promise.all(c2UmbArtEntries().map(async entry=>{
@@ -996,6 +1016,7 @@ function beginInflate(){
   chargeTicks=0;
   standardHold=0;
   inflating=true;
+  if(chargePractice)practiceStart=performance.now();
   sfxLoop(inflationSound,true);
 }
 function finishInflate(outOfGas=false){
@@ -1647,12 +1668,16 @@ function pressAction(){
     return;
   }
   pressed[actionKey]=true;keys[actionKey]=true;
+  if(chargePractice&&actionKey==='inflate'){toastEnd=0;beginInflate()}
 }
 function umbrellaBlocking(){
   return actionKey==='block'&&p.ground&&currentGear()[0]==='umbrella'&&!!equippedUmbrella.id;
 }
 function releaseAction(){
-  if(inflating&&actionKey==='inflate')finishInflate();
+  if(inflating&&actionKey==='inflate'){
+    if(chargePractice)charge=practiceReading();
+    finishInflate();
+  }
   sfxLoop(inflationSound,false);
   if(actionKey)keys[actionKey]=false;
   actionKey=null;
@@ -2462,10 +2487,13 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
+  if(!shaftLoaded&&(inFinalShaft()||scene==='hall'&&p.x>=HALL_SHAFT.left&&p.x<=HALL_SHAFT.right&&p.y>floor+30)){
+    notify('天井機關準備中…');toastEnd=t+3;pressed={};return;
+  }
   if(chargePractice){
     if(burst>0)burst--;
-    if(inflating)updateInflate();
-    else if(pressed.inflate&&keys.inflate){toastEnd=0;beginInflate()}
+    if(inflating){charge=practiceReading();if(!keys.inflate||charge>=BURST_CHARGE)finishInflate()}
+    
     pressed={};frameCount++;return;
   }
   if(hallExitTravel){

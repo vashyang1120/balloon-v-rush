@@ -36,7 +36,7 @@
         }),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple-encounters','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=ch3-6-p11'
+            async:false,src:script+'.js?v=ch3-6-p111'
           }))
 
       ];
@@ -116,7 +116,9 @@
     transition.style.opacity=on?'1':'0';
     transition.style.pointerEvents=on?'auto':'none';
     transition.setAttribute('aria-hidden',String(!on));
+    transition.style.visibility=on?'visible':'hidden';
   }
+  showTempleLoad(false);
   document.getElementById('game-wrapper').append(transition);
 
   function portalFrame(cx) {
