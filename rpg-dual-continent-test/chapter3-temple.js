@@ -1036,9 +1036,11 @@ function finishInflate(outOfGas=false){
     delete saved.tutorialTank;
     saved.inflationTutorialComplete=true;
     finishedBalloon={...inflateOutlet(),type:inflateGas,age:0,size:charge/FULL_CHARGE};
+    saved.pendingBalloon={type:inflateGas,size:finishedBalloon.size};
+    collectInflatedBalloon();
     c2EventMark(inflationTutorialEvent);
-    persistTemple();
-    notify('練習成功！下一顆會使用背包的圓氣球和氣量');return;
+    sound('golden_pipe_ring_get');
+    notify('練習成功！'+(inflateGas==='H'?'氫':'氦')+'氣球已放進背包，沒有扣材料喔！');return;
   }
   if(charge>=BURST_CHARGE){inflatePop();notify('氣球爆掉了，已用的氣無法回收');return}
   if(charge<GOOD_MIN){notify(outOfGas?'氣瓶已空，這顆氣球太小，無法浮空':'氣球太小，無法浮空');return}
@@ -2389,8 +2391,8 @@ function teachInflation(){
     spirit('顯示的氣球數量只是估計值喔！實際能充幾顆，還要看你充的氣球有多大。'),
     spirit('氣球充得太小，就飛不起來，會直接作廢'),
     spirit('橙色區放開會得到偏大的氣球，進入紅色區才會爆裂。'),
-    spirit('按住充氣鍵，等指針進入綠色區域時再放開。我們一起來試試看吧！',{focusUseBtn:true})
-  ],[['開始練習',startTankPractice]],
+    spirit('按住充氣鍵，等指針進入綠色區域時再放開。我們一起來試試看吧！',{focusUseBtn:true,nextLabel:'開始練習',instant:true})
+  ],[],
     'inflation',startTankPractice);
 }
 function lose(reason){

@@ -20,8 +20,10 @@ for(const stage of ['3-1','3-2','3-3','3-4']){
  vm.runInNewContext(block(m,'function canyonJumpDrift','function applyWindToPlayer')+'canyonJumpDrift()',a);
  assert.equal(a.player.vx,stage==='3-4'?0:4);
 }
-const a={chargePractice:true,inflating:true,keys:{},sfxLoop(){},inflationSound:'gas',GOOD_MIN:24,GOOD_MAX:44,BURST_CHARGE:53,FULL_CHARGE:34,t:0,inflatePop(){},notify(){},inflateOutlet:()=>({}),inflateGas:'H',tutorialTank:'H',saved:{},templeState:()=>a.saved,c2EventMark(){},persistTemple(){},inflationTutorialEvent:'tutorial'};
-vm.runInNewContext(block(t,'function finishInflate','function collectInflatedBalloon'),a);
-for(const charge of [0,12,45,53,34]){a.charge=charge;a.inflating=true;a.finishInflate();assert.equal(a.chargePractice,charge!==34);assert.equal(!!a.saved.inflationTutorialComplete,charge===34)}
+const a={sizes:{H:[],He:[]},stock:{H:0,He:0},sound(){},chargePractice:true,inflating:true,keys:{},sfxLoop(){},inflationSound:'gas',GOOD_MIN:24,GOOD_MAX:44,BURST_CHARGE:53,FULL_CHARGE:34,t:0,inflatePop(){},notify(){},inflateOutlet:()=>({}),inflateGas:'H',tutorialTank:'H',saved:{},templeState:()=>a.saved,c2EventMark(){},persistTemple(){},inflationTutorialEvent:'tutorial'};
+vm.runInNewContext(block(t,'function finishInflate','function inflateOutlet'),a);
+for(const charge of [0,12,45,53,34]){a.charge=charge;a.inflating=true;a.finishInflate();assert.equal(a.chargePractice,charge!==34);assert.equal(!!a.saved.inflationTutorialComplete,charge===34);assert.equal(a.stock.H,charge===34?1:0)}
+a.collectInflatedBalloon(true);assert.equal(a.stock.H,1);assert.equal(a.sizes.H[0],1);
+assert(t.includes("nextLabel:'開始練習'")&&m.includes("p.nextLabel ||"));
 console.log('PASS both scent alerts, hammer lesson, directional and vertical wind, free practice retries and completion');
 let clock=0;const measure=vm.runInNewContext(block(t,'function practiceReading','let wellTravel')+';practiceReading',{BURST_CHARGE:53,practiceStart:0,performance:{now:()=>clock}});for(clock of [250,1450,1800,2600])assert.equal(measure()>=24&&measure()<=44,clock===1450||clock===1800);

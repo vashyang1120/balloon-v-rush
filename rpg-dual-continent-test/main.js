@@ -14255,7 +14255,13 @@ function drawCompanionDog(cx, pose) {
   if (mode === 'none') return;
   if (mode !== 'sprite') { // fallback：原本的向量小狗（同樣跟在小V腳邊）
     if (isPlayerHurtBlinkHidden()) return; // v0.3.56：fallback 也同步閃爍
-    drawBalloonDog(a.x - cx, a.y - 12);
+    const sign = a.right ? 1 : -1, zoom = scentZoom();
+    ctx.save();
+    ctx.translate(a.x - cx, a.y);
+    ctx.scale(sign * zoom, zoom);
+    drawBalloonDog(0, -12);
+    ctx.restore();
+    drawDogNoseGlow(a.x - cx + sign * 22 * zoom, a.y - 17 * zoom, a.y - 31 * zoom, .16, sign);
     dogLastDraw = { mode: 'vector', x: a.x - cx, y: a.y };
     return;
   }
@@ -14264,7 +14270,7 @@ function drawCompanionDog(cx, pose) {
     dogLastDraw = { mode: 'sprite', pose: pose.key, state: 'hurt', hiddenBlink: true };
     return;
   }
-  const img = getDogArtImg(pose.key), S = DOG_ART_SRC[pose.key], k = DOG_ART.scale;
+  const img = getDogArtImg(pose.key), S = DOG_ART_SRC[pose.key], k = DOG_ART.scale * scentZoom();
   const dir = a.right ? 1 : -1;
   // v0.3.57：受傷剛發生時短暫抖動（只是畫面，狗狗跟隨位置 / 小V座標 / 碰撞都不變）
   const hurtAge = 90 - (player.invincible || 0);
@@ -14291,7 +14297,7 @@ function drawCompanionDog(cx, pose) {
   if (pose.state === 'attack' && S.angerX != null) {
     drawDogAngerMark(sx + dir * (S.angerX - S.collarX) * k, sy + (S.angerY - S.feetY) * k, 15 * (k / 0.16));
   }
-  drawDogNoseGlow(nx, ny, headTopY, k);
+  drawDogNoseGlow(nx, ny, headTopY, k, dir);
   dogLastDraw = { mode: 'sprite', pose: pose.key, state: pose.state, x: Math.round(sx), y: Math.round(sy), w: Math.round(w), h: Math.round(h), noseX: Math.round(nx), noseY: Math.round(ny), facingRight: a.right, shake };
 }
 // v0.3.57：生氣記號（漫畫常見的紅色「十字青筋」— 四個弧形角），會輕微抖動 / 轉動
@@ -14339,20 +14345,48 @@ const DOG_NOSE_BLINK = {
   2: { hz: 1.8, r0: 13, r1: 22, a0: 0.10, a1: 1.00, s0: 0.05, w0: 1.4, w1: 2.0 },
   3: { hz: 2.6, r0: 17, r1: 29, a0: 0.10, a1: 1.00, s0: 0.05, w0: 1.6, w1: 2.6 },
 };
-function drawDogNoseGlow(nx, ny, headTopY, k) {
+function scentZoom() {
+  if (!dogNoseLevel || !dogCue) return 1;
+  const t = (dogNowMs() - dogCue.start) / 1000;
+  // Keep the feet planted. The enlarged silhouette settles back into the companion.
+  return 1 + .74 * Math.min(1, t / .22) * Math.max(0, Math.min(1, (1.65 - t) / .95)) ** 2;
+}
+function drawDogNoseGlow(nx, ny, headTopY, k, dir = 1) {
   const level = dogNoseLevel || 0;
   if (level <= 0) return; // L0：不發光
   // v0.3.58：三個等級都會「亮—暗」閃爍（亮度 / 透明度 / 光圈描邊一起變），越近越大、越快、亮暗差越大
   //   L1 1.1 次/秒、L2 1.8 次/秒、L3 2.6 次/秒（都低於 3 次/秒，避免刺眼的高頻閃光）
   //   小狗縮小時光圈仍保有最小像素大小，亮暗變化看得出來
-  const z = Math.max(0.85, (k || DOG_ART.scale) / 0.16);
+  const z = Math.min(1.16, Math.max(0.95, (k || DOG_ART.scale) / 0.16));
   const t = dogNowMs() / 1000;
   const spec = DOG_NOSE_BLINK[level] || DOG_NOSE_BLINK[3];
   const wave = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * spec.hz); // 0～1
   const p = Math.pow(wave, 1.6);                                  // 亮的時間短、暗的時間長 → 看起來是「一閃一閃」
   ctx.save();
-  const R = (spec.r0 + (spec.r1 - spec.r0) * p) * z;
-  const a = spec.a0 + (spec.a1 - spec.a0) * p;
+  const R = (spec.r0 + 4 + (spec.r1 - spec.r0) * p) * z;
+  const a = .5 + .5 * p;
+  // Scent sparks stream forward from the animated nose, including when turning.
+  for (let i=0; i<3; i++) {
+    const u = (t * .88 + i / 3) % 1;
+    drawDogSparkle(nx + dir * (7 + 25*u), ny - 4 - 26*u*u, 4 + 3*p, u, Math.sin(Math.PI*u));
+  }
+  if (dogCue) {
+    const age = dogNowMs() - dogCue.start;
+    if (age < 2600) {
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, (2600-age)/600, age/130);
+      ctx.font = 'bold 23px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round'; ctx.lineWidth = 6;
+      ctx.strokeStyle = '#532442'; ctx.fillStyle = '#fff1a0';
+      const msg = dogCue.first ? '汪！附近有寶物！' : '汪汪！';
+      const pad = ctx.measureText(msg).width / 2 + 8;
+      const x = Math.max(pad, Math.min(ctx.canvas.width-pad, nx + dir * 20));
+      const y = Math.max(28, headTopY - 33 - 6*age/2600);
+      ctx.strokeText(msg,x,y); ctx.fillText(msg,x,y);
+      ctx.restore();
+    }
+  }
   const g = ctx.createRadialGradient(nx, ny, 1, nx, ny, R);
   g.addColorStop(0, 'rgba(255,255,225,' + a + ')');
   g.addColorStop(0.35, 'rgba(255,212,50,' + (a * 0.85) + ')');
@@ -14376,7 +14410,7 @@ function drawDogNoseGlow(nx, ny, headTopY, k) {
   // L3：頭頂驚嘆號（尋寶專用，不是受傷）
   if (level === 3 && headTopY != null) {
     const bob = Math.sin(t * Math.PI * 2 * 1.3) * 2;
-    const ex = nx - 6 * z, ey = headTopY - 10 * z + bob;
+    const ex = nx - dir * 6 * z, ey = headTopY - 10 * z + bob;
     ctx.font = 'bold ' + Math.round(20 * z) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineWidth = 4 * z; ctx.strokeStyle = 'rgba(120,40,0,0.85)'; ctx.fillStyle = '#ffd23a';
     ctx.strokeText('!', ex, ey); ctx.fillText('!', ex, ey);
@@ -20548,7 +20582,7 @@ function rpgShowPage(i) {
   const next = ov.querySelector('.rpg-next');
   const options = ov.querySelector('.rpg-options');
   next.hidden = !!p.options || !!p.equipmentStep;
-  next.textContent = (i >= scene.pages.length - 1) ? '結束 ▼' : '繼續 ▼';
+  next.textContent = (p.nextLabel || (i >= scene.pages.length - 1 ? '結束' : '繼續')) + ' ▼';
   options.hidden = !p.options?.length;
   options.classList.toggle('rpg-options--choice', p.options?.length === 2);
   options.replaceChildren();
@@ -20712,37 +20746,13 @@ function rpgHandleKey(e) {
   return true;
 }
 
-// ── 006B：日常尋寶提醒（小型浮動立繪；不暫停、不寫歷史、不受顯示模式限制）──
-let rpgDogFloatTimer = 0;
+// Nonblocking companion cue, rendered with the live pose and its nose anchor.
+let dogCue = null;
 function rpgShowDogFloat(first=false) {
-  const wrap = document.getElementById('game-wrapper'); if (!wrap) return;
-  let el = document.getElementById('rpg-dog-float');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'rpg-dog-float';
-    el.innerHTML = '<div class="rpg-df-card"><img alt=""><div class="rpg-perr"></div><div class="rpg-dog-nose"></div></div><div class="rpg-df-woof">汪汪！</div>';
-    wrap.appendChild(el);
-  }
-  el.setAttribute('role','status');
-  el.style.cssText='pointer-events:none;left:1.6%;top:27%;width:calc(86px * var(--rk));height:calc(86px * var(--rk))';
-  el.querySelector('.rpg-df-woof').textContent=first?'鼻子亮了！附近有寶物！':'汪汪！';
-  rpgFitScale();
-  const img = el.querySelector('img'), err = el.querySelector('.rpg-perr');
-  if (rpgAssetState('dog_treasure_alert') === 'loaded') { img.src = rpgImgUrl('dog_treasure_alert'); img.style.display = ''; err.style.display = 'none'; }
-  else { img.style.display = 'none'; err.style.display = 'flex'; err.textContent = '🐶';err.style.fontSize='calc(38px * var(--rk))'; }
-  el.style.display = 'block';
-  el.classList.remove('rpg-df--show'); void el.offsetWidth; el.classList.add('rpg-df--show');
-  rpgDogFloatShows++;
-  try { sfxPlay('dogBark'); } catch (e) {} // v0.3.64：小狗「汪汪！」
-  clearTimeout(rpgDogFloatTimer);
-  rpgDogFloatTimer = setTimeout(() => rpgHideDogFloat(), 2800);
+  dogCue = {first, start:dogNowMs()};
+  try { sfxPlay('dogBark'); } catch (e) {}
 }
-let rpgDogFloatShows = 0;
-function rpgHideDogFloat(now) {
-  clearTimeout(rpgDogFloatTimer);
-  const el = document.getElementById('rpg-dog-float');
-  if (el) { el.classList.remove('rpg-df--show'); el.style.display = 'none'; }
-}
+function rpgHideDogFloat() { dogCue = null; }
 
 // ── 測試工具（console）──
 function debugRpg() {
