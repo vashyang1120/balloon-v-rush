@@ -783,14 +783,14 @@
 .atlas .start-gate-fs-row{grid-column:2;grid-row:3;margin:0!important;text-align:right}
 .atlas .route{grid-column:1;grid-row:3;text-align:left;font:800 clamp(11px,2.2vh,22px) system-ui;text-shadow:0 2px 5px #081832}
 .atlas #btn-start-gate-go{display:none!important}
-.atlas.solo .ticket{grid-column:1/-1;width:55%;justify-self:center;cursor:default}
+.atlas.solo .ticket{grid-column:1/-1;width:47%;justify-self:center;cursor:default}
 .atlas.solo #btn-start-gate-go{display:block!important;grid-column:1/-1;grid-row:3;margin:auto;font-size:clamp(14px,2.8vh,26px);padding:.45em 1.2em}
 .atlas.solo .route{grid-row:3;z-index:1;justify-self:start;border:0;background:none;color:white;cursor:pointer}
 .atlas.solo .start-gate-fs-row{justify-self:end;z-index:1}
 </style>
 <script>
 (()=>{
-const root=document.querySelector('#start-gate-overlay');
+const root=document.body;
 function paint(){
  const go=root.querySelector('#btn-start-gate-go'),c=go?.closest('.start-gate-card');
  if(!c||!c.querySelector('.islands'))return;
