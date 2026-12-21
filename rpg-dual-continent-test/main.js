@@ -34258,6 +34258,15 @@ function c34DevBegin(stageId, bagStage = stageId) {
     playerInventory.unlockedRecipes = { ...INVENTORY_DEFAULTS.unlockedRecipes, ...playerInventory.unlockedRecipes };
     for (const id of recipes) playerInventory.unlockedRecipes[id] = true;
     if (stageId === '3-5') playerInventory.unlockedRecipes.basicHammer = true;
+    // Isolated shortcuts past 2-4 simulate a first hammer craft, even after the hammer breaks.
+    // Reconcile once through the normal reward policy, never top up spent attempts here.
+    if (stages.includes('2-4')) {
+      playerInventory.unlockedRecipes.basicHammer = true;
+      playerInventory.chapter1Flow ??= {};
+      playerInventory.chapter1Flow.hammerRecipeDiscovered = true;
+      whData().hammerCraftedThisRun = true;
+      whReconcile();
+    }
     const progress = advProgressEnsure(data);
     const prior = new Set([...progress.cleared, ...stages]);
     data.progress = { ...progress, cleared: OFFICIAL_ADVENTURE_STAGE_IDS.filter(id => prior.has(id)) };

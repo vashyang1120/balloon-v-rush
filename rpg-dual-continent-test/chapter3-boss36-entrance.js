@@ -277,6 +277,19 @@ function talkStep(id, state, next, t) {
 B.hooks.state.push(next => {
   if (!B.active()) return;
   if (next === 'entry') { B.core.S.balloons.length = 0; B.core.S.drops.length = 0; R.heroX = E.heroStartX; R.m = null; R.x3 = null; R.stolen = false; R.loot = []; lootList().forEach(k => { try { weaponHudImg(k); } catch (e) {} }); R.dust.length = 0; R.stepN = 0; stopStep(); charge(false); preloadSounds(); bindPortraits(); }
+  if (next === 'entry') {
+    // An actual retry, or a return via home after seeing the complete reveal.
+    const replay = IN.R.mode === 'retry' || !!R.sessionShown[E.stage3SceneId] ||
+      (typeof rpgIsSeen === 'function' && rpgIsSeen(E.stage3SceneId) && rpgGetMode() !== 'full');
+    B.STATES.entry.next = replay ? 'bgGather' : 'heroRun';
+    B.STATES.bgGrow.next = replay ? 'ready' : 'stage3Talk';
+    if (replay) {
+      R.stolen = true;
+      R.heroX = player.x = E.heroStopX;
+      player.vx = 0;
+      player.facingRight = true;
+    }
+  }
   if (next !== 'merchantWalk' && next !== 's3Exit') stopStep();
   if (!['trans01', 'trans04'].includes(next)) charge(false);
   if (next === 'stage1Talk2') stopLong('steal', 250);
@@ -345,7 +358,7 @@ B.hooks.step.push(() => {
   if (!B.active()) return;
   bindPortraits();
   const s = B.boss.state;
-  if (s === 'entry') { player.x = E.heroStartX; player.vx = 0; player.facingRight = true; }
+  if (s === 'entry') { player.x = R.heroX; player.vx = 0; player.facingRight = true; }
   else if (s === 'heroRun') {
     R.heroX += E.heroRunPx; player.x = R.heroX; player.vx = E.heroRunPx; player.facingRight = true;
     if (R.heroX >= E.heroStopX) { player.x = E.heroStopX; B.setState('heroStop'); }
