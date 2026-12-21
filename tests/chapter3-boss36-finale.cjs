@@ -29,8 +29,18 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
  w.sfxPlay=k=>{sounds.push(k)};
  B.bgm={stop:()=>sounds.push('stop'),sync:()=>assert.fail('battle resumed')};
  w.syncChapter3Bgm=()=>assert.fail('battle sync leaked');
- const cues=[],beds=[],poses=new Set();
- w.ctx.drawImage=(img,...a)=>{if(img?.atlas&&a.length===8)poses.add(img.atlas+':'+(a[0]/640+2*a[1]/512))};
+ const registrationGround=453+(400/410-.883)*120,registered=new Set(),cues=[],beds=[],poses=new Set();
+ w.ctx.drawImage=(img,...a)=>{if(img && img===B.images.end_reunion12){
+   const n=a[0]/512+3*a[1]/512,k=a[6]/512;
+   registered.add(n);
+   assert.equal(a[6],a[7]);
+   // Reference dimensions in the original 800x640 art.
+   for(const [measured,ref] of [[[335,339,336,339,341,342][n],443],
+     [[224,224,225,246,243,245][n],n<3?300:330],[[374,372,374,374,359,354][n],n<4?510:480]])
+     assert.ok(Math.abs(measured*k/(ref*.254)-1)<.04);
+   assert.ok(Math.abs(a[5]+(n<3?458:459)*k-registrationGround)<1);
+  }
+  if(img?.atlas&&a.length===8)poses.add(img.atlas+':'+(a[0]/640+2*a[1]/512))};
 
  w.SFX={buffers:{b36Desperation:{},b36Guard:{id:"guard",duration:31},b36Farewell:{id:"loss",duration:14.78},b36Refusal:{id:"intro",duration:6.9}},ctx:{state:'running',currentTime:0,createBufferSource:()=>({connect:blank,start(...a){if(this.buffer.id)beds.push(this.buffer.id);else cues.push(a)},stop:blank}),createGain:()=>({gain:{cancelScheduledValues:blank,setTargetAtTime:blank,setValueAtTime:blank,linearRampToValueAtTime:blank},connect:blank})}};
  let hidden=false;
@@ -59,6 +69,7 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
  if(mode!=='slow'&&mode!=='stutter'){assert.equal(times.dusk,180);assert.equal(times.black,40);}
  assert.match(summary.title,/第二大陸結算/);assert.equal(summary.rows[0].text,mode==='victory'?'已通關 6 / 6 關':mode==='preview'?'已通關 1 / 6 關':'已通關 2 / 6 關');
  assert.deepEqual(beds,['intro','guard','loss']);
+ if(mode==='tap')assert.equal(registered.size,6);
  if(mode==='tap')assert.equal(poses.size,18,[...poses].join(','));
  assert.equal(cues.length,mode==='tap'?2:1);assert.equal(cues[0][1],.24);assert.equal(cues[0][2],8.94);
  assert.equal(sounds.filter(k=>k==='b36BurstImpact').length,1);

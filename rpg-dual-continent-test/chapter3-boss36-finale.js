@@ -1,4 +1,4 @@
-// Patch 12 • V6 • isolated 3-6 runtime
+// Patch 12.1 • V6 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -527,8 +527,10 @@ function reunion(key,ms){
    const kiss=key==='kiss';
    const frame=kiss?(ms<510?0:ms<1020?1:ms<1230?0:ms<1840?1:2)
                    :(ms<810?3:ms<1480?4:5);
-   const k=.389,ax=[265,263,260,262,252,252][frame];
-   const bottom=frame<3?457:456;
+   // Original Eric ear-to-paw = 443px, Pom = 300px, V = 510px.
+   // Atlas equivalents ~333/224/375. Register by paws even when V bows.
+   const k=scale*443/333,ax=[265,264,261,262,253,253][frame];
+   const bottom=frame<3?458:459;
    ctx.drawImage(art.reunion12,(frame%3)*512,frame<3?0:512,512,512,
       480-ax*k,ground-bottom*k,512*k,512*k);
    return true;
@@ -642,20 +644,18 @@ function protect(x,f,key,t){
  const gx=x-recoil+force*Math.sin(sec*39)*1.55;
  const edge=gx+196,mid=f-135;
  if(force>0){
-   // Reveal the shadow first. The unbroken white field stays on the blast side.
+   // The protected pocket grades into the same white as the flash.
+   // Keep a soft penumbra on the fur side even at maximum pressure.
    opacity(force,()=>{
      ctx.save();ctx.translate(edge,mid);
-     ctx.beginPath();ctx.moveTo(-290,-420);
-     ctx.bezierCurveTo(-270,-181,17,-230,33,-40);
-     ctx.bezierCurveTo(53,160,-78,168,-255,276);
-     ctx.lineTo(660,276);ctx.lineTo(660,-420);ctx.closePath();ctx.clip();
-     ctx.fillStyle='#fffdf0';ctx.fillRect(-300,-420,970,720);
-     light(162,-66,460,'#ffffff');ctx.restore();
-     light(edge+42,mid-42,220,'#fff9dadd');
-     for(const side of [-1,1]){
-       const u=smooth((sec-.68)/2.4);
-       light(edge-45-122*u,mid+side*(155+39*u),124,'#fffde6ef');
-     }
+     const pulse=Math.sin(sec*9)*4+Math.sin(sec*16)*2;
+     ctx.scale(1,.46);
+     const field=ctx.createRadialGradient(-525,-16,0,-525,-16,789+pulse);
+     for(const [r,c] of [[0,'#ffeab000'],[.50,'#ffeab000'],[.56,'#ffeab02a'],
+         [.625,'#fff1c891'],[.685,'#fffbe9e4'],[.77,'#fffef8'],[1,'#ffffff']])
+       field.addColorStop(r,c);
+     ctx.fillStyle=field;ctx.fillRect(-625,-990,1180,1580);
+     ctx.restore();
    });
  }
  light(gx,f-122,257,'#ffd48883');
@@ -669,8 +669,31 @@ function protect(x,f,key,t){
    ctx.save();ctx.translate(edge,mid);ctx.rotate(-.14+.018*force*Math.sin(sec*20));
    light(0,0,169,'#6dfad850');
    if(art.shield)ctx.drawImage(art.shield,-57,-161,114,321);
-   opacity(force,()=>light(53,-6,105,'#ffffffe8'));
+   
    ctx.restore();
+ });
+ if(force>0)opacity(force,()=>{
+   // Light escapes over the shield. Overlapping lobes travel away from
+   // the impact, bending behind the shield and spilling across the paws.
+   const flare=(x,y,w,h,angle,color)=>{
+     ctx.save();ctx.translate(edge+x,mid+y);ctx.rotate(angle);ctx.scale(w,h);
+     const g=ctx.createRadialGradient(0,0,0,0,0,1);
+     g.addColorStop(0,color);g.addColorStop(.52,color.slice(0,7)+'75');
+     g.addColorStop(1,'#fffcef00');ctx.fillStyle=g;
+     ctx.fillRect(-1,-1,2,2);ctx.restore();
+   };
+   flare(52,-8,155,211,-.12,'#fffbe4ef');
+   flare(80,-4,109,175,-.12,'#fffffff9');
+   for(const side of [-1,1]){
+     for(let i=0;i<5;i++){
+       const u=(sec*.91+i*.2+(side>0 ? .08 : 0))%1;
+       const a=u*1.66,tail=Math.sin(Math.PI*u);
+       opacity(tail*.69,()=>flare(28-179*(1-Math.cos(a)),
+          side*(183*Math.sin(a)+6*Math.sin(13*sec+i))-8,
+          87+u*60,36+u*58,side*(Math.PI/2+a),'#fffce9f5'));
+     }
+     flare(-112,side*157,183,98,-side*.17,'#ffedbb87');
+   }
  });
  if(sec>2.85&&sec<5.3){
    for(let i=0;i<48;i++){
