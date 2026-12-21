@@ -96,6 +96,7 @@ const CH3_TEST_STAGES = ['3-1', '3-2', '3-3', '3-4'];
 //      → 不讀寫 rpg-test、rpg-continent2、其他遊戲的任何存檔；不同玩家完全分開
 //  ・沒有遊戲宇宙玩家時：可以用「訪客」試玩（存檔另外放在 guest；不能取得遊戲宇宙稱號）
 // ════════════════════════════════════════════════════════════════════
+const islandTwo=new URLSearchParams(location.search).get('island')==='2';
 var C1U = (function () {
   const o = { version: 1, mode: 'production', playerId: null, source: 'none', guest: true, error: null, cachedProfile: null, ws: '' };
   try {
@@ -116,7 +117,7 @@ var C1U = (function () {
     if (o.playerId) { try { o.cachedProfile = JSON.parse(localStorage.getItem('bvUniverseAdventure_v1_' + o.mode + '_profile__' + o.playerId) || 'null'); } catch (e) {} }
   } catch (e) {}
   o.storageId = o.playerId || 'guest';
-  o.ws = '__c1u__' + (o.mode === 'sandbox' ? 'sbx' : 'prd') + '__' + o.storageId;
+  o.ws = (islandTwo?'__c2u__':'__c1u__') + (o.mode === 'sandbox' ? 'sbx' : 'prd') + '__' + o.storageId;
   o.lobbyUrl = 'https://vashyang1120.github.io/balloon-v-universe/' + (o.mode === 'sandbox' ? '?sandbox=1' : '');
   return o;
 })();
@@ -11069,8 +11070,8 @@ function renderStartGate() {
     inner += '<div class="start-gate-icon">📱↔️</div><div class="start-gate-msg">請把手機轉成<b>橫向</b></div>'
       + '<div class="start-gate-sub">轉好之前，冒險不會開始、也不會計時</div>';
   } else {
-    inner += '<div class="start-gate-msg">準備好開始冒險了嗎？</div>'
-      + '<button type="button" class="hv-ui-btn hv-ui-btn--primary hv-ui-btn--big" id="btn-start-gate-go">▶ 開始冒險</button>';
+    inner += '<div class="start-gate-msg">'+(islandTwo?'🏜️ 第二大陸 · 3-1 至 3-6':'選擇冒險大陸')+'</div>'+islandOptions()
+      + '<button type="button" class="hv-ui-btn hv-ui-btn--primary hv-ui-btn--big" id="btn-start-gate-go">'+(islandTwo?'▶ 開始冒險':'🌳 第一大陸 · 1-1 至 2-4')+'</button>';
     if (fsOffer) inner += '<div class="start-gate-fs-row"><button type="button" class="hv-ui-btn start-gate-fs-btn" id="btn-start-gate-fs">⛶ 進入全螢幕</button></div>'
       + '<div class="start-gate-sub">' + (touch ? '建議先進入全螢幕，畫面會更大更好玩' : '全螢幕可以不用，準備好再按「開始冒險」') + '</div>';
     else if (!fsNow && gameStartFsAttempted) inner += '<div class="start-gate-sub">這個瀏覽器沒有進入全螢幕，也可以直接開始</div>';
@@ -11089,6 +11090,7 @@ function startAdventureFromGate() {
   if (!gameStartGateActive) return;
   if (typeof assetBootReady !== 'undefined' && !assetBootReady) return;   // v0.3.79：開機素材還沒載好不能開始
   if (isTouchPlayDevice() && isPortraitNow()) { renderStartGate(); return; }
+  if(islandTwo)return islandLaunch(false);
   const chapter3Preview = c34PreviewSection();
   gameStartGateActive = false;
   lastTime = 0; fixedStepAccumulator = 0;   // 遊戲迴圈時間基準從現在算起（等待多久都不會一次補進遊戲）
@@ -21871,7 +21873,7 @@ normalizeActiveWeaponSlot();          // 確保 activeSlot 指向有效武器
 try { weaponSanitizeSave(); initEquippedSword(); initEquippedHammer(); normalizeActiveWeaponSlot(); } catch (e) { console.warn('[Weapon] 存檔檢查失敗', e); }
 var advBootGuard = null;
 try { advBootGuard = advGuardApplyAtBoot(); } catch (e) { console.warn('[Guard] 開機還原失敗', e); } // v0.3.75：上次在關卡中途關閉／重新整理 → 背包回到該關開始前（不複製、不遺失）
-try { advBootV376(); } catch (e) { console.warn('[Score] 開機初始化失敗', e); try { advBoot(); } catch (e2) {} } // v0.3.76：依上次的模式決定「繼續冒險／回小V的家／新手流程」（原本的 advBoot 照舊用在正式挑戰與新手）
+try { if(!islandTwo)advBootV376(); } catch (e) { console.warn('[Score] 開機初始化失敗', e); try { advBoot(); } catch (e2) {} } // v0.3.76：依上次的模式決定「繼續冒險／回小V的家／新手流程」（原本的 advBoot 照舊用在正式挑戰與新手）
 
 // 測試版：綁定暫停畫面測試按鈕
 (function bindPauseTestBtns() {
@@ -24858,6 +24860,7 @@ function advConfirmOfficialChallenge() {
   setTimeout(() => { const b = ov.querySelector('[data-oc="no"]'); if (b) try { b.focus({ preventScroll: true }); } catch (e) {} }, 30);
 }
 function advStartOfficialChallenge() {
+  if(islandTwo){islandLaunch(true);return}
   if (assetGateBusy || whFrame?.el) return;
   runWithAssetGate(getAssetGroupsForLevelBase(0), getAssetGateTitleForLevel(0), advBeginOfficialChallenge);
 }
@@ -26204,7 +26207,7 @@ function c2Complete31() {
     if (H2.pendingSummary) {
       const rows = H2.pendingSummary.rows;
       rows.push({ icon: null, emoji: '🎒', text: '本次取得 金幣 ' + got.coins + '・260 ×' + got.b260 + '（' + v396BagLabel() + (first ? '' : '；重玩也會取得') + '）', val: '' });   // v0.3.96（#36）：寫明實際放進哪一個背包
-      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（只記錄，不計 V幣與正式成績）', val: '' });
+      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（完整通關後結算第二大陸成績）', val: '' });
       H2.pendingSummary.title = '3-1 風之峽谷 通關！';
     }
   } catch (e) {}
@@ -27673,7 +27676,7 @@ function c2Complete32() {
     if (H2.pendingSummary) {
       const rows = H2.pendingSummary.rows;
       rows.push({ icon: null, emoji: '🎒', text: '本次取得 金幣 ' + got.coins + '・260 ×' + got.b260 + '（' + v396BagLabel() + (first ? '' : '；重玩也會取得') + '）', val: '' });   // v0.3.96（#36）：寫明實際放進哪一個背包
-      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（只記錄，不計 V幣與正式成績）', val: '' });
+      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（完整通關後結算第二大陸成績）', val: '' });
       H2.pendingSummary.title = '3-2 雨傘試煉 通關！';
     }
   } catch (e) {}
@@ -28490,14 +28493,7 @@ function c2Continent1Done() { try { return advProgressEnsure(advLoad()).cleared.
 function c2At24Clear() { const lv = LEVELS[currentLevelIndex]; return !!(lv && lv.stageId === '2-4' && gameState === 'clear' && homeEntryMode !== 'failed'); }
 function c2ToC2Here() { return c2At24Clear() && c2Continent1Done(); }
 function c2HasHammer() { return ((playerInventory.craftedItems || {}).basicHammer || 0) > 0; }
-function c2ToC2State() {
-  // v0.3.96（#38）：3-1 出發前一定要有合法的小狗同行安排（沿用小V的家既有的「帶狗出發」；不替玩家自動帶狗）
-  const dog = playerInventory.balloonDog || {};
-  if (!(dog.present && (dog.turnsLeft || 0) > 0)) return { kind: 'blocked', c2toC2: true, sub: '請先製作氣球小狗', msg: '3-1 需要氣球小狗一起尋寶，但家裡沒有可以同行的小狗。', detail: '打開氣球秘笈做一隻氣球小狗，再按「帶狗出發」。', fix: { card: 'recipes', focus: 'balloonDog', label: '打開氣球秘笈' } };
-  if (!nextBringDog) return { kind: 'blocked', c2toC2: true, sub: '請先安排小狗同行', msg: '3-1 要和氣球小狗一起尋寶，請先按「帶狗出發」。', detail: '在右邊的氣球小狗卡片按「帶狗出發」（用 260 ×1 做狗繩）。', fix: { card: 'dog', label: '帶狗出發' } };
-  if (!c2HasHammer()) return { kind: 'blocked', c2toC2: true, sub: '請先製作氣球槌', msg: '前往第二大陸前，需要先準備氣球槌。', detail: '第二大陸要用氣球槌敲倒大樹搭橋。打開氣球秘笈，先製作一把氣球槌吧！', fix: { card: 'recipes', focus: 'basicHammer', label: '打開氣球秘笈' } };
-  return { kind: 'go', c2toC2: true, sub: '🌊 前往第二大陸' };
-}
+function c2ToC2State(){return {kind:'go',c2toC2:true,sub:'🌊 前往第二大陸'}}
 // 世界地圖：飛行屋從 2-4 飛到港口（沿用 h2MapDepartFlight 的畫法；地圖沒載好 → 直接出發不等）
 function c2MapFlyToHarbor() {
   try {
@@ -28572,7 +28568,7 @@ function c2GoContinent2(from) {
   const depart=()=>{
     harborPreparing=false;
     const fly = c2MapFlyToHarbor();
-    if (fly) fly.then(c2Enter31Main); else c2Enter31Main();
+    if (fly) fly.then(openSecondIsland); else openSecondIsland();
   };
   sfxUnlock();
   if(SFX.muted || (SFX.buffers.flyingHome && SFX.buffers.c2DiscoverySurprise))depart();
@@ -31396,7 +31392,7 @@ function c2Complete33() {
       const rows = H2.pendingSummary.rows;
       rows.push({ icon: null, emoji: '🎒', text: '本次取得 金幣 ' + got.coins + '・260 ×' + got.b260 + '（' + v396BagLabel() + (first ? '' : '；重玩也會取得') + '）', val: '' });
       rows.push({ icon: null, emoji: '🦂', text: '打倒蠍子 ' + kills + '／' + enemies.length + ' 隻（不用全部打倒也能通關）', val: '' });
-      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（只記錄，不計 V幣與正式成績）', val: '' });
+      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（完整通關後結算第二大陸成績）', val: '' });
       H2.pendingSummary.title = '3-3 蠍群岩道 通關！（雛形）';
     }
   } catch (e) {}
@@ -34335,7 +34331,7 @@ function c34Complete(sid) {
     if (H2.pendingSummary) {
       const rows = H2.pendingSummary.rows;
       rows.push({ icon: null, emoji: '🎒', text: '本次取得 金幣 ' + got.coins + '・260 ×' + got.b260 + '（' + v396BagLabel() + (first ? '' : '；重玩也會取得') + '）', val: '' });
-      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（只記錄，不計 V幣與正式成績）', val: '' });
+      rows.push({ icon: null, emoji: '⏱️', text: '通關時間 ' + c2FmtSec(sec) + '（完整通關後結算第二大陸成績）', val: '' });
       H2.pendingSummary.title = '3-4 風之峽谷 通關！（原型）';
     }
   } catch (e) {}
@@ -34655,3 +34651,41 @@ if (typeof installChapter3TreasureItems === 'function') installChapter3TreasureI
     globalThis[name] = w;
   });
 })();
+
+function islandUrl(n){
+ const u=new URL(location.href);
+ if(n===2)u.searchParams.set('island','2');else u.searchParams.delete('island');
+ return u.href;
+}
+function openSecondIsland(){location.assign(islandUrl(2))}
+function islandOptions(){
+ const ongoing=islandTwo&&playerInventory.c2Flow?.officialId&&!playerInventory.c2Flow?.islandRun?.finished;
+ const count=ongoing?Object.keys(playerInventory.c2Flow.islandRun?.stages||{}).length:0;
+ const label=ongoing?'繼續冒險 · 已通過 '+count+' / 6 關':'從 3-1 出發 · 含氣球狗、劍與槌';
+ return '<div class="islands">'+(islandTwo?'<strong>'+label+'</strong><button type="button" onclick="location.assign(islandUrl(1))">↩ 第一大陸</button>':'<button type="button" onclick="openSecondIsland()">🏜️ 第二大陸 · 從 3-1 出發 ›</button>')+'</div>';
+}
+function islandLaunch(fresh){
+ if(!assetBootReady||assetGateBusy)return;
+ sfxUnlock();
+ let f=c2Flow();
+ if(fresh||!f.officialId||f.islandRun?.finished){
+   const bag=structuredClone(INVENTORY_DEFAULTS);
+   Object.assign(bag,{coins:30,balloon260:12,roundBalloon:4,tutorialSwordGranted:true,tutorialDogGranted:true,balloonDog:{present:true,turnsLeft:3}});
+   Object.assign(bag.craftedItems,{basicSword:1,basicHammer:1});
+   Object.assign(bag.unlockedRecipes,{basicHammer:true});
+   Object.assign(bag.chapter1Flow,{dogIntroDone:true,dogCraftIntroDone:true,forcedDogTripDone:true,hammerRecipeGranted:true,hammerRecipeDiscovered:true});
+   bag.c2Flow={officialId:'island2-'+crypto.randomUUID(),islandBest:f.islandBest};
+   advGuardClear('new-island');
+   playerInventory=bag;f=c2Flow();saveInventory();
+ }
+ window.C1UOfficial?.ensureSession(f.officialId)?.catch(()=>{});
+ gameStartGateActive=false;advIntroChecked=true;advBootHomePending=null;advResumePromptDeferred=null;advHideResumePrompt();
+ const el=document.getElementById('start-gate-overlay');if(el){el.style.display='none';el.dataset.key='';el.replaceChildren()}
+ advPlayMode='official';advHomeCtx=null;
+ const n=[5,4,3,2,1].find(i=>f.islandRun?.stages?.[i]?.cleared);
+ if(n&&!fresh){
+   const sid='3-'+Math.min(n,4),idx=getLevelIndexByStageId(sid);
+   return runWithAssetGate(getAssetGroupsForLevel(idx),'接續第二大陸…',()=>advBootOpenHome({ctx:{stageId:sid,levelIndex:idx,gameState:'clear',entry:'normal',mode:'official'}}));
+ }
+ nextBringDog=true;c2Enter31Main();
+}

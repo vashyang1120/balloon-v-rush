@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-  <script>(()=>{const entry=new URL(location.href);for(const k of [...entry.searchParams.keys()])if(!['bvPlayerId','sandbox','guest'].includes(k))entry.searchParams.delete(k);if(entry.href!==location.href)history.replaceState(null,'',entry.href)})();</script>
+  <script>(()=>{const entry=new URL(location.href);for(const k of [...entry.searchParams.keys()])if(!['bvPlayerId','sandbox','guest','island'].includes(k))entry.searchParams.delete(k);if(entry.href!==location.href)history.replaceState(null,'',entry.href)})();</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>氣球小V：派對島大作戰</title>
@@ -16,7 +16,7 @@
       pointer-events: none !important;
     }
   </style>
-</head>
+<style>.start-gate-card{max-height:94dvh!important;overflow-y:auto!important}.islands{display:flex;flex-direction:column;gap:8px;margin:6px auto;color:#fff0ac}.islands button{font:700 clamp(15px,2vw,20px) system-ui;color:#4b2908;border:2px solid #ffed9e;border-radius:16px;padding:10px 15px;cursor:pointer;background:linear-gradient(#ffe996,#ffb345);box-shadow:0 3px #a55a22}.islands button:active{transform:translateY(2px)}.islands strong{font-size:16px}.start-gate-card:has(.islands) .start-gate-sub{display:none}</style></head>
 <body>
 
   <!-- 直式遮罩 -->
@@ -530,7 +530,7 @@
   <script src="chapter3-treasure-dice.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
   <script src="chapter3-treasure-interaction.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
   <script src="../assets/adventure/asset-loader.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
-  <script src="main-live.js?v=122"></script>
+  <script src="main-live.js?v=123"></script>
   <script src="../assets/adventure/adventure-notes.js?v=m04-p7-a55-v2" data-continents="1,2"></script>
   <script src="chapter3-dog-water.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
   <script src="balloon-dice-audio.js?v=adventure-v0.4.13-asset-loading-stability-release-1"></script>
@@ -746,7 +746,7 @@
   resizeGame();
   checkOrientation();
   </script>
-  <script src="../rpg-continent1-universe/universe-official.js?v=adventure-v0.4.2-title-sync-test-2-hotfix-1"></script>
+  <script src="island-official.js?v=123"></script>
 <script src="chapter3-temple-entry-live.js?v=122"></script>
 <script src="chapter3-boss36-input.js?v=ch3-6-boss-ht3"></script>
 <script src="../assets/adventure/keyboard-weapon-switch.js?v=chapter3-temple-it3-rev3"></script>
@@ -761,7 +761,7 @@
 <script src="chapter3-boss36-entrance.js?v=ch3-6-p6-preview1"></script>
 <script src="chapter3-boss36-tutorial.js?v=ch3-6-boss-ht3"></script>
 <script src="chapter3-boss36-finale.js?v=adventure-p111"></script>
-<script src="chapter3-island-results.js?v=ch3-6-p90"></script>
-<script src="chapter3-playback.js?v=adventure-p111"></script>
+<script src="island-results-live.js?v=123"></script>
+<script src="playback-live.js?v=123"></script>
 </body>
 </html>

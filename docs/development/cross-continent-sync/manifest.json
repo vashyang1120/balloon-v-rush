@@ -860,11 +860,20 @@
       "build": "dualSource",
       "file": "release.html",
       "scripts": [
-        "main-live.js",
         "chapter3-boss36-live.js",
         "chapter3-temple-entry-live.js"
       ],
       "expected": "122"
+    },
+    {
+      "build": "dualSource",
+      "file": "release.html",
+      "scripts": [
+        "main-live.js",
+        "island-official.js",
+        "island-results-live.js"
+      ],
+      "expected": "123"
     }
   ],
   "secondContinentActive": "dualSource"
