@@ -53,16 +53,16 @@ for(const mode of ['victory','preview','failed-save','tap','slow','retry','stutt
    if(F.phase==='burst'||F.phase==='white')assert.equal(loops.size,0);
    times[F.phase]=(times[F.phase]||0)+1;seen.add(F.phase);assert.equal(hidden,true);wall+=mode==='stutter'&&i%9===3?925:100;w.draw();assert.equal(depth,0);w.update();if(F.index<2){press();press()}
  }
- if(mode==='tap')assert.equal(Object.keys(B.images).length,41);assert.equal(seen.size,35);if(mode==='stutter'){assert.ok(wall>=108000&&wall<113000,wall)}else if(mode==='slow'){assert.ok(Math.abs(times.white-42)<=1);assert.ok(Math.abs(times.silence-50)<=1);assert.ok(Math.abs(times.run-14)<=1);}else{assert.equal(times.charge,526);assert.equal(times.white,252);assert.equal(times.vanish,236);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.cuddle,488);}assert.deepEqual(heard,['pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(hidden,false);assert.equal(returns,1);assert.equal(home,1);
+ if(mode==='tap')assert.equal(Object.keys(B.images).length,42);assert.equal(seen.size,37);if(mode==='stutter'){assert.ok(wall>=100000&&wall<106000,wall)}else if(mode==='slow'){assert.ok(Math.abs(times.white-35)<=1);assert.ok(Math.abs(times.silence-50)<=1);assert.ok(Math.abs(times.run-14)<=1);}else{assert.equal(times.charge,526);assert.equal(times.white,210);assert.equal(times.vanish,224);assert.equal(times.wish,308);assert.equal(times.call,119);assert.equal(times.reply,86);assert.equal(times.silence,300);assert.equal(times.kiss,210);assert.equal(times.forehead,210);assert.equal(times.cuddle,300);}assert.deepEqual(heard,['pom.mp3','together.mp3','eric.mp3']);assert.equal(w.gameState,'clear');assert.equal(hidden,false);assert.equal(returns,1);assert.equal(home,1);
  assert.equal(saves,mode==='preview'?0:1);assert.equal(F.saved,mode!=='preview'&&mode!=='failed-save');
  if(mode==='retry')assert.equal(retries,3);assert.equal(inflate,false);assert.equal(gas,true);
- if(mode!=='slow'&&mode!=='stutter'){assert.equal(times.dusk,188);assert.equal(times.black,40);}
+ if(mode!=='slow'&&mode!=='stutter'){assert.equal(times.dusk,180);assert.equal(times.black,40);}
  assert.match(summary.title,/第二大陸結算/);assert.equal(summary.rows[0].text,mode==='victory'?'已通關 6 / 6 關':mode==='preview'?'已通關 1 / 6 關':'已通關 2 / 6 關');
  assert.deepEqual(beds,['intro','guard','loss']);
  if(mode==='tap')assert.equal(poses.size,18,[...poses].join(','));
  assert.equal(cues.length,mode==='tap'?2:1);assert.equal(cues[0][1],.24);assert.equal(cues[0][2],8.94);
  assert.equal(sounds.filter(k=>k==='b36BurstImpact').length,1);
- const order=[...seen];for(const [a,b] of [['wide','push'],['reach','dash'],['searchLeft','thanks'],['listen','thanks'],['cuddle','dusk']])assert.ok(order.indexOf(a)>=0&&order.indexOf(a)<order.indexOf(b));
+ const order=[...seen];for(const [a,b] of [['wide','push'],['reach','dash'],['searchLeft','thanks'],['listen','thanks'],['welcome','kiss'],['kiss','pet'],['pet','forehead'],['forehead','cuddle'],['cuddle','dusk']])assert.ok(order.indexOf(a)>=0&&order.indexOf(a)<order.indexOf(b));
  assert.equal(flow.stage36Clears,mode==='preview'?undefined:1);assert.equal(flow.stage35.claimed,true);
  assert.equal(w.h2MapState().cleared.has('3-6'),mode!=='preview');
  B.setState('defeated');press();assert.equal(home,1);w.h2Go();assert.equal(replays,1);

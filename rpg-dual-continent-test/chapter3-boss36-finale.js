@@ -1,4 +1,4 @@
-// Patch 11 • V5 • isolated 3-6 runtime
+// Patch 12 • V6 • isolated 3-6 runtime
 (() => {
 'use strict';
 const B = window.B36;
@@ -10,14 +10,14 @@ const boss='詐術師', v='小V';
 const beats = [
  ['last',98,boss,'不可能……我怎麼可能會輸給你！','rpg_s3D'],
  ['threat',90,boss,'既然如此……就讓這顆氫氣球把我們一起炸飛吧！','rpg_s3C'],
- ['charge',526],['burst',27],['white',252],
- ['reveal',168],['wide',140],['push',205],['shield',104],['vanish',236],
+ ['charge',526],['burst',27],['white',210],
+ ['reveal',93],['wide',135],['push',142],['shield',98],['vanish',224],
  ['surprise',171],['reach',232],['hold',95],
  ['dash',64],['impact',33],['return',107],['kneel',91],['fade',171],
  ['alone',178],['searchRight',165],['searchLeft',176],['listen',154],
  ['thanks',174],['memory',274],['wish',308],['silence',300],
  ['call',119],['walk',216],['reply',86],['run',84],
- ['welcome',381],['pet',398],['cuddle',488],['dusk',188],['black',40]
+ ['welcome',180],['kiss',210],['pet',150],['forehead',210],['cuddle',300],['dusk',180],['black',40]
 ];
 const at=key=>beats.findIndex(b=>b[0]===key);
 const during=(start,end)=>F.index>=at(start)&&F.index<=at(end);
@@ -145,7 +145,7 @@ function underscore(){
    src.start(c.currentTime,offset);bed={src,g,c,name};
  }
  const vol=intro?(F.phase==='last' ? .26:.38)*smooth(sec/.48):
-   guard?(.32-.14*smooth((sec-10)/3)+.18*smooth((sec-20)/3))*smooth(sec/1.4)*(1-smooth(span('reveal','fade')*8-7)):
+   guard?(.32-.14*smooth((sec-7.3)/3)+.18*smooth((sec-17.3)/3))*smooth(sec/1.4)*(1-smooth(span('reveal','fade')*8-7)):
    .47*smooth(sec/1.4)*(1-smooth(span('alone','wish')*6-5));
  bed.g.gain.setTargetAtTime(vol,c.currentTime,.07);
 }
@@ -172,7 +172,7 @@ const sole=()=>GROUND_Y+(400/410-(typeof HERO_FOOT_ANCHOR_Y==='number'?HERO_FOOT
  (typeof player!=='undefined'?player.w:60)*(typeof HERO_DRAW_SCALE==='number'?HERO_DRAW_SCALE:2)
  +3 // center of the rendered seam, measured at 1x and 1.43x
  +(typeof HERO_DRAW_OFFSET_Y==='number'?HERO_DRAW_OFFSET_Y:0);
-const ids='pom10 eric10 v10 reach look loss right left sad pom shield ready dash finish energy wave welcome hug1 pet1 walk1 run1 hug2 hug3 hug4 peric_blink_overlay peric_tail pet2 pet3 pet4 phero_blink_overlay ppompom_tail run2 run3 run4 walk2 walk3 walk4 weric_blink_overlay weric_tail whero_blink_overlay wpompom_tail'.split(' ');
+const ids='reunion12 pom10 eric10 v10 reach look loss right left sad pom shield ready dash finish energy wave welcome hug1 pet1 walk1 run1 hug2 hug3 hug4 peric_blink_overlay peric_tail pet2 pet3 pet4 phero_blink_overlay ppompom_tail run2 run3 run4 walk2 walk3 walk4 weric_blink_overlay weric_tail whero_blink_overlay wpompom_tail'.split(' ');
 const art={};
 function preload(){
  if(typeof SFX_DEFS!=='undefined' && typeof sfxLoad==='function'){
@@ -182,7 +182,7 @@ function preload(){
  loadSound();
  if(!B.loadArt)return;
  for(const id of ids)if(!B.assetLog['end_'+id]||B.assetLog['end_'+id].status==='failed')
-    B.loadArt('end_'+id,'boss36/finale/'+id+(['right','left','sad'].includes(id)?'.png':'.webp'));
+    B.loadArt('end_'+id,'boss36/finale/'+id+(['right','left','sad','reunion12'].includes(id)?'.png':'.webp'));
 }
 F.preload=preload;
 B.hooks.reset.push(preload);
@@ -223,7 +223,7 @@ function mix(){
    window.sfxLoop?.('b36Air',true);
    const air=SFX.loops.b36Air;
    if(air){
-     const gain=k==='reveal'?smooth(F.frames/166):during('alone','wish')?1-smooth(span('alone','wish')):1;
+     const gain=k==='reveal'?smooth(F.frames/93):during('alone','wish')?1-smooth(span('alone','wish')):1;
      air.g.gain.setTargetAtTime(.09*gain,SFX.ctx.currentTime,.07);
    }
  }
@@ -522,6 +522,17 @@ function hero(key){
 }
 function reunion(key,ms){
  const ground=sole(), scale=.254;
+ if((key==='kiss'||key==='forehead')&&art.reunion12){
+   // Both rows use the paws as the registration line. Preserve aspect and direction.
+   const kiss=key==='kiss';
+   const frame=kiss?(ms<510?0:ms<1020?1:ms<1230?0:ms<1840?1:2)
+                   :(ms<810?3:ms<1480?4:5);
+   const k=.389,ax=[265,263,260,262,252,252][frame];
+   const bottom=frame<3?457:456;
+   ctx.drawImage(art.reunion12,(frame%3)*512,frame<3?0:512,512,512,
+      480-ax*k,ground-bottom*k,512*k,512*k);
+   return true;
+ }
  const frame=step=>[1,2,3,4,3,2][Math.floor(ms/step)%6];
  const pet=key==='pet', pre=pet?'p':'w',y=pet?618:619;
  const body=key==='cuddle'?art['hug'+frame(400)]||art.hug1:pet?art['pet'+frame(480)]||art.pet1:art.welcome;
@@ -623,12 +634,30 @@ function boy(j,x,left=false){
  pose('v10',j,x,sole(),.278,ax,496,left);
 }
 function protect(x,f,key,t){
- const sec=span('reveal','vanish')*853/60;
- const force=smooth(sec/1.4)*(1-smooth((sec-5.35)/1.82));
- const recoil=18*(1-smooth((sec-1.3)/2.3));
- const j=sec<.74?0:sec<2.6?1:sec<3.25?2:sec<3.73?1:sec<5.5?2:sec<7.05?1:sec<8.05?3:sec<8.45?1:sec<9.3?3:sec<10.02?4:5;
- const fade=key==='vanish'?smooth((t-.14)/.86):0;
- const gx=x+recoil+force*Math.sin(sec*41)*1.35;
+ const sec=beats.slice(at('reveal'),F.index).reduce((n,b)=>n+b[1],F.frames)/60;
+ const force=1-smooth((sec-1.38)/1.76);
+ const recoil=12*(1-smooth((sec-1.05)/1.6));
+ const j=sec<.34?0:sec<.89?1:sec<1.35?2:sec<1.57?1:sec<2.54?2:sec<3.36?1:sec<4.17?3:sec<4.58?1:sec<5.48?3:sec<6.62?4:5;
+ const fade=key==='vanish'?smooth((t-.09)/.91):0;
+ const gx=x-recoil+force*Math.sin(sec*39)*1.55;
+ const edge=gx+196,mid=f-135;
+ if(force>0){
+   // Reveal the shadow first. The unbroken white field stays on the blast side.
+   opacity(force,()=>{
+     ctx.save();ctx.translate(edge,mid);
+     ctx.beginPath();ctx.moveTo(-290,-420);
+     ctx.bezierCurveTo(-270,-181,17,-230,33,-40);
+     ctx.bezierCurveTo(53,160,-78,168,-255,276);
+     ctx.lineTo(660,276);ctx.lineTo(660,-420);ctx.closePath();ctx.clip();
+     ctx.fillStyle='#fffdf0';ctx.fillRect(-300,-420,970,720);
+     light(162,-66,460,'#ffffff');ctx.restore();
+     light(edge+42,mid-42,220,'#fff9dadd');
+     for(const side of [-1,1]){
+       const u=smooth((sec-.68)/2.4);
+       light(edge-45-122*u,mid+side*(155+39*u),124,'#fffde6ef');
+     }
+   });
+ }
  light(gx,f-122,257,'#ffd48883');
  if(fade>0)opacity(smooth(fade*2),()=>heroAt(x,134,false,true));
  opacity(1-fade,()=>{
@@ -636,40 +665,26 @@ function protect(x,f,key,t){
    pose('pom10',j,gx,f,.61,320,496);ctx.restore();
    if(j===5)drift(gx,f,165,sec*.28,'#fff6c9');
  });
- if(force>0)opacity(force,()=>{
-   // A53 guardian shield in three-quarter profile. Streams split at the boss-facing rim.
-   const wave=sec*3.1,hit=wave%1,pulse=(1-hit)**3;
-   const edge=gx+196-5*pulse,mid=f-135;
-   ctx.save();ctx.translate(edge,mid);ctx.rotate(-.14+.018*pulse);
+ if(sec<4.02)opacity(1-smooth((sec-2.98)/1.04),()=>{
+   ctx.save();ctx.translate(edge,mid);ctx.rotate(-.14+.018*force*Math.sin(sec*20));
    light(0,0,169,'#6dfad850');
-   opacity(.88,()=>{if(art.shield)ctx.drawImage(art.shield,-57,-161,114,321)});
-   ctx.globalCompositeOperation='lighter';
-   light(41,0,64+30*pulse,'#ffd47b9c');
-   for(let k=0;k<3;k++){
-     const u=(hit+k/3)%1;
-     opacity((1-u)**2,()=>{
-       ctx.strokeStyle='#fff6bb';ctx.lineWidth=2.3;
-       ctx.beginPath();ctx.ellipse(35-12*u,0,7+25*u,9+109*u,0,0,Math.PI*2);ctx.stroke();
-     });
-   }
-   for(let i=0;i<62;i++){
-     const side=i%2?1:-1,u=(sec*(.75+i%5*.155)+i*.618)%1;
-     const y=side*(8+i*37%91),split=clamp((u-.64)/.36);
-     const px=41+525*Math.max(0,1-u/.64)-split*split*(64+i%9*6);
-     const py=y*(1-.36*u)+side*split*(73+i%33);
-     const r=1.5+i%4;
-     opacity(Math.sin(Math.PI*u)*.72,()=>{
-       ctx.fillStyle=i%4?'#ffbb54':'#fff6cf';
-       ctx.beginPath();ctx.ellipse(px,py,r*(2+u),r*.55,side*split*1.05,0,2*Math.PI);ctx.fill();
-     });
-   }
+   if(art.shield)ctx.drawImage(art.shield,-57,-161,114,321);
+   opacity(force,()=>light(53,-6,105,'#ffffffe8'));
    ctx.restore();
  });
- if(sec>5.35&&sec<8.3){
-   const u=(sec-5.35)/2.95;
-   opacity(Math.sin(Math.PI*u),()=>drift(gx+183,f,69,u*.8,'#ffe291'));
+ if(sec>2.85&&sec<5.3){
+   for(let i=0;i<48;i++){
+     const u=clamp((sec-2.85-(i%9)*.083)/1.76);
+     const v=(i*17%47)/47;
+     if(u>0&&u<1)opacity(Math.sin(Math.PI*u),()=>{
+       const px=edge+35*Math.sin(v*Math.PI)-19-76*u*Math.sin(i*4.12);
+       const py=mid+285*(v-.5)-u*(41+i%11*5);
+       light(px,py,4+i%7,'#ffcf5c');
+       ctx.fillStyle='#fff3b5';ctx.beginPath();ctx.arc(px,py,1+i%3*.45,0,Math.PI*2);ctx.fill();
+     });
+   }
  }
- if(key==='reveal')veil('#fff',1-smooth(t*1.55));
+ if(key==='reveal')veil('#fff',1-smooth(t));
 }
 function search(key,t,x,left){
  if(key==='alone'){boy(2,x-58*(1-smooth(t)));return}
@@ -795,7 +810,7 @@ function paint(){
    }else{
      drift(480,floor,337,span('welcome','dusk')*3,'#ffedbd');
      reunion(key==='dusk'?'cuddle':key,ms+(key==='dusk'?beats[at('cuddle')][1]*1000/60:0));
-     if(key==='welcome')subtitle(t<.5?'蓬蓬……？Eric……？':'真的是你們……！',Math.abs(Math.sin(2*Math.PI*t)),245);
+     if(key==='welcome'||key==='kiss')subtitle(key==='welcome'?'蓬蓬……？Eric……？':'真的是你們……！',smooth(t*7)*smooth((1-t)*5),245);
    }
  }
  ctx.restore();
