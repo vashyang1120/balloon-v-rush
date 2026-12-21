@@ -763,5 +763,51 @@
 <script src="chapter3-boss36-finale.js?v=adventure-p111"></script>
 <script src="island-results-live.js?v=123"></script>
 <script src="playback-live.js?v=123"></script>
-</body>
+<style>
+#start-gate-overlay:has(.atlas){background:#13294b;isolation:isolate;padding:0;overflow:auto}
+#start-gate-overlay:has(.atlas):before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#10295766,#091e45da),url('../assets/adventure/ui/map/map_continent_01.png') center/cover;filter:blur(8px)}
+#start-gate-overlay .atlas{width:min(94vw,148vh,1160px);max-width:none;max-height:none!important;overflow:visible!important;display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,2.5vh,26px) 3%;padding:2vh 0;background:none;border:0;box-shadow:none;color:white;align-items:center}
+.atlas>*{min-width:0}
+.atlas .start-gate-title,.atlas .start-gate-sub,.atlas .islands,.atlas .start-gate-msg{display:none!important}
+.atlas h1{grid-column:1/-1;margin:0;text-align:center;color:#fff4cb;font:1000 clamp(23px,5.8vh,60px)/1.2 system-ui;letter-spacing:.09em;text-shadow:0 3px #854118,0 6px 14px #152140;-webkit-text-stroke:.09em #6d361b;paint-order:stroke fill}
+.atlas h1 small{display:block;font:800 clamp(11px,2vh,21px)/1.6 system-ui;color:#ffdc84;letter-spacing:.25em;-webkit-text-stroke:0;text-shadow:0 1px 5px #001733}
+.atlas .ticket{position:relative;cursor:pointer;padding:0;border:clamp(3px,.65vh,7px) solid #ffda74;border-radius:clamp(16px,3vh,34px);background:#fff2cf;box-shadow:0 4px 0 #9d531e,0 7px 0 #572909,0 15px 30px #06173791;transition:transform .18s;overflow:hidden;grid-row:2;color:#4b2715}
+.ticket img{display:block;width:100%;aspect-ratio:1672/941;object-fit:cover}
+.ticket span{display:flex;align-items:center;justify-content:space-between;padding:1.4vh 5%;background:linear-gradient(#fff7db,#ffe5a3);font:1000 clamp(17px,3.9vh,42px)/1.2 system-ui}
+.ticket b{font:900 clamp(12px,2.45vh,24px)/1.3 system-ui;background:#176555;color:white;border-radius:80px;padding:.35em .8em}
+.ticket+ .ticket b{background:#9b4426}
+.ticket:is(:hover,:focus-visible){transform:translateY(-.8vh);outline:3px solid white;outline-offset:3px}
+.atlas .c1u-id{grid-row:4;grid-column:1/-1;margin:0 auto!important;width:100%;box-sizing:border-box;background:#092144c9!important;color:white!important;border:1px solid #ffffff42!important;padding:1vh 2%!important;border-radius:15px}
+.atlas .c1u-id :is(b,small){color:white!important;font-size:clamp(10px,1.7vh,16px)}
+.atlas .c1u-id button,.atlas .start-gate-fs-btn{font-size:clamp(11px,1.9vh,17px)!important;padding:.5em 1em!important;white-space:nowrap}
+.atlas .start-gate-fs-row{grid-column:2;grid-row:3;margin:0!important;text-align:right}
+.atlas .route{grid-column:1;grid-row:3;text-align:left;font:800 clamp(11px,2.2vh,22px) system-ui;text-shadow:0 2px 5px #081832}
+.atlas #btn-start-gate-go{display:none!important}
+.atlas.solo .ticket{grid-column:1/-1;width:55%;justify-self:center;cursor:default}
+.atlas.solo #btn-start-gate-go{display:block!important;grid-column:1/-1;grid-row:3;margin:auto;font-size:clamp(14px,2.8vh,26px);padding:.45em 1.2em}
+.atlas.solo .route{grid-row:3;z-index:1;justify-self:start;border:0;background:none;color:white;cursor:pointer}
+.atlas.solo .start-gate-fs-row{justify-self:end;z-index:1}
+</style>
+<script>
+(()=>{
+const root=document.querySelector('#start-gate-overlay');
+function paint(){
+ const go=root.querySelector('#btn-start-gate-go'),c=go?.closest('.start-gate-card');
+ if(!c||!c.querySelector('.islands'))return;
+ if(!c.classList.contains('atlas')){
+ c.classList.add('atlas');if(islandTwo)c.classList.add('solo');
+ const ticket=(n,title,range)=>'<button class="ticket" type="button" data-land="'+n+'"><img alt="" src="../assets/adventure/ui/map/map_continent_0'+n+'.png"><span>'+title+'<b>'+range+'　›</b></span></button>';
+ c.insertAdjacentHTML('afterbegin','<h1><small>派對島大作戰</small>'+(islandTwo?'準備出發':'選擇冒險大陸')+'</h1>'+(islandTwo?'':ticket(1,'第一大陸','1-1 ～ 2-4'))+ticket(2,'第二大陸','3-1 ～ 3-6')+(islandTwo?'<button type="button" class="route">‹ 重選大陸</button>':'<div class="route"></div>'));
+ c.querySelectorAll('.ticket').forEach(el=>el.onclick=()=>el.dataset.land==='2'&&!islandTwo?openSecondIsland():go.click());
+ if(islandTwo){c.querySelector('.route').onclick=()=>location.assign(islandUrl(1));c.querySelector('h1 small').textContent=c.querySelector('.islands strong').textContent}
+ }
+ if(!islandTwo){
+ const first=c.querySelector('.ticket');if(first.disabled!==go.disabled)first.disabled=go.disabled;
+ const note=c.querySelector('.route'),msg=go.textContent.includes('第一大陸')?'點選地圖，搭上氣球飛行屋':go.textContent;
+ if(note.textContent!==msg)note.textContent=msg;
+ }
+}
+new MutationObserver(paint).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});paint();
+})();
+</script></body>
 </html>
