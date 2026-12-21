@@ -251,8 +251,21 @@ function finalHit(){
  if(muted())return;
  // Dedicated finishing accent bypasses the regular combat voice cap and sample cooldown.
  // A short crack, a descending midrange thump for phone speakers and a resonant tail.
- if(typeof SFX!=='undefined' && SFX.master && SFX.ctx?.state==='running' && SFX.ctx.createOscillator){
-   const c=SFX.ctx, at=c.currentTime+.008;
+ if(typeof SFX!=='undefined' && SFX.master && SFX.ctx?.createOscillator && SFX.ctx.state!=='closed'){
+   const c=SFX.ctx, at=c.currentTime+.025;
+   if(c.state==='suspended')c.resume()?.catch(()=>{});
+   // Schedule even while the browser is resuming the audio clock.
+   const meter=F.preview&&B.query.get('meter')==='1'?c.createAnalyser():null;
+   if(meter){
+     meter.fftSize=32768;
+     const data=new Float32Array(meter.fftSize);
+     const check=()=>{
+       meter.getFloatTimeDomainData(data);
+       let peak=0;for(const v of data)peak=Math.max(peak,Math.abs(v));
+       console.info('[3-6 strike]',c.state,'peak',peak.toFixed(3));
+     };
+     setTimeout(check,240);setTimeout(check,520);
+   }
    const note=(type,from,to,volume,delay,len)=>{
      const o=c.createOscillator(),g=c.createGain(),start=at+delay;
      o.type=type;
@@ -261,7 +274,7 @@ function finalHit(){
      g.gain.setValueAtTime(.0001,start);
      g.gain.linearRampToValueAtTime(volume,start+.004);
      g.gain.exponentialRampToValueAtTime(.0001,start+len);
-     o.connect(g);g.connect(SFX.master);
+     o.connect(g);g.connect(SFX.master);if(meter)g.connect(meter);
      o.onended=()=>{o.disconnect();g.disconnect()};
      o.start(start);o.stop(start+len+.01);
    };
