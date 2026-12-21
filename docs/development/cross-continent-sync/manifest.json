@@ -818,13 +818,17 @@
     {
       "build": "dualSource",
       "file": "index.html",
-      "scripts": ["chapter3-temple-entry.js", "main.js", "qa-test-tool.js"],
+      "scripts": [
+        "qa-test-tool.js"
+      ],
       "expected": "chapter3-temple-it3-rev9-p4-bc"
     },
     {
       "build": "dualSource",
       "file": "index.html",
-      "scripts": ["../assets/adventure/keyboard-weapon-switch.js"],
+      "scripts": [
+        "../assets/adventure/keyboard-weapon-switch.js"
+      ],
       "expected": "chapter3-temple-it3-rev3"
     },
     {
@@ -833,13 +837,34 @@
       "scripts": [
         "main.js"
       ],
-      "expected": "chapter3-temple-it3"
+      "expected": "adventure-p11"
     },
     {
       "build": "continent1",
       "file": "index.html",
-      "scripts": ["../assets/adventure/keyboard-weapon-switch.js"],
+      "scripts": [
+        "../assets/adventure/keyboard-weapon-switch.js"
+      ],
       "expected": "chapter3-temple-it3-rev3"
+    },
+    {
+      "build": "dualSource",
+      "file": "index.html",
+      "scripts": [
+        "chapter3-temple-entry.js",
+        "main.js"
+      ],
+      "expected": "adventure-p111"
+    },
+    {
+      "build": "dualSource",
+      "file": "release.html",
+      "scripts": [
+        "main-live.js",
+        "chapter3-boss36-live.js",
+        "chapter3-temple-entry-live.js"
+      ],
+      "expected": "122"
     }
   ],
   "secondContinentActive": "dualSource"
