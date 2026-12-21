@@ -249,7 +249,29 @@ function pressure(on){
 function finalHit(){
  // Distinct from Eric's later magic impact. Keep the attack transient and drop the tail.
  if(muted())return;
- const strike=window.sfxPlay?.('b36BurstImpact',{vol:1.04});
+ // Dedicated finishing accent bypasses the regular combat voice cap and sample cooldown.
+ // A short crack, a descending midrange thump for phone speakers and a resonant tail.
+ if(typeof SFX!=='undefined' && SFX.master && SFX.ctx?.state==='running' && SFX.ctx.createOscillator){
+   const c=SFX.ctx, at=c.currentTime+.008;
+   const note=(type,from,to,volume,delay,len)=>{
+     const o=c.createOscillator(),g=c.createGain(),start=at+delay;
+     o.type=type;
+     o.frequency.setValueAtTime(from,start);
+     o.frequency.exponentialRampToValueAtTime(to,start+len*.65);
+     g.gain.setValueAtTime(.0001,start);
+     g.gain.linearRampToValueAtTime(volume,start+.004);
+     g.gain.exponentialRampToValueAtTime(.0001,start+len);
+     o.connect(g);g.connect(SFX.master);
+     o.onended=()=>{o.disconnect();g.disconnect()};
+     o.start(start);o.stop(start+len+.01);
+   };
+   note('triangle',1670,510,.26,0,.15);
+   note('triangle',485,118,.64,.012,.57);
+   note('sine',157,49,.43,.026,.82);
+   note('sine',936,698,.15,.06,.74);
+   note('sine',1400,1047,.08,.065,.69);
+ }
+ const strike=window.sfxPlay?.('b36BurstImpact',{vol:.76});
  const rubble=window.sfxPlay?.('b36Debris',{vol:.54});
  if(strike?.src?.playbackRate)strike.src.playbackRate.value=.78;
  if(typeof SFX==='undefined'||!SFX.ctx)return;
