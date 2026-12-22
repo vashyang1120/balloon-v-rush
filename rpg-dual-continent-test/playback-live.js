@@ -104,7 +104,7 @@ window.sfxOnLevelClear=function(){
  const voice=sfxClearVoice;
  if(voice?.src){
    voice.src.loop=false;
-   setTimeout(()=>{if(!voice.ended)sfxStopVoice(voice,260)},1650);
+   
  }
 };
 const play=window.sfxPlay;

@@ -2086,16 +2086,41 @@ function highlightCard() {
   el.cards.querySelectorAll('.card').forEach((c, i) => c.classList.toggle('focus', i === selectedIndex));
 }
 
+let matchAssetsReady=false;
+function prepareMatch(){
+ const start=document.getElementById('btnEmbedStart');
+ const controls=start?[start]:Array.from(el.cards.querySelectorAll('button'));
+ const label=el.title.querySelector('.sub'),original=label?.textContent;
+ const began=performance.now();
+ function update(){
+   const art=[...(visualMode==='SPRITE'?[sprites.ball,...['v',...titleOrder()].map(id=>sprites.chars[id])]:[]),...(courtMode==='ART'?Object.values(courtArt):[])];
+   const {sfx,bgm}=audio.stats();
+   const states=[...art.map(x=>x?.status),...Object.values(sfx),...Object.values(bgm).map(x=>x.status)];
+   const ready=states.filter(x=>x==='ready'||x==='ok').length;
+   matchAssetsReady=ready===states.length&&Object.keys(bgm).length===2&&Object.keys(sfx).length===Object.keys(AUDIO_CONFIG.SFX).length;
+   const failed=!matchAssetsReady&&(states.includes('failed')||performance.now()-began>60000);
+   controls.forEach(b=>{b.disabled=!matchAssetsReady;b.style.opacity=matchAssetsReady?'1':'.55'});
+   if(start)start.textContent=matchAssetsReady?'🏐 開始比賽':'載入圖片與音效 '+ready+' / '+states.length;
+   if(failed){
+     const retry=document.createElement('button');retry.className='mid-btn';retry.textContent='素材未載入完整，點此重試';
+     retry.onclick=()=>location.reload();(start||el.cards).before(retry);return;
+   }
+   if(label)label.textContent=matchAssetsReady?original:'正在準備球場、選手和音樂…';
+   if(!matchAssetsReady)setTimeout(update,150);
+ }
+ audio.unlock();update();
+}
 function chooseOpponent(id) {
+ if(!matchAssetsReady)return;
   if (starting || game.state !== STATE.TITLE) return;
   audio.unlock();
   sfx('ui_click');
   starting = true;
   const card = el.cards.querySelector(`[data-opponent="${id}"]`);
   if (card) card.classList.add('loading');
-  // 等該對手的圖片載好（最多 8 秒；失敗會自動用幾何圖形）
-  const timeout = new Promise(ok => setTimeout(ok, 8000));
-  Promise.race([Promise.all([loadCharacter('v'), loadCharacter(id), audio.ready()]), timeout]).then(() => {
+  // 所有必要素材就緒才允許開賽。
+  
+  Promise.all([loadCharacter('v'), loadCharacter(id), audio.ready()]).then(() => {
     if (card) card.classList.remove('loading');
     starting = false;
     if (game.state === STATE.TITLE) startMatch(id);
@@ -2556,6 +2581,6 @@ setOpponent('orange');
 goToTitle();
 layout();
 requestAnimationFrame(frame);
-embedPost('ready', { opponentId: EMBED_OPPONENT });
+prepareMatch();embedPost('ready', { opponentId: EMBED_OPPONENT });
 
 })();

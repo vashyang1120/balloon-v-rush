@@ -35,7 +35,7 @@
         }),
         ...['chapter3-temple-flight','chapter3-temple-guide','chapter3-temple-accident','chapter3-temple-hall','chapter3-temple-surface','chapter3-temple-encounters','chapter3-temple'].map(script=>
           Object.assign(document.createElement('script'), {
-            async:false,src:script+'.js?v=release-122'
+            async:false,src:script+'.js?v=release-124'
           }))
 
       ];
@@ -110,8 +110,23 @@
   transition.style.cssText = 'position:absolute;inset:0;background:#080818;z-index:100;pointer-events:none;opacity:0;transition:opacity .32s';
   transition.setAttribute('role','status');
   transition.style.cssText+=';display:grid;place-content:center;text-align:center;gap:10px;background:radial-gradient(ellipse at 50% 30%,#434074,#161530 68%);color:#fff1c9;font:bold clamp(15px,2.2vw,26px) sans-serif';
-  transition.innerHTML='<div>🏛️　3-5　神殿遺跡</div><progress style="width:100%;accent-color:#ffd36c"></progress><small>正在準備神殿的畫面與音效…</small>';
+  transition.style.display='block';
+transition.innerHTML='<canvas width="960" height="540" style="width:100%;height:100%;object-fit:contain"></canvas><progress hidden></progress>';
+let templeFrame;
+function animateTemple(){
+ const meter=transition.querySelector('progress');
+ const state={scene:'CHAPTER_3',title:'3-5　神殿遺跡',trivia:advLoadPickTrivia('CHAPTER_3')};
+ const context=transition.querySelector('canvas').getContext('2d');
+ function render(now){
+   state.realP=state.dispP=Math.max(0,meter.position);
+   advLoadRender(context,1,state,now);
+   templeFrame=requestAnimationFrame(render);
+ }
+ render(performance.now());
+}
   function showTempleLoad(on){
+ cancelAnimationFrame(templeFrame);
+ if(on)animateTemple();
     transition.style.opacity=on?'1':'0';
     transition.style.pointerEvents=on?'auto':'none';
     transition.setAttribute('aria-hidden',String(!on));

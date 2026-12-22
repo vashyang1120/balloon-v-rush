@@ -580,6 +580,7 @@ function showTempleProgress(){
   if(gate?.disabled&&gate.textContent.includes('神殿'))gate.textContent='準備神殿素材 '+bootDone+' / '+bootTotal;
 }
 const openingJobs=[
+ window.AdvNotes?.preload('c35-boss-weakness-note'),
   ...Object.entries(DOG_ART_ASSETS).map(([key,path])=>loadTempleDogArt(key,path)),
   ...Object.entries(officialArt).filter(([key])=>!/^a5[789]/.test(key)).map(([key,file])=>loadTempleArt(key,file)),
   ...['scarabCrawl','scarabCrowd','parasiteStart','parasitePain','parasitePortrait',
@@ -1115,6 +1116,7 @@ function currentGear(){return gearList().find(item=>item[0]===gear)||gearList()[
 function countFor(k){return Math.min(stock[k],selectedCount[k]??stock[k])}
 function capacity(k,n){return flight.lift(k,sizes[k],n)}
 function waitingForTank(){
+ if(rpgActive?.id==='c35:hall-float'&&controls.lessonStep()?.event==='cycle')return true;
   return tutorialTank&&rpgActive?.id==='c35:inflation'&&controls.lessonStep()?.event==='cycle';
 }
 function gearSource(art){
@@ -1131,7 +1133,7 @@ function selectGear(id){
   gas=currentGear()[4]||'';
   if(waitingForTank())controls.lessonEvent('cycle',id);
 }
-function canSwitch(){return !chargePractice&&active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!hallExitTravel&&!shaftKnockFrames&&!wellTravel}
+function canSwitch(){return !hallPractice&&!chargePractice&&active&&gameState==='playing'&&mode==='play'&&scarabLesson!=='guide'&&player.hp>0&&!flash&&!attached&&!inflating&&!actionKey&&!shaftClimb&&!shaftExitTravel&&!hallExitTravel&&!shaftKnockFrames&&!wellTravel}
 function nextGear(){
   if(!canSwitch()&&!waitingForTank())return;
   const list=gearList(), index=list.findIndex(item=>item[0]===currentGear()[0]);
@@ -1282,6 +1284,10 @@ function observePressEscape(swarm){
   dialog('小V',[rpgLine('surprised','呼……好險喔！不知道聖甲蟲還會不會回來……')],[],'scarab-press-safe');
 }
 function beginScarabLesson(swarm=dungeonEncounter.swarms[0]){
+ if(swarm.id==='west'&&attached&&keys.float&&airLeft>0){
+   lessonSwarmId=swarm.id;scarabLesson='chase';templeState().scarabEncounterSeen=true;
+   notify(isTouchPlayDevice()||lastInputTouch?'按住「浮」，讓聖甲蟲從腳下衝過去！':'按住 Z，讓聖甲蟲從腳下衝過去！');return;
+ }
   p.vx=0;p.run=false;
   lessonSwarmId=swarm.id;
   scarabLesson='intro';
@@ -1335,7 +1341,7 @@ function beginScarabWarning(){
   if(westLesson())p.face=-1;
   p.vx=0;p.run=false;
   scarabWarningTouch=isTouchPlayDevice()||lastInputTouch;
-  dialog('小V',[{...rpgLine('panic','快被聖甲蟲追到了!!!'),instant:true}],[],'scarab-warning',()=>{
+  dialog('小V',[{...rpgLine('panic','快被聖甲蟲追到了！　'+(scarabWarningTouch?'點一下對話，再按住 '+(westLesson()?'← 往左逃！':'→ 往右逃！'):(westLesson()?'{g:按住 ← 或 A 往左逃！}':'{g:按住 → 或 D 往右逃！}'))),instant:true}],[],'scarab-warning',()=>{
     clearScarabWarningControls();
     play();
     scarabLesson='guide';
@@ -1399,10 +1405,17 @@ function updateSurfaceSwarms(){
     const cross=west?null:(from,to)=>surface.crossGate(surfaceState,from,to,swarm.y,scarabHitHeight,encounters.swarmHalfWidth);
     // Above the chase path the swarm runs under the player instead of
     // stopping at their x or turning around to track the return jump.
-    const bypass=lesson&&west&&overPressRoute();
-    const target=bypass&&p.x>approachStep.x-9&&p.y<=approachStep.y+.5?{...p,x:Math.max(swarm.left,swarm.x-200),vx:0}:p;
+    const airborne=lesson&&west&&!p.ground&&p.y<swarm.y-scarabHitHeight-6&&(attached||swarm.passingBelow);
+if(airborne)swarm.passingBelow=true;
+else if(swarm.passingBelow)swarm.passingBelow=false;
+const bypass=lesson&&west&&(airborne||overPressRoute());
+    const target=airborne?{...p,x:Math.max(swarm.left,swarm.x-200),vx:0}:bypass&&p.x>approachStep.x-9&&p.y<=approachStep.y+.5?{...p,x:Math.max(swarm.left,swarm.x-200),vx:0}:p;
     const sanctuary=encounters.stepSwarm(swarm,target,lesson,cross);
-    if(bypass&&onPressLevel()&&swarm.x+encounters.swarmHalfWidth<p.x-player.w/2){
+    if(airborne&&swarm.x+encounters.swarmHalfWidth<p.x-player.w/2){
+ swarm.patrolOnly=true;swarm.face=-1;finishScarabEscape();
+ notify('呼……好險！牠們從腳下跑過去了！');return true;
+}
+if(bypass&&onPressLevel()&&swarm.x+encounters.swarmHalfWidth<p.x-player.w/2){
       observePressEscape(swarm);
       return true;
     }
@@ -1419,7 +1432,7 @@ function updateSurfaceSwarms(){
     // A player who outruns the west swarm to the east may continue exploring.
     // Do not invent a shrine discovery or trap them in a tutorial beyond its patrol.
     if(lesson&&west&&p.x>swarm.right+245&&p.ground){finishScarabEscape();continue;}
-    if(lesson&&!bypass&&(isTouchPlayDevice()||lastInputTouch)&&!encounters.protectedBy(p.x)&&!horizontalInput()&&Math.abs(swarm.x-p.x)<102){
+    if(lesson&&!bypass&&!attached&&(isTouchPlayDevice()||lastInputTouch)&&!encounters.protectedBy(p.x)&&!horizontalInput()&&Math.abs(swarm.x-p.x)<102){
       beginScarabWarning();
       return true;
     }
@@ -1638,7 +1651,10 @@ function collectTempleNote(note){
   releaseAction();
   keys={};pressed={};
   advClearHeldInput();
-  const scene=rpgBuildScene('rpg020_find:bossNote');
+  if(note.id==='c35-boss-weakness-note'){
+ window.AdvNotes.readWhenReady(note.id,{ui:false,stillValid:()=>gameState==='playing'});return;
+}
+const scene=rpgBuildScene('rpg020_find:bossNote');
   const open=()=>{
     if(window.AdvNotes.byId(note.id)?.artPending){notify('已收藏筆記，正式圖片待補。');return;}
     window.AdvNotes.readWhenReady(note.id,{ui:false,stillValid:()=>gameState==='playing'});
@@ -2014,7 +2030,7 @@ function landingTalk(){
     rpgLine('thinking','我們先到四周看看，說不定能找到離開這裡的方法！')
   ],[],'landing');
 }
-function reset(){flightOrigin=null;flightElapsed=0;shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=hallExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);stopShaftFireAudio();wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
+function reset(){hallPractice=false;flightOrigin=null;flightElapsed=0;shaftFireClock=0;shaftFireHits.clear();shaftPunchRuns.clear();shaftClimb=false;shaftClimbDogFollowing=false;shaftClimbFrame=0;shaftFallOrigin=null;shaftHurtFrames=shaftKnockFrames=shaftExitTravel=hallExitTravel=0;surfaceState=surface.create();surfaceHammerQueued=false;stopFallScream();sfxLoop('c35Torch',false);stopShaftFireAudio();wellTravel=null;p={x:130,y:floor,vx:0,vy:0,ground:true,face:1,run:false};dog={x:76,y:floor,face:1};scene='hall';cam=0;camY=0;gear='sword';selectedCount={};flightCount=0;fireSeen=new Set();vendorConfronted=false;releaseEquip(false);releaseAction();$('equipment').classList.add('hidden');balloons=0;gas='';seen=new Set();discoveries=new Map();done=false;checkpoint={x:START,y:470};stock={H:0,He:0};unlocked={H:false,He:false};stock.U=0;sizes={H:[],He:[],U:[]};tankGas={H:0,He:0};charge=0;chargeTicks=0;fireCheckpoint=false;flightGas='';airLeft=0;wellFlying=false;wellHeatSeen=new Set();returned=false;inflating=0;inflateGas="";attached=false;landed=false;landingDialog=false;burst=0;burstType='';hitTimer=0;flash=0;particles=[];toast='';toastEnd=0;trapTime=0;fireHit=0;merchantVisited=false;exitReady=false;wear=false;score=0}
 function playHayLanding(){
   if(SFX.status.c35HayLanding==='loaded')sfxPlay('c35HayLanding');
   else sound('player_land');
@@ -2274,7 +2290,7 @@ function merchant(){
   }
   const first=!templeState().vendorMet;
   merchantVisited=true;
-  templeState().vendorMet=true;
+  templeState().vendorMet=true;c2Flow().metTempleVendor=true;
   persistTemple();
   const greeting=vendorIncident?[vendor('需要一般冒險補給嗎？')]:first?[
     vendor('咦？沒見過你呢！你是從哪裡來的？'),
@@ -2329,6 +2345,26 @@ function drawGroundedFloatPickup(frame){
   g.save();g.strokeStyle='#e6d8bb';g.lineWidth=1.3;g.beginPath();g.moveTo(frame.x,frame.y);
   g.quadraticCurveTo(frame.x+(frame.anchorX-frame.x)*.65,frame.y+25,frame.anchorX,frame.anchorY);g.stroke();
   g.drawImage(frame.image,frame.left,frame.top,frame.w*frame.k,frame.h*frame.k);g.restore();
+}
+let hallPractice=false;
+function hallFloatLesson(){
+ const save=templeState();
+ if(!p.ground||attached||actionKey||inflating||!stock.H||!Object.keys(save.hallHydrogenPickups||{}).length||save.hallFloatDone||inflationTutorialComplete()||save.firstLandingSeen||scarabLesson==='chase')return false;
+ const spirit=text=>({sp:'spirit',face:'star_spirit_normal',text});
+ const touch=isTouchPlayDevice()||lastInputTouch;
+ const enough=flight.enough(capacity('H',stock.H),flight.minimum);
+ if(!save.hallFloatIntro){
+  const pages=[rpgLine('surprised','咦？！這是空飄氣球耶！'),rpgLine('confused','可以幹嘛呢？')];
+  if(currentGear()[0]!=='ballH')pages.push({...spirit(''),...controls.switchLesson('按 Tab 切換裝備，直到選到氫氣球！','輕點右上角的切換鍵，直到選到氫氣球！',{event:'cycle',gear:'ballH'})});
+  pages.push(spirit(touch?'集滿 3 顆這樣的氫氣球，按住右下角的「浮」就能飛起來！':'集滿 3 顆這樣的氫氣球，按住 Z 就能飛起來！'));
+  dialog('小V',pages,[],'hall-float',()=>{save.hallFloatIntro=true;persistTemple();play()});return true;
+ }
+ if(!enough)return false;
+ selectedCount.H=stock.H;
+ const pages=[];
+ if(currentGear()[0]!=='ballH')pages.push({...spirit(''),...controls.switchLesson('按 Tab 切換到氫氣球。','點右上角的切換鍵，選到氫氣球。',{event:'cycle',gear:'ballH'})});
+ pages.push({...spirit(touch?'升力夠了！試著按住右下角的「浮」，放開就會下降。':'升力夠了！試著按住 Z，放開就會下降。'),focusUseBtn:true});
+ dialog('星靈',pages,[],'hall-float',()=>{play();hallPractice=true;selectGear('ballH');lastMobile.attack=!!mobileBtn.attack});return true;
 }
 function collectHallHydrogen(){
   if(!assetReady(img.ball_H))return;
@@ -2489,7 +2525,11 @@ function updateSurfaceHammer(){
 function update(){
   t++;
   if(mode!=='play')return;
-  if(!shaftLoaded&&(inFinalShaft()||scene==='hall'&&p.x>=HALL_SHAFT.left&&p.x<=HALL_SHAFT.right&&p.y>floor+30)){
+  if(hallPractice){
+ if(keys.float){startFlight();if(attached){hallPractice=false;templeState().hallFloatDone=true;persistTemple()}}
+ pressed={};if(hallPractice)return;
+}
+if(!shaftLoaded&&(inFinalShaft()||scene==='hall'&&p.x>=HALL_SHAFT.left&&p.x<=HALL_SHAFT.right&&p.y>floor+30)){
     notify('天井機關準備中…');toastEnd=t+3;pressed={};return;
   }
   if(chargePractice){
@@ -2514,7 +2554,7 @@ function update(){
     pressed={};
     scarabLesson='chase';
   }
-  if(scarabLesson==='chase'&&!overPressRoute()&&!(isTouchPlayDevice()||lastInputTouch)&&!horizontalInput()&&!scarabWellBlocked){
+  if(scarabLesson==='chase'&&!attached&&!keys.float&&!overPressRoute()&&!(isTouchPlayDevice()||lastInputTouch)&&!horizontalInput()&&!scarabWellBlocked){
     beginScarabWarning();
     return;
   }
@@ -2731,6 +2771,7 @@ function update(){
       return;
     }
     collectHallHydrogen();
+if(hallFloatLesson())return;
     collectTempleRoundPickups();
     for(const a of hallExtraCoins)if(!seen.has(a)&&Math.abs(a.x-p.x)<32&&Math.abs(a.y-p.y+30)<56){seen.add(a);collectedCoins.set(a,1);score++;persistTemple();sound('coin');}
     collectHallHeartPatches();
@@ -4188,7 +4229,7 @@ const touch=isTouchPlayDevice()||lastInputTouch;
 const ladderContext=mode==='play'&&!shaftExitTravel&&inFinalShaft()&&(shaftClimb||shaftLadderNear(p.x,p.y));
 $('climbControls').hidden=!touch||!ladderContext;
 $('interact').hidden=!context||!touch||ladderContext;
-const message=chargePractice?(inflating?(charge<GOOD_MIN?'繼續按住…':charge<=GOOD_MAX?'綠色！現在放開！':'太大了！放開再試一次'):t<toastEnd?toast:touch?'練習：按住右下「充氣」，到綠色放開':'練習：按住 Z 充氣，到綠色放開'):scarabLesson==='guide'?(westLesson()?(touch?'按住 ← 往左逃！':'按住 ← 或 A 往左逃！'):(touch?'按住 → 往右逃！':'按住 → 或 D 往右逃！')):
+const message=hallPractice?(touch?'按住右下「浮」起飛！':'按住 Z 起飛！'):chargePractice?(inflating?(charge<GOOD_MIN?'繼續按住…':charge<=GOOD_MAX?'綠色！現在放開！':'太大了！放開再試一次'):t<toastEnd?toast:touch?'練習：按住右下「充氣」，到綠色放開':'練習：按住 Z 充氣，到綠色放開'):scarabLesson==='guide'?(westLesson()?(touch?'按住 ← 往左逃！':'按住 ← 或 A 往左逃！'):(touch?'按住 → 往右逃！':'按住 → 或 D 往右逃！')):
   t<toastEnd?toast:ladderContext?(touch?'按住 ↑／↓ 爬梯，方向鍵離開':'↑／↓（W／S）爬梯，左右離開'):attached?
   (touch?'按住「浮」，同時按左／右移動':'按住 Z 浮空，同時按左／右移動'):
   guardContext?guardInteractHint(touch):context&&!touch?'互動（E）':'';
@@ -4259,7 +4300,7 @@ function begin(fresh=false,resetBattle=false){
   dungeonEncounter=encounters.create(saved.guards,saved.parasite);guardShakeUntil=0;
   rescueEffect=null;parasitePainFrames=0;parasiteInspectFrames=0;parasiteVisualAge=dungeonEncounter.parasite?.elapsed??0;
   encounters.scarabKnowledge(saved);
-  lessonSwarmId=null;scarabWellBlocked=null;crusherKnowledgePending=false;
+  hallPractice=false;lessonSwarmId=null;scarabWellBlocked=null;crusherKnowledgePending=false;
   scarabLesson=saved.scarabEscapeComplete?null:'pending';
   c2BlockFx.stop=0;c2BlockFx.t=0;
   initEquippedUmbrella();

@@ -46,7 +46,7 @@
       category: 'knowledge',
       name: '風之峽谷的飛行秘密',
       continent: 2, chapter: 3, stageId: '3-4', stageName: '3-4 風之峽谷',
-      image: 'assets/adventure/notes/knowledge_note_projectile_motion.png',
+      image: 'assets/adventure/notes/knowledge_note_projectile_motion.webp',
       imageKey: 'knowledge_note_projectile_motion',
       pickupIcon: 'knowledgeBulb',
       // 第一個大型飛行峽谷（導風深淵 A1）登岸後的第一平台 P1：落點左側的空位（不需要小狗、骰子、付費）
@@ -67,7 +67,7 @@
       name: '詐術師觀察筆記',
       continent: 2, chapter: 3, stageId: '3-5', stageName: '3-5 神殿遺跡',
       // ART-A55 V2: PM-approved original image; keep the existing permanent ID.
-      image: 'assets/adventure/notes/ART-A55-V2-trickster-observation-note.png',
+      image: 'assets/adventure/notes/ART-A55-V2-trickster-observation-note.webp',
       imageKey: 'trickster_observation_note_a55_v2',
     },
   ];
@@ -150,13 +150,17 @@
   function registerImages() {
     const manifest = getAssetManifest();
     manifest.adventureNotes = list().filter(n => n.image && n.imageKey).flatMap(n => {
-      RPG_ASSETS[n.imageKey] ||= n.image;
+      RPG_ASSETS[n.imageKey] = n.image;
       const entry = {
         path: n.image, type: 'image', label: 'rpg:' + n.imageKey,
         apply: image => { rpgImgs[n.imageKey] = image; rpgImgStatus[n.imageKey] = 'ok'; },
         fail: () => { rpgImgStatus[n.imageKey] = 'error'; },
       };
       imageEntries.set(n.id, entry);
+      if(n.id==='knowledgeNoteProjectileMotion'){
+        entry.completeRequired=true;
+        (manifest.c34canyon??=[]).push(entry);
+      }
       const icon = PICKUP_ICONS[n.pickupIcon];
       if (!icon) return [entry];
       const iconEntry = { path: icon.path, type: 'image', label: 'note-icon:' + n.pickupIcon };
@@ -167,7 +171,7 @@
       const result = original.apply(this, arguments);
       const { SCENE, BACKGROUND } = AdventureAssetLoader.Priority;
       for (const n of list().filter(note => note.stageId === stageId())) {
-        if (imageEntries.has(n.id)) queueImage(imageEntries.get(n.id), BACKGROUND, true);
+        if (imageEntries.has(n.id)) queueImage(imageEntries.get(n.id), SCENE, true);
         const icon = iconEntries.get(n.pickupIcon);
         if (icon) queueImage(icon, SCENE, true);
       }
@@ -421,7 +425,7 @@
 
   const api = {
     VERSION, CONTINENTS: CONTINENTS.slice(), CATEGORIES, NOTES, PICKUP_ICONS,
-    byId, available, list, has, collect, read, readWhenReady, openPanel, openFromPause, syncFromInventory, storeKey,
+    preload(id){const e=imageEntries.get(id);if(e)return queueImage(e,AdventureAssetLoader.Priority.SCENE,true).promise},byId, available, list, has, collect, read, readWhenReady, openPanel, openFromPause, syncFromInventory, storeKey,
     collected: () => Object.keys(load().notes).filter(id => available(byId(id))),
     record: id => Object.assign({}, load().notes[id] || null),
     debug: () => ({ continents: CONTINENTS, key: storeKey(), store: JSON.parse(JSON.stringify(load())), run: Object.assign({}, run), reading,

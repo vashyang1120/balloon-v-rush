@@ -254,7 +254,7 @@ const TITLES = { rpg036_stage1: '3-6 神秘攤販', rpg036_stage1b: '3-6 神秘�
     if (!B.active() || !SCRIPT[id]) return build.apply(this, arguments);
     bindPortraits();
     // the 2-4 Boss-entrance rule: 'first' display mode once per player, full mode once per page session, off = skipped
-    return { id, title: TITLES[id], policy: 'bossIntro', saveHistory: true, left: null, right: null, pages: SCRIPT[id].map(x => Object.assign({}, x)) };
+    return { id, title: TITLES[id], policy: 'bossIntro', saveHistory: true, left: null, right: null, pages: SCRIPT[id].slice(id==='rpg036_stage1'&&!c2Flow().temple?.vendorMet&&!c2Flow().metTempleVendor?2:0).map(x => Object.assign({}, x)) };
   };
 }
 function startTalk(id, state) {

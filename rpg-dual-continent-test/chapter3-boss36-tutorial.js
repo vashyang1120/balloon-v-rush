@@ -22,10 +22,10 @@ const TP = P.tutorial = {
 };
 const LINES = {
   f01: '小V！注意他武器的預警線，鎖定之後就趕快離開攻擊範圍！',
-  f02: '趁現在！利用氣球或中央的風口升空，試著到上方的火砲台！',
+  f02: touch=>touch?'等氣球靠近，點右下角的攻擊鍵抓住它，飄到上方的火砲台！':'等氣球靠近，按 {b:Z} 抓住它，飄到上方的火砲台！',
   // F03 follows the real controls of the device: desktop attack key = Z; phone = the attack button (labelled 火砲 / 放手)
   f03: touch => touch ? '使用攻擊鍵（{b:火砲}按鈕）操作火砲台，再按一次就能放開。' : '使用攻擊鍵（{b:Z}）操作火砲台，再按一次就能放開。',
-  f04: '看看詐術師身旁那些氣球，或許它們就是反擊的關鍵喔！',
+  f04: touch=>touch?'火砲會自動連射！拖曳瞄準搖桿，瞄準詐術師身邊的氣球！':'火砲會自動連射！用方向鍵或滑鼠調整砲口，瞄準詐術師身邊的氣球！',
   f05: '還記得在神殿裡找到的觀察筆記嗎？再仔細看看，說不定能找到他的弱點！',
 };
 P.intro.spiritLines = [LINES.f01];                       // F01 = the entrance's 星靈 page (chapter3-boss36-intro.js)

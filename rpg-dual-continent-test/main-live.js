@@ -19080,6 +19080,11 @@ const LOADING_TRIVIA = {
 const RESULT_TRIVIA = TRIVIA;
 let advLoadGeneralIdx = (() => { try { return parseInt(sessionStorage.getItem('balloonV_loadTriviaIdx') || '0', 10) || 0; } catch (e) { return 0; } })();
 function advLoadPickTrivia(scene) {
+ if(scene==='CHAPTER_3'){
+ const facts=['氫氣和氦氣都比空氣輕。氣球的升力夠大，就能帶著小V往上飄！','氫氣很容易著火。遇到不知道裝了什麼氣體的氣球，要遠離火源，請大人幫忙。','氦氣是惰性氣體，很少跟其他物質起反應。人們常從天然氣中分離出氦氣。','氦氣本身不會燃燒，但氣球皮受熱還是會破掉。氣球要離火焰遠遠的喔！'];
+ let i=advLoadGeneralIdx++;try{i=Number(sessionStorage.getItem('ch3Tip'))||0;sessionStorage.setItem('ch3Tip',String((i+1)%facts.length))}catch{}
+ return facts[i%facts.length];
+ }
   if (LOADING_TRIVIA.scenes[scene]) return LOADING_TRIVIA.scenes[scene];
   const list = LOADING_TRIVIA.general;
   const t = list[((advLoadGeneralIdx % list.length) + list.length) % list.length];
@@ -19094,7 +19099,8 @@ function advLoadDevOn() {
 function advLoadSceneFor(groups) {
   const g = groups || [];
   if (typeof assetBootReady !== 'undefined' && !assetBootReady) return 'BOOT';
-  if (g.includes('orangeKingBoss')) return 'ORANGE_KING';
+  if(g.some(k=>/^chapter3|^c34canyon/.test(k)))return 'CHAPTER_3';
+ if (g.includes('orangeKingBoss')) return 'ORANGE_KING';
   if (g.includes('chapter2')) return 'CHAPTER_2';
   if (g.includes('chapter1')) return 'CHAPTER_1';
   return 'GENERAL';
@@ -19362,7 +19368,17 @@ function advLoadRender(g, S, st, now) {
   const groundY = bar.y - 1;
   st.dbg = null;
   try {
-    if (scene === 'WHACK') { AdventureEntry.drawHoles(g, bar, realP, now, st); }
+    if(scene==='CHAPTER_3'){
+ const rows=['...####...','..######..','.########.','##########','##########','##########','.########.','.########.','..######..','....##....','...####...'];
+ g.save();g.imageSmoothingEnabled=false;
+ for(let i=0;i<3;i++){
+ const x=Math.round(480+(i-1)*112+10*Math.sin(tSec*2+i)),y=Math.round(120+Math.abs(i-1)*46+13*Math.cos(2*tSec+i));
+ g.fillStyle='#ffe7ba';for(let j=0;j<18;j++)g.fillRect(x+Math.round(4*Math.sin(tSec*3+j*.45)),y+82+j*4,3,5);
+ rows.forEach((row,j)=>[...row].forEach((v,k)=>{if(v==='#'){
+ g.fillStyle=row[k-1]!=='#'||row[k+1]!=='#'||j===0||j===10?'#381c53':k===2&&j>=2&&j<=4?'#fffbe2':k>=7||j>6?['#b83251','#18539f','#ba6e1b'][i]:['#ff6871','#47caff','#ffce43'][i];
+ g.fillRect(x+(k-5)*8,y+j*8,8,8)}}))
+ }g.restore();
+ }else if (scene === 'WHACK') { AdventureEntry.drawHoles(g, bar, realP, now, st); }
     else if (scene === 'BOOT') {
       const T = L.BOOT, fi = advLoadBootFrame(realP), img = advLoadArtImg(LOAD_ART_FILES.BOOT[fi]);
       if (img) {
@@ -20308,8 +20324,8 @@ function rpgUpdate() {
       { target: () => spikes.find(s => rpgEntityAheadOnScreen(s.x, s.w, 480)) }); // v0.3.60：開啟時指向真正在畫面上的那個尖刺
   }
   // 004：第一次看到蠍子（實際活著的蠍子出現在畫面上、在小V前方 520px 內）
-  if (!rpgWasShownThisAttempt('rpg004_first_scorpion')) {
-    const isScorp = e => e.active && (!e.type || e.type === 'scorpion');
+  if ((!/^3-/.test(lv.stageId) || (lv.stageId==='3-1'&&!rpgIsSeen('rpg004_first_scorpion')&&!c2EventSeen('scorpionDemo31'))) && !rpgWasShownThisAttempt('rpg004_first_scorpion')) {
+    const isScorp = e => e.active && (lv.stageId==='3-1'?e.c2Demo:(!e.type || e.type === 'scorpion'));
     if (enemies.some(e => isScorp(e) && rpgEntityAheadOnScreen(e.x, e.w, 520)))
       rpgRequest('rpg004_first_scorpion', () => enemies.some(e => isScorp(e) && rpgEntityAheadOnScreen(e.x, e.w, 600)),
         { target: () => enemies.filter(e => isScorp(e) && rpgEntityAheadOnScreen(e.x, e.w, 600)).sort((a, b) => a.x - b.x)[0] });
@@ -25932,7 +25948,7 @@ function c2ResetEvents31() {
     return o.apply(this, arguments);
   });
   wrapFn('rpgUpdate', o => function () {
-    if (c2IsWindStage() || (typeof c2IsField === 'function' && c2IsField())) { try { rpgAttempt.shown.add('rpg002_first_spike'); rpgAttempt.shown.add('rpg004_first_scorpion'); } catch (e) {} }   // v0.3.82：開發用雨傘測試場也不播第一大陸的教學對話
+    if (c2IsWindStage() || (typeof c2IsField === 'function' && c2IsField())) { try { rpgAttempt.shown.add('rpg002_first_spike'); if(!c2Is31())rpgAttempt.shown.add('rpg004_first_scorpion'); } catch (e) {} }   // v0.3.82：開發用雨傘測試場也不播第一大陸的教學對話
     return o.apply(this, arguments);
   });
   // ⑬ 雨傘秘笈已收錄時仍可播發現句，收錄資格維持原有檢查。
@@ -32275,6 +32291,7 @@ function c1uPrepareMinigameBg() {
   return c.promise;
 }
 function c1uRunId() {
+ if(islandTwo && playerInventory?.c2Flow?.officialId)return playerInventory.c2Flow.officialId;
   try {
     const d = advLoad(), r = d.active;
     if (r && r.challengeId && r.status !== 'completed') return r.challengeId;
@@ -32352,7 +32369,7 @@ function c1uStarOrangeSeriesStep() {
 
   // 1) 小遊戲次數：每一趟新冒險重新計算
   globalThis.whOnStageClear = function (sid, runId) {
-    if (!whUnlocked() || !sid || !c1dMainline().includes(sid)) return;   // v0.3.99：第二大陸 3-1～3-3 也算
+    if (!whUnlocked() || !sid || (!c1dMainline().includes(sid)&&!/^3-[45]$/.test(sid))) return;   // v0.3.99：第二大陸 3-1～3-3 也算
     const w = whData();
     if (!w.clearLog[sid]) w.clearLog[sid] = { at: Date.now() };
     if (!c1uRunClearNew(w, sid, runId)) return;                                   // 這一趟已經完成過這一關／練習模式 → 不補
@@ -34678,6 +34695,9 @@ function islandLaunch(fresh){
    advGuardClear('new-island');
    playerInventory=bag;f=c2Flow();saveInventory();
  }
+ Object.assign(playerInventory.unlockedRecipes,{basicHammer:true,balloonDice:true,balloonLollipop:true});
+ whData().hammerCraftedThisRun=true;
+ whReconcile();saveInventory();
  window.C1UOfficial?.ensureSession(f.officialId)?.catch(()=>{});
  gameStartGateActive=false;advIntroChecked=true;advBootHomePending=null;advResumePromptDeferred=null;advHideResumePrompt();
  const el=document.getElementById('start-gate-overlay');if(el){el.style.display='none';el.dataset.key='';el.replaceChildren()}

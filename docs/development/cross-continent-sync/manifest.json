@@ -863,7 +863,7 @@
         "chapter3-boss36-live.js",
         "chapter3-temple-entry-live.js"
       ],
-      "expected": "122"
+      "expected": "124"
     },
     {
       "build": "dualSource",
@@ -873,7 +873,7 @@
         "island-official.js",
         "island-results-live.js"
       ],
-      "expected": "123"
+      "expected": "124"
     }
   ],
   "secondContinentActive": "dualSource"
