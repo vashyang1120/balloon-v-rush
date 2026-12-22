@@ -19081,7 +19081,7 @@ const RESULT_TRIVIA = TRIVIA;
 let advLoadGeneralIdx = (() => { try { return parseInt(sessionStorage.getItem('balloonV_loadTriviaIdx') || '0', 10) || 0; } catch (e) { return 0; } })();
 function advLoadPickTrivia(scene) {
  if(scene==='CHAPTER_3'){
- const facts=['氫氣和氦氣都比空氣輕。氣球的升力夠大，就能帶著小V往上飄！','氫氣很容易著火。遇到不知道裝了什麼氣體的氣球，要遠離火源，請大人幫忙。','氦氣是惰性氣體，很少跟其他物質起反應。人們常從天然氣中分離出氦氣。','氦氣本身不會燃燒，但氣球皮受熱還是會破掉。氣球要離火焰遠遠的喔！'];
+ const facts=['氫氣和氦氣都比空氣輕。氣球的升力夠大，就能帶著小V往上飄！','氫氣很容易著火。遇到不知道裝了什麼氣體的氣球，要遠離火源，請大人幫忙。','氦氣是惰性氣體，很少起反應。人們常從天然氣中分離出氦氣。','氦氣本身不會燃燒，但氣球皮受熱還是會破掉。氣球要離火焰遠遠的喔！'];
  let i=advLoadGeneralIdx++;try{i=Number(sessionStorage.getItem('ch3Tip'))||0;sessionStorage.setItem('ch3Tip',String((i+1)%facts.length))}catch{}
  return facts[i%facts.length];
  }
@@ -19337,6 +19337,41 @@ function advLoadCh2Phase(st, now, realP) {
 }
 
 // ── 主繪製器（g：2D context；S：每個 960×540 單位對應幾個實際像素；st：讀取狀態）──
+function drawCanyonTrip(g,st,t,p){
+ const x=120+705*(st.waiting ? .12+.04*Math.sin(t):p),y=214-52*Math.sin(p*Math.PI)+Math.sin(t*2.4)*5;
+ g.save();g.beginPath();g.rect(0,68,960,288);g.clip();
+ const sky=g.createLinearGradient(0,68,0,356);
+ ['#241949','#55387b','#de716f','#ffc77a'].forEach((c,i)=>sky.addColorStop(i/3,c));
+ g.fillStyle=sky;g.fillRect(0,68,960,288);
+ g.scale(3,3);g.imageSmoothingEnabled=false;
+ const r=(a,b,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.floor(a),Math.floor(b),w,h)};
+ for(let i=0;i<64;i++)r((i*137)%320,25+i*17%32,1,1,Math.sin(i+t*3)>.3?'#ffefbf':'#a883be');
+ for(let j=-10;j<=10;j++){let d=Math.round(Math.sqrt(106-j*j));r(223-d,54+j,d*2,1,j<3?'#fff5ba':'#ffd191')}
+ for(let i=0;i<7;i++){let a=(i*81+370-(t*4+p*60)%370)%370-40,b=39+i*19%33;r(a,b,37,2,'#feb59988');r(a+7,b-2,15,2,'#ffc7a788');r(a+12,b-4,7,2,'#ffc7a788')}
+ for(let i=0;i<17;i++){let a=i*24-Math.floor(p*50),h=12+(i*23)%26;r(a,120-h,26,h,'#8d4863');r(a+4,116-h,17,5,'#8d4863');r(a+6,116-h,3,h,'#b75e64')}
+ for(let i=0;i<12;i++){let a=(i*39+467-(p*126+t*7)%467)%467-46,b=91+(i*13)%20;
+ r(a,b,36,30,'#402958');r(a+6,b-5,22,8,'#402958');r(a+6,b-5,22,2,'#884562');r(a+7,b-3,4,16,'#63365c');r(a+14,b,2,9,'#63365c')}
+ r(247,99,68,22,"#281e44");for(let j=0;j<6;j++){r(249+j*11,100,3,21,"#472959");r(250+j*11,101,1,14,"#754062")}for(let i=0;i<5;i++){let a=246+i*4;r(a,95-i*5,70-i*8,5,'#281e44');r(a,95-i*5,70-i*8,1,'#e49960')}
+ for(let a of [252,297]){r(a,66,12,30,'#332450');r(a,66,3,28,'#985270');r(a-2,64,16,4,'#482958');r(a-2,63,16,2,'#ffd380');r(a+3,59,6,4,'#ff823b');r(a+5,56+Math.round(Math.sin(t*8)),2,6,'#fff89a')}
+ r(274,83,13,18,'#100f30');r(276,80,9,3,'#100f30');r(279,72,3,3,'#ffdc73');
+ for(let i=0;i<3;i++){let u=(t*19+i*6)%103,a=10+i*8+u*.55,b=104-u*.51+i*2;r(a,b,6,1,'#fff0cd99');r(a+5,b-2,3,2,'#fff0cd88')}
+ g.restore();g.save();g.imageSmoothingEnabled=false;
+ const im=advLoadArtImg(LOAD_ART_FILES.BOOT[3]);
+ if(im){let k=116/im.naturalWidth;g.drawImage(im,Math.round(x-647.5*116/1254),Math.round(y-58),116,im.naturalHeight*k)}
+ else {g.translate(Math.round(x),Math.round(y));g.scale(3,3);
+ for(let i=-2;i<=2;i++){let b=-16+Math.abs(i)*3;g.strokeStyle='#fff5cf';g.lineWidth=.5;g.beginPath();g.moveTo(i*6,b);g.lineTo(i*2,5);g.stroke();r(i*6-3,b-4,6,8,['#ff6875','#ffd067','#3dd5d4','#ff7ba1','#8b97ff'][i+2]);r(i*6-2,b-3,2,2,'#fff')}
+ r(-8,5,16,12,'#ffb25e');r(-9,16,18,2,'#55354e');for(let i=0;i<7;i++)r(-10+i,6-i,20-2*i,1,'#af344e');r(-2,10,4,7,'#793647');for(let a of [-6,4])r(a,9,3,4,'#fffab0')}
+ g.restore();
+}
+function islandLoadingView(host,title){
+ const cv=document.createElement('canvas');cv.width=960;cv.height=540;cv.style.cssText='width:100%;height:100%;object-fit:contain;background:#140e28;display:block';
+ host.replaceChildren(cv);const context=cv.getContext('2d');
+ const st={scene:'CHAPTER_3',title,trivia:advLoadPickTrivia('CHAPTER_3'),realP:0,dispP:0,waiting:true};
+ advLoadEnsureSceneArt('BOOT',false);
+ function frame(now){if(!cv.isConnected)return;st.dispP=st.realP;advLoadRender(context,1,st,now);requestAnimationFrame(frame)}
+ frame(performance.now());return st;
+}
+
 function advLoadRender(g, S, st, now) {
   const L = LOAD_ANIM_TUNING, W = 960, H = 540;
   const tSec = now / 1000, realP = Math.max(0, Math.min(1, st.realP || 0)), p = Math.max(0, Math.min(realP, st.dispP || 0));
@@ -19368,17 +19403,7 @@ function advLoadRender(g, S, st, now) {
   const groundY = bar.y - 1;
   st.dbg = null;
   try {
-    if(scene==='CHAPTER_3'){
- const rows=['...####...','..######..','.########.','##########','##########','##########','.########.','.########.','..######..','....##....','...####...'];
- g.save();g.imageSmoothingEnabled=false;
- for(let i=0;i<3;i++){
- const x=Math.round(480+(i-1)*112+10*Math.sin(tSec*2+i)),y=Math.round(120+Math.abs(i-1)*46+13*Math.cos(2*tSec+i));
- g.fillStyle='#ffe7ba';for(let j=0;j<18;j++)g.fillRect(x+Math.round(4*Math.sin(tSec*3+j*.45)),y+82+j*4,3,5);
- rows.forEach((row,j)=>[...row].forEach((v,k)=>{if(v==='#'){
- g.fillStyle=row[k-1]!=='#'||row[k+1]!=='#'||j===0||j===10?'#381c53':k===2&&j>=2&&j<=4?'#fffbe2':k>=7||j>6?['#b83251','#18539f','#ba6e1b'][i]:['#ff6871','#47caff','#ffce43'][i];
- g.fillRect(x+(k-5)*8,y+j*8,8,8)}}))
- }g.restore();
- }else if (scene === 'WHACK') { AdventureEntry.drawHoles(g, bar, realP, now, st); }
+    if(scene==='CHAPTER_3'){drawCanyonTrip(g,st,tSec,p)}else if (scene === 'WHACK') { AdventureEntry.drawHoles(g, bar, realP, now, st); }
     else if (scene === 'BOOT') {
       const T = L.BOOT, fi = advLoadBootFrame(realP), img = advLoadArtImg(LOAD_ART_FILES.BOOT[fi]);
       if (img) {
@@ -19429,14 +19454,14 @@ function advLoadRender(g, S, st, now) {
   if (st.dbg) { st.dbg.p = +p.toFixed(4); st.dbg.real = +realP.toFixed(4); }
   // 百分比（真實載入進度）
   g.textAlign = 'center'; g.fillStyle = '#fff3c4'; g.font = 'bold 22px sans-serif';
-  g.fillText(st.error ? '載入遇到問題' : Math.floor(realP * 100) + '%', W / 2, L.pctY);
+  g.fillText(st.error ? '載入遇到問題' : st.waiting?'正在準備畫面與音效…':Math.floor(realP * 100) + '%', W / 2, L.pctY);
   // 氣球知識／劇情文案（錯誤訊息出現時讓位給錯誤說明）
   const trivia = scene === 'WHACK' ? '遊戲背後的故事　' + AdventureEntry.storyAt(realP) : st.trivia;
   if (!st.error && trivia) {
     const T = L.trivia;
     g.fillStyle = 'rgba(255,255,255,0.07)'; rr(T.x, T.y, T.w, T.h, 12); g.fill();
     let fs = T.font, lines;
-    for (;;) { g.font = fs + 'px sans-serif'; lines = advLoadWrap(g, (scene === 'WHACK' ? '' : '💡 ') + trivia, T.w - 40); if (lines.length <= T.maxLines || fs <= T.minFont) break; fs--; }
+    for (;;) { g.font = fs + 'px sans-serif'; lines = advLoadWrap(g, (scene === 'WHACK' ? '' : scene==='CHAPTER_3'?'':'💡 ') + trivia, T.w - 40); if (lines.length <= T.maxLines || fs <= T.minFont) break; fs--; }
     const lh = fs * T.lineH, y0 = T.y + T.h / 2 - (lines.length - 1) * lh / 2;
     g.fillStyle = '#ffe9a8'; g.textBaseline = 'middle';
     lines.forEach((ln, i) => g.fillText(ln, W / 2, y0 + i * lh));
@@ -28268,7 +28293,7 @@ function vbShowModal(html) {
   if (!m) { m = document.createElement('div'); m.id = 'vb-modal'; m.style.cssText = 'position:fixed;inset:0;z-index:2147482000;display:none;align-items:center;justify-content:center;background:rgba(20,10,40,0.55)'; document.body.appendChild(m);
     m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-vb-close]')) { m.style.display = 'none'; } }); }
   vbEnsureStyle();
-  m.innerHTML = '<div class="vb-mcard" style="max-width:520px;width:88%;max-height:90vh;overflow:auto;padding:18px 20px;border-radius:18px;background:#fff8e8;color:#4a2a10;font:16px/1.5 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)">' + html + '<div style="text-align:center;margin-top:12px"><button type="button" class="vb-ok" data-vb-close="1">好的</button></div></div>';
+  m.innerHTML = '<div class="vb-mcard" style="display:flex;flex-direction:column;box-sizing:border-box;max-width:620px;width:92%;max-height:94vh;max-height:94dvh;overflow:hidden;padding:10px 16px;border-radius:18px;background:#fff8e8;color:#4a2a10;font:16px/1.5 sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35)"><div class="vb-body" style="overflow:auto;min-height:0;overscroll-behavior:contain">' + html + '</div><div style="text-align:center;flex:none;padding-top:6px"><button type="button" class="vb-ok" data-vb-close="1">好的</button></div></div>';
   m.style.display = 'flex';
 }
 function vbShowFatigue(op) {
@@ -30467,8 +30492,8 @@ function v395DrawHud() {
   if (!(gameState === 'playing' || gameState === 'paused')) return;
   const shield = v395Shield(), star = v395StarActive(), boots = !!(v395SpeedMul() > 1 || (v395BootsLevel && v395BootsState() === 'active'));
   if (!shield && !star && !boots) return;
-  const pad = 10, heartSize = 22, n = getHeartKinds(Math.max(0, Math.min(player.maxHp, Number(player.hp) || 0)), player.maxHp).length;
-  ctx.save(); ctx.font = 'bold 13px sans-serif';
+  const pad = 10, heartSize = 32, n = getHeartKinds(Math.max(0, Math.min(player.maxHp, Number(player.hp) || 0)), player.maxHp).length;
+  ctx.save(); ctx.font = 'bold 17px sans-serif';
   let x = pad + n * (heartSize + 5) + 6 + ctx.measureText((Number(player.hp) || 0) + ' / ' + player.maxHp).width + 12;
   const y = 22, S = 26;
   const icon = (k, emoji) => { const im = v395Img(k); if (im) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, x, y - S / 2, S, S); } else { ctx.font = '20px sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(emoji, x, y); } x += S + 4; };
@@ -32331,7 +32356,7 @@ function c1uTitleModalHtml(res) {
 function c1uAppendModal(html) {
   if (!html) return;
   const card = document.querySelector('#vb-modal .vb-mcard'); if (!card) return;
-  const last = card.lastElementChild; if (last) last.insertAdjacentHTML('beforebegin', html); else card.insertAdjacentHTML('beforeend', html);
+  (card.querySelector('.vb-body')||card).insertAdjacentHTML('beforeend',html);
 }
 // 無敵星星撞飛：橘子怪系列（c2DkTypes 裡除了一般橘子怪以外的種類；一般橘子怪沿用 v0.3.97 原本的處理）
 const C1U_STAR_ORANGE_SKINS = { chimneyOrange: 'c1u_orange_chimney', dualNozzleOrange: 'c1u_orange_dual', fanOrange: 'c1u_orange_fan', projectileOrange: 'c1u_orange_projectile' };
@@ -34674,7 +34699,7 @@ function islandUrl(n){
  if(n===2)u.searchParams.set('island','2');else u.searchParams.delete('island');
  return u.href;
 }
-function openSecondIsland(){location.assign(islandUrl(2))}
+function openSecondIsland(){const u=new URL(islandUrl(2));u.hash='depart';location.assign(u.href)}
 function islandOptions(){
  const ongoing=islandTwo&&playerInventory.c2Flow?.officialId&&!playerInventory.c2Flow?.islandRun?.finished;
  const count=ongoing?Object.keys(playerInventory.c2Flow.islandRun?.stages||{}).length:0;

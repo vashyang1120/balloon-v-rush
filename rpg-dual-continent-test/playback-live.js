@@ -38,10 +38,10 @@ function prepare(key){
  })().finally(()=>pending.delete(k));
  pending.set(k,task);return task;
 }
-async function batch(list){
+async function batch(list,progress){let done=0;
  const keys=[...new Set(list)].filter(k=>SFX_DEFS[k]);
  let i=0;
- await Promise.all(Array.from({length:5},async()=>{while(i<keys.length)await prepare(keys[i++])}));
+ await Promise.all(Array.from({length:5},async()=>{while(i<keys.length){await prepare(keys[i++]);progress?.(++done/keys.length)}}));
  return keys.filter(k=>!SFX.buffers[sfxBufferKey(k)]);
 }
 const originalLoad=window.sfxLoad;
@@ -55,8 +55,8 @@ window.sfxLoad=function(key){
  return originalLoad.apply(this,arguments);
 };
 const gate=window.startAdventureFromGate;
-const prepareArena=async()=>{
- const [missing]=await Promise.all([batch([...boss,...B.entrance.E.stepSounds,...common]),B.bgm.prepare(),B.skyguard.load()]);
+const prepareArena=async report=>{let effects=0,art=0,music=0;const show=()=>report?.((effects*8+art+music)/10);
+ const [missing]=await Promise.all([batch([...boss,...B.entrance.E.stepSounds,...common],v=>{effects=v;show()}),Promise.resolve(B.bgm.prepare()).then(()=>{music=1;show()}),Promise.resolve(B.skyguard.load()).then(()=>{art=1;show()})]);
  if(B.bgm.BGM.status!=='ok')missing.push('battle');
  if(!B.skyguard.ready('icon')||!B.skyguard.ready('cutin'))missing.push('skyguard');
  return missing;
@@ -130,5 +130,16 @@ window.runWithAssetGate=function(groups,title,fn,retry){
    gateAssets.call(this,groups,title,fn,retry);
  });
 };
+if(islandTwo&&location.hash==='#depart'){
+ history.replaceState(history.state,'',location.pathname+location.search);
+ const cover=document.createElement('div');cover.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#140e28';document.body.append(cover);
+ islandLoadingView(cover,'第二大陸　飛往風之峽谷');
+ const check=setInterval(()=>{
+ if(failed.length||ADV_LOAD.st?.error||!gameStartGateActive){clearInterval(check);cover.remove();return}
+ if(!initial||!assetBootReady||assetGateBusy)return;cover.style.display='block';
+ if(isTouchPlayDevice()&&isPortraitNow()){cover.style.display='none';return}
+ clearInterval(check);cover.remove();gate();
+ },80)
+}
 boot();
 })();

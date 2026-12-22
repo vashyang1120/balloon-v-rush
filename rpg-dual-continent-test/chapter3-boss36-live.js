@@ -479,10 +479,12 @@ function startArena(qa, continuous = false, prepared = false) {
     const box=document.createElement('div');box.className='hv-ui-card';overlay.append(box);document.body.append(overlay);
     const proceed=()=>{overlay.remove();startArena(qa,true,true)};
     const prepare=async()=>{
-      box.textContent='正在準備神殿深處的畫面和音效…';
-      const missing=await B36.prepareArena().catch(()=>['audio']);
+      box.style.cssText='width:100%;height:100%;padding:0;max-width:none;max-height:none;background:#140e28;border:0;overflow:hidden';
+const view=islandLoadingView(box,'3-6　神殿深處');
+const report=p=>{view.waiting=false;view.realP=p};
+      const missing=await B36.prepareArena(report).catch(()=>['audio']);
       if(!missing.length){proceed();return}
-      box.textContent='尚有 '+missing.length+' 項素材未載入';
+      box.removeAttribute('style');box.textContent='尚有 '+missing.length+' 項素材未載入';
       for(const [name,action] of [['重新載入',prepare],['略過缺少的素材',()=>{B36.allowMissing=true;proceed()}]]){
         const btn=document.createElement('button');btn.type='button';btn.className='hv-ui-btn';btn.textContent=name;btn.onclick=action;box.append(btn)
       }

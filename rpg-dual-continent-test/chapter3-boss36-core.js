@@ -118,6 +118,13 @@ const balloonHit = (b, x, y, r) => (b.x - x) ** 2 + (b.y - y) ** 2 <= (P.balloon
 
 // ── Grab / release (CB03-02: one action key — Z ／ 手機「砍」 — toggles the gun; no separate release key) ─
 function zDown() { if (B.inputLocked && B.inputLocked()) return false; return !!(keys['KeyZ'] || mobileBtn.attack); }   // B04: no grabbing during the entrance
+function drawGrabPrompt(g,x,y,touch){
+ const label=touch?'點攻擊鍵抓氣球 ↑':'按 Z 抓氣球 ↑';
+ g.save();g.font='bold 17px sans-serif';g.textAlign='center';g.textBaseline='middle';
+ const w=g.measureText(label).width+30,a=Math.max(8,Math.min(952-w,x-w/2)),b=y<116?y+43:y-78;
+ g.beginPath();g.roundRect(a,b,w,36,16);g.fillStyle='#251849';g.fill();g.lineWidth=2;g.strokeStyle='#ffd764';g.stroke();g.fillStyle='#ffed9a';g.fillText(label,a+w/2,b+19);
+ g.beginPath();g.arc(x,y,31+2*Math.sin(frameCount/6),0,Math.PI*2);g.stroke();g.restore()
+}
 function nearestBalloon() {
   const c = P.balloons, px = player.x - c.grabPadX, pw = player.w + c.grabPadX * 2, py = player.y - c.grabPadY - c.h, ph = player.h + c.grabPadY;
   let best = null, bd = 1e9;
@@ -497,7 +504,11 @@ const drawBalloonLayer = cx => {
     if (im && B.ready('core_' + b.kind)) ctx.drawImage(im, x - c.w / 2, b.y - c.h / 2, c.w, c.h);
     else { ctx.fillStyle = b.kind === 'red' ? '#e33' : '#39f'; ctx.beginPath(); ctx.arc(x, b.y, c.r, 0, Math.PI * 2); ctx.fill(); }
   }
-  // BOSS-C helium pop (frame timing from its manifest; drawn on the A03 canvas / anchors)
+  if(!S.hold&&!S.turret&&!S.regrab&&!turretInReach()&&!B.inputLocked?.()&&gameState==='playing'&&!rpgActive&&!B.finale?.running){
+ const target=nearestBalloon();
+ if(target)drawGrabPrompt(ctx,target.x-cx,target.y,rpgIsTouchControlsShown());
+}
+// BOSS-C helium pop (frame timing from its manifest; drawn on the A03 canvas / anchors)
   for (const p of S.pops) {
     let t = p.ms, f = 0; while (f < POP.ms.length - 1 && t >= POP.ms[f]) { t -= POP.ms[f]; f++; }
     if (!B.ready('pop_' + f)) continue;

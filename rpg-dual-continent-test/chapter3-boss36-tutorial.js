@@ -28,7 +28,7 @@ const LINES = {
   f04: touch=>touch?'火砲會自動連射！拖曳瞄準搖桿，瞄準詐術師身邊的氣球！':'火砲會自動連射！用方向鍵或滑鼠調整砲口，瞄準詐術師身邊的氣球！',
   f05: '還記得在神殿裡找到的觀察筆記嗎？再仔細看看，說不定能找到他的弱點！',
 };
-P.intro.spiritLines = [LINES.f01];                       // F01 = the entrance's 星靈 page (chapter3-boss36-intro.js)
+Object.defineProperty(P.intro,'spiritLines',{configurable:true,get:()=>[LINES.f01,LINES.f02(isTouch()),isTouch()?'飄到砲台旁，再點「火砲」操作。拖曳搖桿瞄準氣球！':'飄到砲台旁，再按 Z 操作。用方向鍵或滑鼠瞄準氣球！']});                       // F01 = the entrance's 星靈 page (chapter3-boss36-intro.js)
 const ID = { f02: 'rpg036_tip_f02', f03: 'rpg036_tip_f03', f04: 'rpg036_tip_f04', f05: 'rpg036_tip_f05' };
 const isTouch = () => { try { return typeof rpgIsTouchControlsShown === 'function' && rpgIsTouchControlsShown(); } catch (e) { return false; } };
 {
@@ -78,7 +78,7 @@ B.hooks.step.push(() => {
   // F02: first recover window (the counter gap) — not needed once 小V got to a gun or already hurt the Boss
   if (pending('f02')) {
     if (T.reached || effective()) tip('f02', T.reached ? 'already-at-gun' : 'already-damaged');
-    else if (st === 'recover' && !busy()) tip('f02');
+    else if(S.hold)tip('f02','already-floating');
   }
   // F03: the first time 小V stands at a gun (or skips it by grabbing one straight away)
   if (pending('f03')) {
